@@ -71,7 +71,7 @@ const MODULES = [
   'src/game/demo', 'src/game/world/biomes', 'src/game/world/TerrainSystem', 'src/game/world/WeatherSystem', 'src/game/world/Traverse', 'src/game/world/Journey', 'src/game/world/Landmarks',
   'src/game/park/SafariSystem', 'src/game/sanctuary/Genome', 'src/game/IncubatorSystem', 'src/game/progression/Cladogram', 'src/game/AlbumSystem',
   'src/game/paleoFacts', 'src/game/sanctuary/Reputation', 'src/game/progression/Calibration', 'src/game/worldMap', 'src/game/park/Care', 'src/game/progression/Routine', 'src/game/progression/NextSteps', 'src/game/world/Crossroads', 'src/game/world/Island', 'src/game/world/Scape', 'src/render/scape/biomes/index', 'src/render/scape/flora/index', 'src/game/world/IslandView', 'src/game/world/Levels', 'src/game/world/Mine', 'src/game/world/Minerals', 'src/game/world/MineVisit', 'src/game/world/Sky', 'src/game/world/SkyVisit',
-  'src/game/park/Habitat', 'src/game/park/Inspection', 'src/game/park/Nursery', 'src/game/park/Survey',
+  'src/game/park/Habitat', 'src/game/park/Inspection', 'src/game/park/Nursery', 'src/game/park/Survey', 'src/game/park/Sanctuary', 'src/game/park/Exhibition', 'src/game/park/Stores', 'src/game/park/MealShow', 'src/game/park/GuidedTour',
   'src/game/sanctuary/TechTree', 'src/game/sanctuary/Barter', 'src/game/sanctuary/Recycle', 'src/game/sanctuary/Boons', 'src/game/sanctuary/Works', 'src/game/progression/Budget', 'src/game/endgame/Grants', 'src/game/endgame/Challenge', 'src/game/Presence', 'src/game/progression/Workday', 'shared/ipc', 'src/game/endgame/WeeklyMods', 'src/game/endgame/Endgame', 'src/render/sprites/HdDinosaurs',
   'src/render/sprites/SheetCache', 'src/game/HudQuick', 'src/game/wellbeing/DayLog', 'src/game/wellbeing/FocusLog', 'src/game/wellbeing/BreakCare', 'src/game/progression/StreakSystem', 'src/game/progression/Novelty', 'src/game/world/BreakTeam', 'src/ui/placeTip', 'src/ui/tabIds',
   'shared/ipc', 'src/render/screen', 'src/render/FieldVehicles', 'src/render/SceneLight', 'src/render/people/sheets', 'src/render/people/seals', 'src/render/people/SpecialistSheets', 'src/render/Emissive', 'src/render/people/drivers',
@@ -583,7 +583,7 @@ if (section('7. Búsqueda, vista previa, marcos y música')) {
   check('marcos: uno al empezar, todos al final', m.PHOTO_FRAME_IDS.filter((f) => m.frameUnlocked(f, none)).join() === 'amber' && m.PHOTO_FRAME_IDS.every((f) => m.frameUnlocked(f, all)))
   // (L4·46–48) Pinturas, emblema y pegatinas.
   check('pinturas: solo la clásica al empezar, las seis al final', m.PAINT_IDS.filter((k) => m.paintUnlocked(k, none)).join() === 'classic' && m.PAINT_IDS.every((k) => m.paintUnlocked(k, all)))
-  check('cosméticos: 6 pinturas y 17 marcos, un bit por cada uno', m.cosmeticMask(all) === 2 ** (m.PAINT_IDS.length + m.PHOTO_FRAME_IDS.length) - 1 && m.PAINT_IDS.length === 6 && m.PHOTO_FRAME_IDS.length === 17)
+  check('cosméticos: 6 pinturas, 17 marcos y 4 estilos, un bit por cada uno', m.cosmeticMask(all) === 2 ** (m.PAINT_IDS.length + m.PHOTO_FRAME_IDS.length + m.STYLE_IDS.length) - 1 && m.PAINT_IDS.length === 6 && m.PHOTO_FRAME_IDS.length === 17)
   const junk = [undefined, null, 7, 'x', [], { paint: 'neon', crest: { shield: 9, icon: null, field: 99, mark: -4 } }, { crest: { field: 3, mark: 3 } }, { crest: { field: 1, mark: 1 } }, { crest: { field: 0, mark: 0 } }].map(m.parseLivery)
   check('emblema: con basura da siempre uno legible', junk.every((l) => m.PAINT_IDS.includes(l.paint) && m.SHIELD_IDS.includes(l.crest.shield) && m.CREST_ICONS.includes(l.crest.icon) && m.CREST_COLORS[l.crest.field] && m.CREST_COLORS[l.crest.mark] && l.crest.field !== l.crest.mark))
   const wl = newWorld()
@@ -4274,6 +4274,8 @@ if (section('Fase 8: I+D, Barco de Suministros, subvenciones, Simulacro, Sin Fin
   b1.works.barter.block = -1
   for (let i = 0; i < 25; i++) b1.update(0.05, NOW)
   check('(72) el barco atraca con el reloj', b1.works.barter.block === Math.floor(NOW / BARTER.rotateMs) && b1.barterLeft(NOW) > 0 && b1.barterLeft(NOW) <= BARTER.rotateMs)
+  // (L5·47) El lote de excedentes tiene su propia prueba.
+  b1.works.barter.lot = null
   for (const k of Object.keys(b1.supplies)) b1.supplies[k] = 0
   let exact = true
   for (let i = 0; i < 3; i++) {
@@ -4983,7 +4985,7 @@ if (section('Lista 5 · 2. Puente mina y cielo con el Parque')) {
   const w = park5(['triceratops', 'gallimimus'])
   run5(w, 1.2)
   check('sin minerales no hay ala', w.park.minerals === 0 && w.park.mineralCount === 0)
-  const spec = (minerals) => m.buildMap({ species: ['triceratops'], pinned: [], meadows: [], level: 4, cafe: false, shop: false, museum: false, minerals, honour: false, nursery: false, rnd: false, view: 1200 })
+  const spec = (minerals) => m.buildMap({ species: ['triceratops'], pinned: [], meadows: [], level: 4, cafe: false, shop: false, museum: false, minerals, honour: false, viewpoint: false, nursery: false, rnd: false, view: 1200 })
   const width = (map) => map.find((q) => q.kind === 'entrance').right - map.find((q) => q.kind === 'entrance').left
   check('el edificio de entrada solo crece cuando hay algo que exponer', width(spec(true)) - width(spec(false)) === m.PARK_MAP.entrance.minerals)
   const [a, b] = m.MINERAL_IDS
@@ -7823,7 +7825,7 @@ if (section('Lista 5 · 37. Pradera Mixta')) {
   for (const id of SPECIES_IDS) { const o = full.park.meadowOptions(id)[0]; if (o && full.park.joinMeadow(id, o)) n++ }
   const plots = full.park.plots()
   check('hasta cuatro praderas, y el plano sigue seguido y sin huecos', n === MEADOW.max && full.park.exhibited().length === SPECIES_IDS.length && plots.every((q, i) => i === 0 || q.left === plots[i - 1].right) && new Set(full.park.exhibited()).size === SPECIES_IDS.length)
-  check('sin praderas, el plano es el de siempre', buildMap({ species: SPECIES_IDS, pinned: [], meadows: [], level: 1, cafe: false, shop: false, museum: false, minerals: false, honour: false, nursery: false, rnd: false, view: 1024 }).filter((q) => q.kind === 'land').map((q) => q.id).join() === landOrder(SPECIES_IDS.filter((id) => m.kindOf(id) === 'land'), []).join() && PARK_MAP.trail > 0)
+  check('sin praderas, el plano es el de siempre', buildMap({ species: SPECIES_IDS, pinned: [], meadows: [], level: 1, cafe: false, shop: false, museum: false, minerals: false, honour: false, viewpoint: false, nursery: false, rnd: false, view: 1024 }).filter((q) => q.kind === 'land').map((q) => q.id).join() === landOrder(SPECIES_IDS.filter((id) => m.kindOf(id) === 'land'), []).join() && PARK_MAP.trail > 0)
 }
 
 if (section('Lista 5 · 38. Cardúmenes que se abren')) {
@@ -7936,6 +7938,514 @@ if (section('Lista 5 · 40. Hoja de vida')) {
   check('los morfos conocidos caben en una hoja', MORPH_IDS.length < 90)
 }
 
+if (section('Lista 5 · 41. Hora de Comida')) {
+  const { MEAL, VISITORS } = m
+  const show = (ids, n = 3, seed = 81) => {
+    const w = park5(ids, seed, n)
+    w.settings = { ...w.settings, weatherEnabled: false, parkTour: false }
+    w.setMode('park')
+    w.dayNight.setOverride('day')
+    return w
+  }
+  const kinds = [['triceratops', 'cart'], ['mosasaurus', 'crane'], ['pteranodon', 'tray'], ['spinosaurus', 'cart']]
+  for (const [id, kind] of kinds) {
+    const w = show([id])
+    w.park.lookAt(id, 9999)
+    let first = null, eating = 0, leaps = 0, wheel = 0, off = 0, seen = 0, most = 0, last = 0
+    let paid = 0, paidOut = 0
+    const mult = new Set()
+    for (let i = 0; i < 10 * (MEAL.first + 120); i++) {
+      const before = w.park.state.tips
+      const was = w.park.meals.on
+      w.update(0.1, NOW + i * 100)
+      const s = w.park.meals
+      if (s.on && first === null) first = i / 10
+      if (s.on) {
+        last = i / 10
+        seen++
+        const p = s.plot
+        if (s.x < p.left || s.x > p.right || s.kind !== kind) off++
+        if (s.served) {
+          const g = w.park.walkers.filter((k) => k.species === id)
+          most = Math.max(most, g.filter((k) => k.act === 'feast' && Number.isNaN(k.goal) && k.pose === 'eat').length)
+          eating++
+          if (g.some((k) => k.act === 'leap')) leaps++
+          if (g.some((k) => k.act === 'circle')) wheel++
+        }
+        if (w.park.state.tips > before) paid++
+      } else if (was && w.park.walkers.some((k) => k.act === 'feast')) off++
+    }
+    check(`${id}: la primera llega a los ${MEAL.first} s y dura ${MEAL.seconds}`, first !== null && Math.abs(first - MEAL.first - MEAL.settle) < 6 && Math.abs(last - first - MEAL.seconds) < 1, `${first} → ${last}`)
+    check(`${id}: se sirve dentro del recinto, y nadie se queda comiendo al recoger`, off === 0, String(off))
+    check(`${id}: los animales acuden`, kind === 'cart' ? most >= 2 : kind === 'crane' ? leaps > 0 || most > 0 : wheel > 0, `${most} comiendo, ${leaps} saltos, ${wheel} en el aire`)
+    check(`${id}: el público deja propina`, paid >= 1 && w.park.meals.tips > 0, `${paid} · ${w.park.meals.tips}`)
+    check(`${id}: la siguiente, a los ${MEAL.every / 60} min`, w.park.state.meal.served === 1 && w.park.state.meal.wait > MEAL.every - 90 && w.park.state.meal.wait <= MEAL.every, String(w.park.state.meal.wait))
+  }
+  // El público se agolpa delante y paga el doble.
+  const w = show(['triceratops', 'stegosaurus', 'trex', 'parasaurolophus', 'gallimimus', 'pteranodon', 'mosasaurus', 'plesiosaurus'], 2, 82)
+  run5(w, 30)
+  w.park.lookAt('triceratops', 9999)
+  run5(w, 20)
+  const plot = w.park.plots().find((p) => p.id === 'triceratops')
+  w.park.meals.start(plot)
+  run5(w, 14)
+  const here = w.park.visitors.filter((v) => v.active)
+  const front = here.filter((v) => w.park.meals.covers(v.x))
+  check('el público se junta delante del recinto', here.length >= 4 && front.length >= here.length - 1, `${front.length} de ${here.length}`)
+  const xs = front.map((v) => v.x).sort((a, b) => a - b)
+  check('cada uno en su sitio, sin amontonarse ni en fila perfecta', xs.every((x, i) => i === 0 || x - xs[i - 1] > 5) && new Set(xs.slice(1).map((x, i) => Math.round(x - xs[i]))).size > 1, xs.map(Math.round).join())
+  const tip = (meal) => {
+    for (const v of w.park.visitors) { v.cooldown = 0; v.react = 0 }
+    if (!meal) w.park.meals.left = 0
+    const v = front[0]
+    v.x = w.park.meals.x
+    const before = w.park.state.tips
+    for (const o of w.park.visitors) if (o !== v) o.cooldown = 99
+    w.park.wow(v.x, false)
+    return w.park.state.tips - before
+  }
+  const twice = tip(true)
+  const once = tip(false)
+  check('allí las propinas valen el doble', twice > 0 && Math.abs(twice - once * MEAL.tips) <= 1, `${twice} frente a ${once}`)
+  // Sin mirar el Parque, espera.
+  const z = show(['triceratops'], 2, 83)
+  z.setMode('expedition')
+  run5(z, MEAL.first + 60)
+  check('si no se mira el Parque, la comida espera', !z.park.meals.on && z.park.state.meal.served === 0 && z.park.state.meal.wait === 0)
+  z.setMode('park')
+  run5(z, MEAL.settle + 2)
+  check('y empieza al abrirlo', z.park.meals.on)
+  // La cámara de paseo se queda a verlo, y la función del Oceanario espera su turno.
+  const t = park5(['mosasaurus', 'triceratops', 'stegosaurus', 'trex'], 84, 2)
+  t.settings = { ...t.settings, weatherEnabled: false, parkTour: true }
+  t.setMode('park')
+  run5(t, 20)
+  t.park.state.meal.wait = 0
+  let away = 0
+  for (let i = 0; i < 10 * (MEAL.seconds + 10); i++) {
+    t.update(0.1, NOW + i * 100)
+    const s = t.park.meals
+    if (s.on && s.t > 8 && (s.x < t.park.camera.x || s.x > t.park.camera.x + t.park.width)) away++
+  }
+  check('la cámara de paseo se queda a mirar', t.park.state.meal.served === 1 && away === 0, String(away))
+  const r = reopen5(w)
+  check('se guarda cuánto falta y cuántas van', r.park.state.meal.wait === w.park.state.meal.wait && r.park.state.meal.served === w.park.state.meal.served)
+  check('una partida anterior empieza con la primera por llegar', reopen5(w, (o) => { delete o.park.meal }).park.state.meal.wait === MEAL.first)
+  check('un valor roto no estropea nada', JUNK.every((v) => { const g = reopen5(w, (o) => { o.park.meal = v }); return g !== null && g.park.state.meal.wait >= 0 && g.park.state.meal.wait <= MEAL.every && Number.isInteger(g.park.state.meal.served) }))
+  check('el número de visitantes está acotado', w.park.visitors.length === VISITORS.pool)
+}
+
+if (section('Lista 5 · 42. Visitas guiadas a pie')) {
+  const { GUIDE, THEME } = m
+  const herd = m.SPECIES_IDS.filter((id) => m.preferredHabitat(id) === 'forest' && !['flyer', 'swimmer'].includes(m.SPECIES[id].diet)).slice(0, 4)
+  const tour = (level, o = {}) => {
+    const w = park5(o.ids ?? herd, 85, 2)
+    w.settings = { ...w.settings, weatherEnabled: false, parkTour: o.tour ?? false }
+    w.park.state.level = level
+    if (!o.ids) for (const id of herd) w.park.enclosure(id).habitat = 'forest'
+    w.park.markRosterDirty()
+    if (o.museum) for (const id of m.SKELETON_IDS.slice(0, 2)) w.lab.state.skeletons[id] = 31
+    w.setMode('park')
+    w.update(0.1, NOW)
+    return w
+  }
+  const themed = tour(GUIDE.level)
+  const heads = themed.park.plots().filter((p) => p.id !== null && themed.park.districtOf(p.id) !== null)
+  check('hay Distritos Temáticos que enseñar', heads.length >= THEME.min || heads.length > 0, String(heads.length))
+  const watch = (w, seconds) => {
+    let on = 0, stops = 0, jump = 0, row = 0, crowd = 0, react = 0, size = 0, back = 0
+    const x0 = new Map()
+    for (let i = 0; i < seconds * 10; i++) {
+      const g = w.park.guide
+      const was = w.park.state.guided
+      w.update(0.1, NOW + i * 100)
+      if (!g.on) { x0.clear(); continue }
+      on++
+      size = g.size
+      for (let k = 0; k < g.size; k++) {
+        const c = g.crew[k]
+        if (x0.has(k) && Math.abs(c.x - x0.get(k)) > GUIDE.walk * 1.7 * 0.1 + 0.01) jump++
+        x0.set(k, c.x)
+        if (c.react > 0) react++
+      }
+      if (w.park.state.guided > was) stops++
+      if (g.talk > 0) {
+        const xs = g.crew.slice(0, g.size).map((c) => c.x).sort((a, b) => a - b)
+        const gaps = xs.slice(1).map((x, k) => x - xs[k])
+        if (new Set(gaps.map((d) => Math.round(d * 2))).size < 2) row++
+        if (gaps.some((d) => d < 4)) crowd++
+        if (g.crew.slice(1, g.size).some((c) => (c.x <= g.crew[0].x ? 1 : -1) !== c.dir)) back++
+      }
+    }
+    return { on, stops, jump, row, crowd, react, size, back }
+  }
+  themed.park.lookAt(heads[0].id, 9999)
+  const f0 = themed.totalFunds
+  const r = watch(themed, 240)
+  check('el guía lleva a tres o cuatro visitantes de parada en parada', r.stops >= 1 && r.size - 1 >= GUIDE.guests[0] && r.size - 1 <= GUIDE.guests[1], JSON.stringify(r))
+  check('andan a su paso, sin saltos', r.jump === 0, String(r.jump))
+  check('se abren en corro mirando al guía, no en fila', r.row === 0 && r.crowd === 0 && r.back === 0, JSON.stringify(r))
+  check('se asombran y dejan propina', r.react > 0 && themed.totalFunds > f0 && themed.park.state.guided === r.stops)
+  const low = tour(GUIDE.level - 1)
+  low.park.lookAt(heads[0].id, 9999)
+  check(`antes del Nv. ${GUIDE.level} no hay visitas`, watch(low, 150).on === 0 && !m.GuidedTour.ready(low.park))
+  const plain = tour(GUIDE.level, { ids: ['triceratops', 'pteranodon', 'mosasaurus'] })
+  check('sin Distritos ni Museo, tampoco', !m.GuidedTour.ready(plain.park) && watch(plain, 120).on === 0)
+  const mus = tour(GUIDE.level, { ids: ['triceratops', 'pteranodon', 'mosasaurus'], museum: true })
+  run5(mus, 2)
+  const gate = mus.park.plots().find((p) => p.kind === 'entrance')
+  const look = gate.stops[2] - mus.park.width / 2
+  let hit = false
+  for (let i = 0; i < 1500 && !hit; i++) {
+    mus.park.camera.set(look, mus.park.worldWidth, mus.park.width)
+    mus.update(0.1, NOW + i * 100)
+    hit = mus.park.guide.on && mus.park.guide.stopKind === 'museum' && mus.park.guide.talk > 0
+  }
+  check('el Museo es una parada más', hit)
+  // Con la cámara de paseo no se quedan colgadas.
+  const w = tour(GUIDE.level, { tour: true })
+  const s = watch(w, 900)
+  check('con la cámara de paseo siguen habiendo visitas y ninguna salta', s.stops >= 2 && s.jump === 0, JSON.stringify(s))
+  check('se guarda cuántas paradas van', reopen5(w).park.state.guided === w.park.state.guided && JUNK.every((v) => Number.isInteger(reopen5(w, (o) => { o.park.guided = v }).park.state.guided)))
+}
+
+if (section('Lista 5 · 43. Mirador Fotográfico')) {
+  const { VIEWPOINT, viewSpot, PARK_MAP, PIECE_IDS } = m
+  const w = park5(['triceratops', 'stegosaurus', 'trex', 'pteranodon', 'mosasaurus'], 86, 2)
+  w.settings = { ...w.settings, weatherEnabled: false, parkTour: false }
+  w.setMode('park')
+  w.funds = 1e6
+  w.resources.wood = w.resources.stone = 900
+  w.park.state.level = VIEWPOINT.level - 1
+  check('pide el nivel del Parque', w.buyViewpoint() === 'locked' && !w.park.state.viewpoint)
+  w.park.state.level = VIEWPOINT.level
+  w.resources.wood = 1
+  check('y materiales', w.buyViewpoint() === 'materials')
+  w.resources.wood = 900
+  run5(w, 1)
+  const inc = w.park.baseFundsPerMinute()
+  const f = w.funds
+  check('se construye una sola vez, a su precio', w.buyViewpoint() === 'ok' && w.funds === f - VIEWPOINT.cost.funds && w.resources.wood === 900 - VIEWPOINT.cost.wood && w.buyViewpoint() === 'max')
+  check('da fondos pasivos', Math.abs(w.park.baseFundsPerMinute() / inc - 1 - VIEWPOINT.funds) < 1e-9, String(w.park.baseFundsPerMinute() / inc))
+  w.update(0.1, NOW)
+  const plaza = w.park.plots().find((p) => p.kind === 'plaza')
+  check('está en la plaza', w.park.viewX > plaza.left + 60 && w.park.viewX < plaza.right - 60, `${w.park.viewX} en ${plaza.left}–${plaza.right}`)
+  // En cualquier plaza queda entre el quiosco, los puestos, los pedestales y el tiovivo.
+  let clash = 0
+  for (let k = 0; k < 8; k++) {
+    const cafe = !!(k & 1), shop = !!(k & 2), honour = !!(k & 4)
+    const W = PARK_MAP.plaza.base + (cafe ? PARK_MAP.plaza.stall : 0) + (shop ? PARK_MAP.plaza.stall : 0) + (honour ? PARK_MAP.plaza.honour : 0) + PARK_MAP.plaza.viewpoint
+    const x = viewSpot(W, cafe, shop, honour)
+    const near = honour ? 26 + Math.max(m.pedestalFar(W, x < W / 2 ? (cafe ? 128 : 0) : shop ? 128 : 0)) : 70 + ((x < W / 2 ? cafe : shop) ? 128 : 0)
+    if (x - VIEWPOINT.half < 94 || x + VIEWPOINT.half > W - 100 || Math.abs(x - W / 2) - VIEWPOINT.half < near) clash++
+  }
+  check('nunca pisa lo que ya hay en la plaza', clash === 0, String(clash))
+  // Posan de uno en uno y vienen más fotógrafos.
+  let posed = 0, two = 0, moved = 0
+  const at = new Map()
+  for (let i = 0; i < 6000; i++) {
+    w.park.camera.set(w.park.viewX - w.park.width / 2, w.park.worldWidth, w.park.width)
+    w.update(0.1, NOW + i * 100)
+    const p = w.park.visitors.filter((v) => v.active && v.pose > 0)
+    if (p.length > 1) two++
+    if (p.length) posed++
+    for (const v of w.park.visitors) if (!p.includes(v)) at.delete(v)
+    for (const v of p) { if (at.has(v) && at.get(v) !== v.x) moved++; at.set(v, v.x) }
+  }
+  check('el público posa, de uno en uno y sin moverse', posed > 20 && two === 0 && moved === 0, `${posed} · ${two} · ${moved}`)
+  const share = (built) => {
+    const v = park5(['triceratops', 'stegosaurus', 'trex'], 87, 2)
+    v.park.state.viewpoint = built
+    let n = 0
+    for (let i = 0; i < 4000; i++) if (v.park.rollProfile() === 'photographer') n++
+    return n / 4000
+  }
+  const plain = share(false)
+  const more = share(true)
+  check('atrae a más Fotógrafos', more > plain * 1.4, `${plain.toFixed(3)} → ${more.toFixed(3)}`)
+  check('se guarda, y sin nivel no aparece solo', reopen5(w).park.state.viewpoint && JUNK.filter((v) => v !== true).every((v) => !reopen5(w, (o) => { o.park.viewpoint = v }).park.state.viewpoint) && !reopen5(w, (o) => { o.park.level = 1 }).park.state.viewpoint)
+  check('hay piezas para los pedestales de al lado', PIECE_IDS.length > 0)
+}
+
+if (section('Lista 5 · 44. Exposición de la semana')) {
+  const { EXHIBITION, CLADE_IDS, SANCTUARY, cladeOf, exhibitionClade, exhibits, featured, SKELETON_IDS, surveyFamily } = m
+  const weeks = Array.from({ length: 80 }, (_, i) => exhibitionClade(2900 + i))
+  let gap = 0
+  for (let b = 0; b < 10; b++) {
+    const first = 2900 + ((CLADE_IDS.length - (2900 % CLADE_IDS.length)) % CLADE_IDS.length) + b * CLADE_IDS.length
+    if (new Set(CLADE_IDS.map((_, i) => exhibitionClade(first + i))).size !== CLADE_IDS.length) gap++
+  }
+  check('cada ocho semanas pasan las ocho ramas', CLADE_IDS.length === 8 && gap === 0, String(gap))
+  check('nunca la misma dos semanas seguidas', weeks.every((c, i) => i === 0 || c !== weeks[i - 1]))
+  check('siempre la misma en la misma semana', weeks.every((c, i) => c === exhibitionClade(2900 + i)))
+  // La encuesta de la semana no ha cambiado al compartir el sorteo.
+  check('la encuesta sigue dando lo de siempre', fnv(2166136261, Array.from({ length: 60 }, (_, i) => surveyFamily(2900 + i)).join()) === 3286279083, String(fnv(2166136261, Array.from({ length: 60 }, (_, i) => surveyFamily(2900 + i)).join())))
+  const w = park5(['triceratops', 'styracosaurus', 'trex', 'brachiosaurus', 'pteranodon', 'mosasaurus'], 88, 2)
+  w.update(1, NOW)
+  run5(w, 2)
+  check('con el Museo cerrado no hay exposición', w.park.exhibit === null)
+  for (const id of SKELETON_IDS) w.lab.state.skeletons[id] = 31
+  run5(w, 2)
+  const c = w.park.exhibit
+  check('al abrir el Museo, la de esta semana', c !== null && c === exhibitionClade(m.weekOfDay(w.endgame.maxDay)), String(c))
+  const base = w.park.baseFundsPerMinute()
+  const mine = w.park.exhibited().filter((id) => exhibits(c, id))
+  const has = w.park.state.enclosures
+  w.park.exhibit = null
+  const none = w.park.baseFundsPerMinute()
+  let sum = 0, all = 0
+  for (const id of Object.keys(has)) { const a = w.park.appeal(id) * (w.park.inDemand(id) ? 1.1 : 1); all += a; if (cladeOf(id) === c) sum += a }
+  const lab = SKELETON_IDS.filter((id) => cladeOf(id) === c).length
+  check('los esqueletos de esa rama cuentan un cuarto más', featured(c, (id) => w.lab.complete(id)) === lab && featured(null, () => true) === 0)
+  w.park.exhibit = CLADE_IDS.find((k) => Object.keys(has).some((id) => cladeOf(id) === k))
+  const plus = w.park.baseFundsPerMinute()
+  check('sus recintos dan más taquilla', plus > none && plus < none * (1 + EXHIBITION.bonus) + 1e-9, `${none} → ${plus} · ${mine.length} · ${base}`)
+  const mult = (k) => { w.park.exhibit = k; return w.sanctuaryMult }
+  const best = CLADE_IDS.find((k) => SKELETON_IDS.some((id) => cladeOf(id) === k))
+  const n = SKELETON_IDS.filter((id) => cladeOf(id) === best).length
+  check('y sus esqueletos también', Math.abs(mult(best) - mult(null) - EXHIBITION.bonus * n * SANCTUARY.museumFundsPerSkeleton) < 1e-9)
+  // Atrasar el reloj no repite la semana.
+  const DAY = 86_400_000
+  w.update(1, NOW + 8 * DAY); run5(w, 2, NOW + 8 * DAY)
+  const next = w.park.exhibit
+  run5(w, 2, NOW)
+  check('atrasar el reloj no trae la exposición anterior', next !== null && w.park.exhibit === next)
+  check('quedan entre uno y siete días', w.exhibitDays >= 1 && w.exhibitDays <= 7)
+  const v = reopen5(w, () => {}, NOW + 8 * DAY)
+  check('al reabrir, la misma', v.park.exhibit === next, `${v.park.exhibit} · ${next}`)
+}
+
+if (section('Lista 5 · 45. Escaparate de la Tienda de Fósiles')) {
+  const { SHOWCASE } = m
+  const w = park5(['triceratops', 'trex'], 89, 2)
+  w.park.state.shop = 2
+  const mult = () => w.park.stallMult('photographer')
+  const plain = mult()
+  const fam = w.park.stallMult('family')
+  check('sin Favorito, el escaparate de siempre', w.park.showcase === null)
+  w.toggleFavorite('trex')
+  check('con Favorito, luce él y la tienda deja un 10 % más', w.park.showcase === 'trex' && Math.abs(mult() / plain - 1 - SHOWCASE.tips) < 1e-9 && w.park.stallMult('family') === fam)
+  w.toggleFavorite('triceratops')
+  check('cambia con el Favorito', w.park.showcase === 'triceratops')
+  w.park.state.shop = 0
+  check('sin tienda no hay escaparate', w.park.showcase === null)
+}
+
+if (section('Lista 5 · 46. Semáforo de reservas')) {
+  const { coverHours, coverLight, COVER, RESOURCES } = m
+  const SUPPLY_IDS = ['forage', 'protein', 'power']
+  check('las horas salen de la reserva y de lo que se gasta', coverHours(600, 10, 0) === 1 && coverHours(600, 10, 5) === 2 && coverHours(0, 3, 1) === 0 && coverHours(-4, 3, 1) === 0)
+  check('si se repone lo mismo o más, no baja', coverHours(5, 2, 2) === Infinity && coverHours(0, 0, 3) === Infinity)
+  check('verde, ámbar y rojo', coverLight(Infinity) === 'ok' && coverLight(COVER.ok) === 'ok' && coverLight(COVER.ok - 0.01) === 'low' && coverLight(COVER.low - 0.01) === 'out' && coverLight(0) === 'out')
+  const w = park5(['triceratops', 'trex', 'brachiosaurus', 'stegosaurus', 'allosaurus', 'mosasaurus', 'parasaurolophus', 'ankylosaurus'], 90, 6)
+  w.park.state.autoRestock = false
+  w.settings = { ...w.settings, weatherEnabled: false }
+  for (const k of SUPPLY_IDS) w.park.state.supplies[k] = w.park.supplyCap
+  let wrong = 0, falling = 0
+  for (const k of SUPPLY_IDS) {
+    const h = w.supplyHours(k)
+    if (h === Infinity) continue
+    falling++
+    const before = w.park.state.supplies[k]
+    const r = w.park.supplyRate(k)
+    if (Math.abs(before / ((r.use - r.prod) * 60) - h) > 1e-9) wrong++
+  }
+  check('la previsión del Parque cuadra con su gasto', falling > 0 && wrong === 0, `${falling} · ${wrong}`)
+  // Se cumple de verdad: a mitad de lo previsto queda la mitad.
+  const k = SUPPLY_IDS.find((s) => w.supplyHours(s) !== Infinity)
+  w.update(0.1, NOW)
+  const rate = w.park.supplyRate(k)
+  const start = (w.park.state.supplies[k] = Math.max(2, (rate.use - rate.prod) * 240))
+  const h = w.supplyHours(k)
+  run5(w, 120)
+  const gone = (start - w.park.state.supplies[k]) / start
+  check('y se cumple con el paso del tiempo', Math.abs(gone - 120 / (h * 3600)) < 0.12 * (120 / (h * 3600)) + 0.01, `${h.toFixed(3)} h · ${(gone * 100).toFixed(1)} %`)
+  w.resources.rations = 60
+  check('las raciones, al ritmo al que come el equipo', Math.abs(w.rationHours() - (60 * RESOURCES.eatEvery * (1 + w.crewFx.thrift)) / 3600) < 1e-9 && w.rationHours() > 0)
+  w.resources.rations = 0
+  check('sin raciones, agotado', w.rationHours() === 0 && coverLight(w.rationHours()) === 'out')
+}
+
+if (section('Lista 5 · 47. Lote Especial de Excedentes')) {
+  const { surplusLot, offersFor, SURPLUS, BARTER, docked, SKELETON_IDS, INCLUSION_IDS } = m
+  const rich = { wood: 4000, stone: 1000, dna: 0, piece: true, inclusion: true }
+  const lots = Array.from({ length: 4000 }, (_, i) => surplusLot(i, 2, rich))
+  const some = lots.filter(Boolean)
+  check('algunos barcos lo traen, no todos', Math.abs(some.length / lots.length - SURPLUS.chance) < 0.03, (some.length / lots.length).toFixed(3))
+  check('pide lo que más sobra y nunca más de lo que hay', some.every((o) => o.give.good === 'wood' && o.give.n > 0 && o.give.n <= rich.wood && Number.isInteger(o.give.n)))
+  const pieces = some.filter((o) => o.get.good === 'piece').length / some.length
+  check('casi siempre una pieza; a veces, una inclusión', Math.abs(pieces - SURPLUS.piece) < 0.04, pieces.toFixed(3))
+  check('es siempre el mismo para el mismo barco', lots.every((o, i) => JSON.stringify(o) === JSON.stringify(surplusLot(i, 2, rich))))
+  check('sin excedentes, no hay lote', Array.from({ length: 400 }, (_, i) => surplusLot(i, 1, { wood: 200, stone: 300, dna: 50, piece: true, inclusion: true })).every((o) => o === null))
+  check('ofrece lo que falta', Array.from({ length: 400 }, (_, i) => surplusLot(i, 2, { ...rich, piece: false })).every((o) => o === null || o.get.good === 'inclusion') && Array.from({ length: 400 }, (_, i) => surplusLot(i, 2, { ...rich, piece: false, inclusion: false })).every((o) => o === null))
+  const w = park5(['triceratops'], 91, 2)
+  w.settings = { ...w.settings, weatherEnabled: false }
+  w.resources.wood = 5000; w.resources.stone = 300; w.funds = 1e7
+  // Se busca un barco que lo traiga.
+  let now = NOW
+  let found = false
+  for (let i = 0; i < 30 && !found; i++) {
+    now += BARTER.rotateMs
+    w.works.barter.lastSeen = 0
+    w.resources.wood = 5000
+    w.awayMs = 0
+    m.tickBarter(w.works.barter, 0, 1, 0)
+    w.works.barter.block = Math.floor(now / BARTER.rotateMs) - 1
+    for (let k = 0; k < 25; k++) w.update(0.05, now + k * 50)
+    found = w.works.barter.lot !== null
+  }
+  const b = w.works.barter
+  check('llega con el barco, como cuarto trueque', found && w.barterOffers.length === BARTER.slots + 1 && JSON.stringify(w.barterOffers.slice(0, 3)) === JSON.stringify(offersFor(b.block, b.park, b.income)), JSON.stringify(b))
+  const o = w.barterOffers[3]
+  const bits = () => SKELETON_IDS.reduce((n, id) => n + w.lab.pieces(id), 0) + w.lab.inclusionCount
+  const had = bits()
+  const wood = w.resources.wood
+  check('se cambia una sola vez: material por pieza', w.trade(3) && w.resources.wood === wood - o.give.n && bits() === had + 1 && !w.trade(3) && bits() === had + 1, `${o.give.n} · ${bits() - had}`)
+  check('el barco no zarpa hasta hacer los otros tres', docked(b))
+  b.taken = 15
+  check('y zarpa con los cuatro', !docked(b))
+  b.taken = 7
+  check('con el lote por cambiar, sigue en el muelle', docked(b) && w.barterBlock(3) === null)
+  w.resources.wood = 0
+  check('sin material no hay trato', w.barterBlock(3) === 'short' && !w.trade(3))
+  w.resources.wood = 9e4
+  for (const id of SKELETON_IDS) w.lab.state.skeletons[id] = 31
+  w.lab.state.inclusions = (1 << INCLUSION_IDS.length) - 1
+  check('con todo completo no se lleva nada a cambio de nada', !w.trade(3) && w.resources.wood === 9e4)
+  // ADN: solo el de genomas completos, nunca el del objetivo.
+  const g = park5(['triceratops', 'trex'], 92, 2)
+  g.genome.purity = (id) => (id === 'triceratops' || id === 'trex' ? 100 : 40)
+  g.incubator.state.dna.triceratops = 300
+  g.incubator.state.dna.trex = 200
+  g.incubator.state.dna.stegosaurus = 500
+  g.lab.state.target = 'trex'
+  g.works.barter.block = 5
+  g.works.barter.lot = { give: { good: 'dna', n: 90 }, get: { good: 'piece', n: 1 } }
+  check('el ADN que sobra es el de genomas completos', g.trade(3) && g.incubator.state.dna.triceratops === 210 && g.incubator.state.dna.trex === 200 && g.incubator.state.dna.stegosaurus === 500, JSON.stringify([g.incubator.state.dna.triceratops, g.incubator.state.dna.trex]))
+  const r = reopen5(g)
+  check('el lote se guarda con el barco', JSON.stringify(r.works.barter.lot) === JSON.stringify(g.works.barter.lot) && r.works.barter.taken === 8)
+  check('una partida anterior sigue con sus tres', (() => { const v = reopen5(g, (s) => { delete s.works.barter.lot; s.works.barter.taken = 15 }); return v.works.barter.lot === null && v.works.barter.taken === 7 })())
+  check('un lote roto se descarta', [...JUNK, { give: { good: 'funds', n: 5 }, get: { good: 'piece' } }, { give: { good: 'wood', n: -5 }, get: { good: 'piece' } }, { give: { good: 'wood', n: 5 }, get: { good: 'amber' } }].every((v) => reopen5(g, (s) => { s.works.barter.lot = v }).works.barter.lot === null))
+}
+
+if (section('Lista 5 · 48. Objetivo sorpresa de los inspectores')) {
+  const { InspectionSystem, SURPRISES, SURPRISE, INSPECTION, CLINIC } = m
+  const trees = m.SPECIES_IDS.filter((id) => m.preferredHabitat(id) === 'forest' && !['flyer', 'swimmer'].includes(m.SPECIES[id].diet)).slice(0, 4)
+  const w = park5([...trees, 'pteranodon', 'mosasaurus'], 93, 2)
+  for (const id of trees) w.park.enclosure(id).habitat = 'forest'
+  w.park.markRosterDirty()
+  w.settings = { ...w.settings, weatherEnabled: false, parkTour: false }
+  w.park.state.level = 6
+  w.setMode('park')
+  run5(w, 1)
+  const themed = w.park.plots().some((p) => p.id !== null && w.park.districtOf(p.id) !== null)
+  w.park.state.clinic = w.park.state.nursery = true
+  w.park.markRosterDirty()
+  run5(w, 1)
+  const of = (d) => InspectionSystem.surpriseOf(d, w.park)
+  const got = new Set(Array.from({ length: 60 }, (_, i) => of(20000 + i)))
+  check('sale de lo que el Parque puede enseñar', got.size === (themed ? 3 : 2) && [...got].every((g) => SURPRISES.includes(g)), [...got].join())
+  check('el mismo todo el día', Array.from({ length: 60 }, (_, i) => of(20000 + i) === of(20000 + i)).every(Boolean))
+  const bare = park5(['triceratops', 'pteranodon', 'mosasaurus'], 94, 2)
+  bare.update(0.1, NOW)
+  check('sin nada de eso, no piden nada', InspectionSystem.surpriseOf(20000, bare.park) === null)
+  // Solo miércoles y sábados; la visita por contratos no lo trae.
+  const fresh = () => { const i = new InspectionSystem(w.rng ?? Math.random); return i }
+  const by = [0, 1, 2, 3, 4, 5, 6].map((d) => { const i = fresh(); i.check(20000 + d, d, 0, w.park); return i.active ? i.surprise !== null : null })
+  check('miércoles y sábados', by.map((v, d) => (v ? d : -1)).filter((d) => d >= 0).join() === '2,5', by.join())
+  const c = fresh()
+  c.check(20003, 3, INSPECTION.contracts ?? 3, w.park)
+  check('si vienen por los contratos, no hay objetivo', c.surprise === null)
+  for (const goal of ['vaccine', 'nursery', ...(themed ? ['district'] : [])]) {
+    w.inspection.start(w.park, goal)
+    w.park.state.enclosures.pteranodon.vaccine = 0
+    for (const e of Object.values(w.park.state.enclosures)) e.vaccine = 0
+    const medals = w.contracts.state.medals
+    if (goal === 'vaccine') {
+      check('sin ningún recinto vacunado, no hay adónde llevarlos', !w.goToSurprise())
+      w.park.state.enclosures.pteranodon.vaccine = CLINIC.vaccineHours ? CLINIC.vaccineHours * 3600 : 9999
+    }
+    const x = InspectionSystem.where(goal, w.park)
+    const far = w.park.plots().find((p) => p.id !== null && Math.abs((p.left + p.right) / 2 - x) > w.park.width && !InspectionSystem.shows(goal, w.park, (p.left + p.right) / 2))
+    if (far) {
+      w.park.camera.set((far.left + far.right) / 2 - w.park.width / 2, w.park.worldWidth, w.park.width)
+      w.park.watch((far.left + far.right) / 2, 999)
+      run5(w, 6)
+      check(`${goal}: si no lo ven, no cuenta`, !w.inspection.met || far === undefined)
+    }
+    check(`${goal}: se les puede llevar`, w.goToSurprise())
+    let s = 0
+    for (; s < 600 && !w.inspection.met && w.inspection.active; s++) w.update(0.1, NOW + s * 100)
+    check(`${goal}: al verlo, ${SURPRISE.medals} Medallas`, w.inspection.met && w.contracts.state.medals === medals + SURPRISE.medals, `${s / 10} s · ${w.contracts.state.medals - medals}`)
+    run5(w, 5)
+    check(`${goal}: solo una vez`, w.contracts.state.medals === medals + SURPRISE.medals)
+    w.inspection.left = 0
+  }
+}
+
+if (section('Lista 5 · 49. Estilos del Parque')) {
+  const { STYLE_IDS, styleGoal, styleUnlocked, COSMETICS, cosmeticMask, PAINT_IDS, PHOTO_FRAME_IDS, newLivery, parseLivery } = m
+  const w = park5(['triceratops'], 95, 2)
+  const a = w.endgame.archive
+  check('cuatro estilos, y la madera viene de serie', STYLE_IDS.length === 4 && newLivery().style === 'timber' && styleUnlocked('timber', a) && STYLE_IDS.slice(1).every((id) => !styleUnlocked(id, a)))
+  w.setStyle('amber')
+  check('no se puede poner lo que no se ha ganado', w.livery.style === 'timber')
+  const goal = { canyon: { kills: COSMETICS.style.canyon }, steel: { focusSeconds: COSMETICS.style.steel * 3600 }, amber: { skeletons: COSMETICS.style.amber } }
+  let bits = 0
+  for (const [id, set] of Object.entries(goal)) {
+    const before = cosmeticMask(a)
+    Object.assign(a, set)
+    const fresh = cosmeticMask(a) & ~before
+    if (fresh & (1 << (STYLE_IDS.indexOf(id) + PAINT_IDS.length + PHOTO_FRAME_IDS.length))) bits++
+    w.setStyle(id)
+    check(`${id}: se gana con su meta`, styleUnlocked(id, a) && styleGoal(id, a).have >= styleGoal(id, a).need && w.livery.style === id)
+  }
+  check('cada uno avisa al ganarse', bits === 3 && PAINT_IDS.length + PHOTO_FRAME_IDS.length + STYLE_IDS.length <= 31)
+  const r = reopen5(w)
+  check('se guarda', r.livery.style === 'amber')
+  check('lo roto o lo no ganado vuelve a la madera', JUNK.every((v) => parseLivery({ style: v }).style === 'timber') && reopen5(w, (o) => { o.livery.style = 'steel'; o.endgame.archive.focusSeconds = 0 }).livery.style === 'timber')
+}
+
+if (section('Lista 5 · 50. Puertas Abiertas')) {
+  const { OPEN_DAYS, VISITORS, LIMITS } = m
+  const w = park5(['triceratops', 'stegosaurus', 'trex', 'pteranodon', 'mosasaurus', 'gallimimus'], 96, 2)
+  w.settings = { ...w.settings, weatherEnabled: false, parkTour: false }
+  w.setMode('park')
+  w.funds = 1e9
+  w.resources.wood = w.resources.stone = 9000
+  // La partida de prueba abre de golpe varios capítulos: se deja pasar esa fiesta.
+  run5(w, 3)
+  w.park.state.openDoors = 0
+  for (const v of w.park.visitors) v.active = false
+  const most = (seconds) => { let n = 0; for (let i = 0; i < seconds * 10; i++) { w.update(0.1, NOW + i * 100); n = Math.max(n, w.park.visitors.filter((v) => v.active).length) } return n }
+  const usual = most(90)
+  check('sin fiesta, los de siempre', !w.park.isOpenDay && usual <= VISITORS.max, String(usual))
+  check('subir de nivel el Parque abre las puertas', w.upgradePark() === 'ok' && w.park.state.openDoors === OPEN_DAYS.seconds)
+  const want = Math.min(VISITORS.pool, Math.ceil(Math.min(VISITORS.max, VISITORS.base + VISITORS.perStar * w.parkStep.stars) * OPEN_DAYS.visitors))
+  const party = most(120)
+  check('vienen la mitad más, sin pasar del cupo', party > usual && party <= want && want <= VISITORS.pool, `${usual} → ${party} de ${want}`)
+  w.setMode('expedition')
+  const left = w.park.state.openDoors
+  run5(w, 60)
+  check('solo corre con el Parque a la vista', w.park.state.openDoors === left)
+  w.setMode('park')
+  run5(w, left + 2)
+  check('se acaba sola', !w.park.isOpenDay)
+  run5(w, 60)
+  check('y el público vuelve a lo de siempre', w.park.visitors.filter((v) => v.active).length <= Math.min(VISITORS.max, VISITORS.base + VISITORS.perStar * w.parkStep.stars) + 1)
+  const ch = park5(['triceratops', 'stegosaurus', 'trex'], 97, 2)
+  ch.update(0.1, NOW)
+  ch.atlas.advanceChronicle = () => 2
+  ch.checkChronicle()
+  check('abrir un capítulo de la Crónica también', ch.park.isOpenDay)
+  const empty = newWorld(98)
+  empty.skipOnboarding?.()
+  empty.openDoors()
+  check('sin animales no hay a quién abrir', !empty.park.isOpenDay)
+  check('se guarda lo que queda', reopen5(ch).park.state.openDoors === ch.park.state.openDoors && JUNK.every((v) => { const s = reopen5(ch, (o) => { o.park.openDoors = v }).park.state.openDoors; return s >= 0 && s <= OPEN_DAYS.seconds }))
+  check('las partículas siguen acotadas', w.particles.items === undefined || w.particles.items.length <= LIMITS.particles)
+}
+
 if (section('8. Textos con clave numérica o de catálogo (5 idiomas)')) {
   const upTo = (n, f) => Array.from({ length: n }, (_, i) => f(i + 1))
   const families = {
@@ -7956,7 +8466,8 @@ if (section('8. Textos con clave numérica o de catálogo (5 idiomas)')) {
     'por qué andaba de noche': m.NIGHT_REASONS.map((r) => `ui.album.nightWhy.${r}`),
     'notas del Cuaderno de Parajes': m.SKETCH_KINDS.map((k) => `sketch.note.${k}`),
     'vínculo': [...upTo(m.MAX_BOND, (n) => `bond.perk${n}`), ...m.WISH_KINDS.filter((k) => k !== 'caress').flatMap((k) => [`ui.care.asks.${k}`, ...(k === 'gift' ? [] : [`ui.care.loves.${k}`])]), ...m.GESTURE_IDS.flatMap((g) => [`ui.care.touch.${g}`, ...(g === 'cub' ? [] : [`ui.care.adores.${g}`])])],
-    'santuario avanzado': [...m.DISTRICT_IDS.map((k) => `district.${k}`), 'facility.nursery', 'facility.clinic', 'toast.nurseryBuilt', 'toast.clinicBuilt'],
+    'santuario avanzado': [...m.DISTRICT_IDS.map((k) => `district.${k}`), 'facility.nursery', 'facility.clinic', 'toast.nurseryBuilt', 'toast.clinicBuilt', 'facility.viewpoint', 'toast.viewpointBuilt'],
+    'programa del Parque': [...m.STYLE_IDS.flatMap((k) => [`style.${k}`, `style.${k}.text`, `style.need.${k}`]), ...m.SURPRISES.map((k) => `ui.surprise.${k}`), ...m.SURPLUS_GOODS.map((k) => `good.${k}`), ...m.SURPLUS_PRIZES.map((k) => `good.${k}`), ...m.COMMENT_KINDS.map((k) => `comment.${k}`)],
     'tareas del día': m.DAILY_KINDS.map((k) => `daily.${k}`),
     'eventos de oleada': [...m.WAVE_EVENT_KINDS, 'fever', 'pair'].flatMap((k) => [`wave.${k}.name`, `wave.${k}.text`]),
     'reliquias': [...m.RELIC_IDS.flatMap((k) => [`relic.${k}.name`, `relic.${k}.fx`]), ...new Set(m.RELIC_IDS.map((k) => `relic.goal.${m.RELICS[k].stat}`))],

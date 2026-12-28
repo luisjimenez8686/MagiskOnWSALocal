@@ -1,4 +1,4 @@
-import { FIELD_SUPPLIES, RECYCLE } from '../game/config'
+import { BARTER, FIELD_SUPPLIES, RECYCLE } from '../game/config'
 import { SUPPLY_IDS, type SupplyId } from '../game/combat/FieldSupplies'
 import { formatNumber } from '../game/format'
 import type { BarterGood, BarterSide } from '../game/sanctuary/Barter'
@@ -13,7 +13,7 @@ const isSupply = (g: BarterGood): g is SupplyId => (SUPPLY_IDS as readonly Barte
 
 function goodIcon(g: BarterGood): IconId {
   if (isSupply(g)) return SUPPLY_ICON[g]
-  return g === 'fossils' ? 'fossil' : g === 'amber' ? 'amber' : g
+  return g === 'fossils' || g === 'piece' ? 'fossil' : g === 'inclusion' ? 'amber' : g
 }
 function goodText(s: BarterSide): string {
   if (isSupply(s.good)) return t('good.crate', { n: s.n, name: t(`ui.supplies.${s.good}`) })
@@ -50,6 +50,11 @@ export const renderTradePane: TabRender = (root, { world }) => {
       const card = el('div', 'tb-card tb-offer')
       const btn = button(t('ui.barter.trade'), () => world.trade(i), 'swap')
       card.append(side(o.give, 'give'), iconImg('nav_next'), side(o.get, 'get'), btn)
+      // (L5·47) El Lote de Excedentes va con su cartel.
+      if (i >= BARTER.slots) {
+        card.classList.add('tb-lot')
+        card.prepend(el('span', 'tb-small tb-strong tb-lot-title', t('ui.barter.lot')))
+      }
       rows.push(() => {
         const b = world.barterBlock(i)
         setLabel(btn, t(b === null ? 'ui.barter.trade' : `ui.barter.${b}`))
@@ -94,7 +99,7 @@ export const renderTradePane: TabRender = (root, { world }) => {
 
   return () => {
     const b = world.works.barter
-    const key = `${b.block}|${b.park}|${b.income}`
+    const key = `${b.block}|${b.park}|${b.income}|${b.lot ? 1 : 0}`
     if (key !== shown) {
       shown = key
       paintOffers()

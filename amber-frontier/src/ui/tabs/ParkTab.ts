@@ -1,11 +1,12 @@
 import { t, type TranslationKey } from '../../i18n'
-import { AERIAL, NICKNAME_MAX, MEADOW, GROVE, PARK, PX_PER_METRE, SUMMIT, SURVEY, THEME } from '../../game/config'
+import { AERIAL, EXHIBITION, NICKNAME_MAX, MEADOW, GROVE, PARK, PX_PER_METRE, SUMMIT, SURVEY, THEME } from '../../game/config'
 import { formatNumber } from '../../game/format'
 import { parkLevelCost, preferredHabitat, ParkSystem, type HabitatId, SUPPLY_IDS, VISITOR_PROFILES, type VisitorProfile } from '../../game/ParkSystem'
 import { RARITY_MARK, rarityMarksOn, SPECIES, SPECIES_IDS, type SpeciesId, TEMPERAMENT_OF, temperamentName } from '../../game/speciesCatalog'
 import { iconImg } from '../../render/IconArt'
 import { bar, button, el, section, setDisabled, setLabel, setText, toggle, tip } from '../dom'
 import { dinoPortraitUrl, portraitImg } from '../portraits'
+import { exhibits } from '../../game/park/Exhibition'
 import { kindOf } from '../../game/park/ParkMap'
 import { parkBonusBlock } from '../parkBonus'
 import { resourcesBlock } from '../resources'
@@ -13,7 +14,9 @@ import { bondRow, careBlock } from '../careBlock'
 import { familyTree } from '../breedBlock'
 import { lifeSheets } from '../lifeBlock'
 import { parkVisitBlock } from '../parkVisitBlock'
-import { crestBlock } from '../liveryBlock'
+import { coverBlock } from '../coverBlock'
+import { crestBlock, styleBlock } from '../liveryBlock'
+import { programBlock } from '../programBlock'
 import { drillBlock } from '../drillBlock'
 import { openEncyclopedia } from '../realFacts'
 import { sanctuaryBlocks } from '../sanctuaryBlock'
@@ -78,8 +81,12 @@ export const renderParkTab: TabRender = (root, { world, actions }) => {
   }, 'crest')
   showCrest()
   head.append(crestBtn)
+  // (L5·49) El estilo del recorrido, con el emblema.
+  const style = styleBlock(world)
+  crest.root.append(style.root)
+  const program = programBlock(world)
   const drill = drillBlock(world)
-  root.append(head, crest.root, drill.root)
+  root.append(head, crest.root, program.root, drill.root)
   const care = careBlock(world)
   root.append(care.root)
   const res = resourcesBlock(world)
@@ -96,6 +103,9 @@ export const renderParkTab: TabRender = (root, { world, actions }) => {
 
   // (6) Suministros.
   const sup = section(t('ui.park.supplies'), 'lab')
+  // (L5·46) Semáforo de reservas, antes del detalle.
+  const cover = coverBlock(world)
+  sup.append(cover.root)
   const supRows: (() => void)[] = []
   for (const k of SUPPLY_IDS) {
     const line = el('div', 'tb-row tb-small')
@@ -328,6 +338,7 @@ export const renderParkTab: TabRender = (root, { world, actions }) => {
       const district = park.districtOf(id)
       if (district) notes.push(t('ui.park.district', { name: t(`district.${district}`), a: pct(THEME.appeal), w: THEME.welfare }))
       if (park.inDemand(id)) notes.push(t('ui.park.inDemand', { p: pct(SURVEY.funds) }))
+      if (exhibits(park.exhibit, id)) notes.push(t('ui.park.inExhibit', { p: pct(EXHIBITION.bonus) }))
       if (e.vaccine > 0) notes.push(t('ui.vaccine.on', { h: Math.floor(e.vaccine / 3600), m: Math.floor((e.vaccine % 3600) / 60) }))
       if (e.egg >= 0) notes.push(t('ui.park.egg', { m: Math.ceil(e.egg / 60) }))
       if (e.babies > 0) notes.push(t('ui.park.baby'))
@@ -366,6 +377,7 @@ export const renderParkTab: TabRender = (root, { world, actions }) => {
   return () => {
     if (!grid.hidden) for (const f of planTiles) f()
     drill.update()
+    program.update()
     bonus.update()
     care.update()
     res.update()
@@ -373,6 +385,7 @@ export const renderParkTab: TabRender = (root, { world, actions }) => {
     visit?.update()
     honour?.update()
     crest.update()
+    style.update()
     const lvl = park.state.level
     setText(levelLine, t('ui.park.level', { level: lvl, max: PARK.maxParkLevel }))
     setDisabled(photoBtn, park.dinoCount === 0)
@@ -411,6 +424,7 @@ export const renderParkTab: TabRender = (root, { world, actions }) => {
     for (const p of VISITOR_PROFILES) visitorCount[p] = 0
     for (const v of park.visitors) if (v.active) visitorCount[v.profile]++
     setText(visitorsLine, t('ui.park.visitors', { f: visitorCount.family, p: visitorCount.photographer, s: visitorCount.scientist, v: visitorCount.vip, n: formatNumber(park.state.tips) }))
+    cover.update()
     for (const r of supRows) r()
     setText(slots, t('ui.park.slots', { total: park.speciesCount, m: formatNumber(Math.round(park.worldWidth / PX_PER_METRE)) }))
     slots.hidden = park.speciesCount === 0

@@ -1,6 +1,8 @@
 import { t, type TranslationKey } from '../i18n'
-import { ATTACK, AERIAL, CAMP_VISIT, OBSERVATORY, GROVE, PHENOMENA, RAIL, RELAY, RESIN, SUNKEN, THERMAL, VAULT, ROOTS, LINEAGE, VOYAGE, BARTER, BUDGET, CLINIC, CONTAINMENT_EMERGENCY, GRANTS, INSPECTION, NURSERY, PANELS, PRESENCE, RAID, RECYCLE, RETO, RETURN, ROUND, SUMMIT, SURVEY, HURT } from './config'
+import { ATTACK, AERIAL, CAMP_VISIT, OBSERVATORY, GROVE, PHENOMENA, RAIL, RELAY, RESIN, SUNKEN, THERMAL, VAULT, ROOTS, LINEAGE, VOYAGE, BUDGET, CLINIC, CONTAINMENT_EMERGENCY, GRANTS, INSPECTION, NURSERY, PANELS, PRESENCE, RAID, RECYCLE, RETO, RETURN, ROUND, SUMMIT, SURVEY, HURT } from './config'
 import { INSPECT_RANKS, InspectionSystem, newInspectionState } from './park/Inspection'
+import { exhibitionClade, exhibitionDays, featured } from './park/Exhibition'
+import { coverHours } from './park/Stores'
 import { surveyFamily } from './park/Survey'
 import type { SafariStop } from './park/SafariSystem'
 import { rigOf, type ProtocolId } from './ContainmentRig'
@@ -40,7 +42,7 @@ import { IncubatorSystem, newIncubatorState, type IncubatorOutcome } from './Inc
 import { fenceUpgradeCost, HABITAT_IDS, newParkState, parkLevelCost, ParkSystem, SUPPLY_IDS, type IncidentKind, type ParkOutcome, type ParkStep, type ParkWalker, type SupplyId } from './ParkSystem'
 import { ContractSystem, newContractState, type ContractKind } from './sanctuary/ContractSystem'
 import { bits, COMMON_MORPH_MASK, COMMON_MORPHS, GenomeSystem, HIGH_BIOMES, newGenome, type MorphId, REGION_IDS, regionFor, regionName, SPECIAL_MORPHS, type TraitId } from './sanctuary/Genome'
-import { INCLUSION_IDS, LabSystem, newLabState, SKELETON_BONUS, SKELETON_IDS, type SkeletonId } from './sanctuary/Lab'
+import { INCLUSION_IDS, type InclusionId, LabSystem, newLabState, type PieceDrop, SKELETON_BONUS, SKELETON_IDS, type SkeletonId } from './sanctuary/Lab'
 import { newPrestigeState, patentsFor, type PrestigeState } from './sanctuary/Prestige'
 import { computeReputation, newReputation } from './sanctuary/Reputation'
 import { calSeal, cheapestUpgrade, nextCost, type ModuleChoice, type NextPiece } from './progression/Calibration'
@@ -52,7 +54,7 @@ import { comeBack, newWorkday, type ReturnReport, type Workday } from './progres
 import { Presence } from './Presence'
 import { dateKey, weekday, newStreakState, StreakSystem } from './progression/StreakSystem'
 import type { LoadedGame, SaveData } from './SaveSystem'
-import { PEDESTAL, SAVE } from './config'
+import { EXHIBITION, MEAL, OPEN_DAYS, PEDESTAL, SAVE, SURPRISE, VIEWPOINT } from './config'
 import { DEFAULT_SETTINGS, isCalm, pomodoroPlan, type Settings } from './Settings'
 import { EyeBreak } from './wellbeing/EyeBreak'
 import { FocusLog } from './wellbeing/FocusLog'
@@ -75,7 +77,7 @@ import { pointInRect, type Rect, type Rng } from './types'
 import { BIOME_IDS, BIOMES, PLAYABLE_BIOMES, WEATHER_COLOR, isSea, type BiomeId, type PlayableBiomeId, type WeatherKind } from './world/biomes'
 import { SYNERGIES, synergyLevel } from './progression/Synergy'
 import { PHOTO_FRAME_IDS } from './PhotoFrames'
-import { cosmeticMask, type Crest, editCrest, type LiveryState, newLivery, PAINT_IDS, type PaintId, paintUnlocked, packCrest } from './progression/Livery'
+import { cosmeticMask, type Crest, editCrest, type LiveryState, newLivery, PAINT_IDS, type PaintId, paintUnlocked, packCrest, STYLE_IDS, type StyleId, styleUnlocked } from './progression/Livery'
 import { goalText, NextSteps, type Goal } from './progression/NextSteps'
 import { newPanelFacts, newPanelState, ProgressionGates, type PanelFacts, type PanelId } from './ProgressionGates'
 import { newWardrobe, PALETTE_COUNT, palettesUnlocked, plainWardrobe, SHOP_PALETTES_END, TOTAL_PALETTES, type WardrobeState } from './progression/Wardrobe'
@@ -91,7 +93,7 @@ import {
   rushBosses, rushPlan, touchMark, type RaidKind, type RaidPlan, type Reto, type RetoText,
 } from './endgame/Challenge'
 import { census, grantGoals, GRANT_IDS, grantMask, grantReady, grantReward, newGrants, noteGrants, palettePrize, type GrantId, type GrantProgress, type GrantReward } from './endgame/Grants'
-import { barterLeft, isTaken, offersFor, tickBarter, type BarterGood, type BarterOffer } from './sanctuary/Barter'
+import { barterLeft, docked, isTaken, offersFor, surplusLot, tickBarter, type BarterGood, type BarterOffer, type SurplusPrize } from './sanctuary/Barter'
 import { computeBoons, newBoons, type Boons } from './sanctuary/Boons'
 import { addScrap, rationFunds, salvage, salvageOf, type InsuranceMode } from './sanctuary/Recycle'
 import { nextTech, techCost, techMask, TECH_IDS, branchOf, type TechId } from './sanctuary/TechTree'
@@ -1278,8 +1280,11 @@ export class GameWorld {
 
   /** (L3·17, 19) Museo (+3 % por esqueleto expuesto) y Monorraíl (+10 % en Nv. 5+). */
   get sanctuaryMult(): number {
-    return 1 + this.lab.completeCount * SANCTUARY.museumFundsPerSkeleton + (this.hasMonorail ? SANCTUARY.monorailFunds : 0) + (this.hasHeritage ? SUMMIT.heritageFunds : 0)
+    // (L5·44) Los de la exposición de la semana, un cuarto más.
+    return 1 + (this.lab.completeCount + EXHIBITION.bonus * featured(this.park.exhibit, this.isComplete)) * SANCTUARY.museumFundsPerSkeleton + (this.hasMonorail ? SANCTUARY.monorailFunds : 0) + (this.hasHeritage ? SUMMIT.heritageFunds : 0)
   }
+
+  private readonly isComplete = (id: SkeletonId): boolean => this.lab.complete(id)
 
   /** (L4·64) Centro de Genómica Avanzada (Nv. 7) y Reserva Patrimonio Mundial (Nv. 8). */
   get hasGenomics(): boolean {
@@ -1393,7 +1398,12 @@ export class GameWorld {
     this.response.step(dt, this.emergency, this.park.worldWidth, this.formation(), this.parkShown)
     this.placeWishes()
     // (L4·65) Los inspectores solo cuentan el tiempo con la ventana a la vista.
-    if (this.inspection.active && !this.hidden) this.endInspection(this.inspection.update(dt, this.park))
+    if (this.inspection.active && !this.hidden) {
+      const met = this.inspection.met
+      const rank = this.inspection.update(dt, this.park)
+      if (this.inspection.met && !met) this.surpriseMet()
+      this.endInspection(rank)
+    }
     // (L3·19) Monorraíl: un Tour VIP cada 8–12 min.
     const tour = this.monorail.update(dt, this.width, this.trainVisible)
     if (tour === 'ready' && !this.hidden) {
@@ -3181,6 +3191,12 @@ export class GameWorld {
         if (this.mode === 'park') this.floats.spawn(t('float.tip', { n: o.amount }), this.parkX(o.x), GROUND_Y - 46, '#fde68a')
       } else if (o.type === 'care') {
         this.cared(o)
+      } else if (o.type === 'meal') {
+        this.mealStage(o.stage, o.species, o.tips)
+      } else if (o.type === 'guide') {
+        this.earn(o.amount)
+        if (this.mode === 'park') this.floats.spawn(t('float.tip', { n: o.amount }), this.parkX(o.x), GROUND_Y - 52, '#fde68a')
+        this.events.push({ type: 'coin' })
       } else if (o.type === 'naturalEgg') {
         this.toasts.push(t('toast.naturalEgg'), SPECIES[o.species].name, '#fbbf24', 5)
       } else if (o.type === 'naturalHatch') {
@@ -3201,6 +3217,22 @@ export class GameWorld {
         this.events.push({ type: 'incidentResolved' })
       }
     }
+  }
+
+  /** (L5·41) Suena la campana de la Hora de Comida; al recogerlo todo, se cuenta lo que dejó el público. */
+  private mealStage(stage: 'start' | 'end', id: SpeciesId, tips: number): void {
+    if (stage === 'start') {
+      this.toasts.push(t('toast.meal', { name: SPECIES[id].name }), t('toast.mealText', { n: MEAL.tips }), '#fdba74', 5)
+      this.events.push({ type: 'tour' })
+    } else if (tips > 0 && this.mode === 'park') this.floats.spawn(t('float.mealTips', { n: formatNumber(tips) }), this.parkX(this.park.zoneCenter(id)), GROUND_Y - 70, '#fdba74', true)
+    this.events.push({ type: 'progressChanged' })
+  }
+
+  /** (L5·50) Puertas Abiertas: guirnaldas y más visitantes al subir de nivel el Parque o abrir un capítulo de la Crónica. */
+  private openDoors(): void {
+    if (this.park.speciesCount === 0) return
+    this.park.openDoors()
+    this.toasts.push(t('toast.openDoors'), t('toast.openDoorsText', { m: Math.round(OPEN_DAYS.seconds / 60) }), '#f9a8d4', 6)
   }
 
   // ---------------------------------------------------------------- emergencias de contención
@@ -4871,6 +4903,7 @@ export class GameWorld {
       return
     }
     this.toasts.push(t('toast.chapter', { n }), t(`chronicle.ch${n}.title` as TranslationKey), '#f0abfc', 7)
+    this.openDoors()
     this.events.push({ type: 'complete' })
     this.events.push({ type: 'progressChanged' })
   }
@@ -4879,6 +4912,7 @@ export class GameWorld {
   private onEpilogue(): void {
     this.lab.state.pureAmber = Math.min(99999, this.lab.state.pureAmber + ATLAS.epilogueAmber)
     this.toasts.push(t('chronicle.epilogue.title'), t('toast.epilogue', { n: ATLAS.epilogueAmber }), '#fde047', 10)
+    this.openDoors()
     if (this.mode === 'expedition' && !this.hidden) this.particles.goldenAura(this.specialistX(0), GROUND_Y - 30, 60, 24)
     this.events.push({ type: 'complete' })
     this.events.push({ type: 'progressChanged' })
@@ -5122,10 +5156,13 @@ export class GameWorld {
     if (fresh !== 0) {
       PAINT_IDS.forEach((id, i) => { if (fresh & (1 << i)) this.toasts.push(t('toast.paint'), t(`paint.${id}`), '#fbbf24', 6) })
       PHOTO_FRAME_IDS.forEach((id, i) => { if (fresh & (1 << (i + PAINT_IDS.length))) this.toasts.push(t('toast.frame'), t(`photo.frame.${id}`), '#fbbf24', 6) })
+      STYLE_IDS.forEach((id, i) => { if (fresh & (1 << (i + PAINT_IDS.length + PHOTO_FRAME_IDS.length))) this.toasts.push(t('toast.style'), t(`style.${id}`), '#fbbf24', 6) })
     }
     const day = effectiveDay(eg, now)
     const week = weekOfDay(day)
-    this.refreshSurvey(week, this.park.survey === null)
+    const first = this.park.survey === null
+    this.refreshSurvey(week, first)
+    this.refreshExhibit(week, first)
     if (this.weekly.week !== week) this.weekly = weeklyPlan(week)
     if (eg.weekly.week !== week) {
       const fresh = eg.weekly.week !== 0
@@ -5374,7 +5411,11 @@ export class GameWorld {
     const w = this.works
     const level = this.park.state.level
     if (tickBarter(w.barter, this.workClock(now), level, this.fundsPerMinute())) {
-      if (this.park.speciesCount > 0) this.toasts.push(t('toast.barter'), t('toast.barterText'), '#7dd3fc', 5)
+      w.barter.lot = surplusLot(w.barter.block, level, {
+        wood: this.resources.wood, stone: this.resources.stone, dna: this.spareDna(0),
+        piece: this.lab.completeCount < SKELETON_IDS.length, inclusion: this.lab.inclusionCount < INCLUSION_IDS.length,
+      })
+      if (this.park.speciesCount > 0) this.toasts.push(t('toast.barter'), t(w.barter.lot ? 'toast.barterLot' : 'toast.barterText'), '#7dd3fc', 5)
       this.events.push({ type: 'progressChanged' })
     }
     for (const id of noteGrants(w.grants, this.countGrants(), this.grantBuf)) {
@@ -5459,13 +5500,14 @@ export class GameWorld {
 
   // (72) Barco de Suministros
 
-  /** Los 3 trueques del barco que está en el muelle. */
+  /** Los trueques del barco que está en el muelle: los 3 de siempre y, a veces, el Lote de Excedentes. */
   get barterOffers(): readonly BarterOffer[] {
     const b = this.works.barter
-    const key = `${b.block}|${b.park}|${b.income}`
+    const key = `${b.block}|${b.park}|${b.income}|${b.lot ? b.lot.give.n : 0}`
     if (key !== this.offerKey) {
       this.offerKey = key
-      this.offers = offersFor(b.block, b.park, b.income)
+      const usual = offersFor(b.block, b.park, b.income)
+      this.offers = b.lot ? [...usual, b.lot] : usual
     }
     return this.offers
   }
@@ -5483,6 +5525,9 @@ export class GameWorld {
       case 'rations': return this.resources.rations
       case 'fossils': return this.contracts.state.fossils
       case 'amber': return this.lab.state.pureAmber
+      case 'dna': return this.spareDna(0)
+      case 'piece':
+      case 'inclusion': return 0
       default: return this.supplies[g]
     }
   }
@@ -5500,7 +5545,37 @@ export class GameWorld {
       }
       case 'fossils': this.contracts.state.fossils += n; break
       case 'amber': this.lab.state.pureAmber = Math.min(99999, this.lab.state.pureAmber + n); break
+      case 'dna': this.spareDna(Math.max(0, -n)); break
+      case 'piece':
+      case 'inclusion': this.unwrap(g); break
       default: this.supplies[g] += n
+    }
+  }
+
+  /** (L5·47) ADN que sobra: el de las especies con el genoma completo, salvo el objetivo del laboratorio. Con `take`, además lo entrega. */
+  private spareDna(take: number): number {
+    const dna = this.incubator.state.dna
+    let all = 0
+    for (const id of SPECIES_IDS) if (id !== this.lab.state.target && this.genome.purity(id) >= 100) all += dna[id]
+    for (const id of SPECIES_IDS) {
+      if (take <= 0) break
+      if (id === this.lab.state.target || this.genome.purity(id) < 100) continue
+      const n = Math.min(take, dna[id])
+      dna[id] -= n
+      take -= n
+    }
+    return all
+  }
+
+  /** (L5·47) Abre el lote: una pieza de esqueleto que falta o una inclusión; si justo ya no falta, la otra. */
+  private unwrap(prize: SurplusPrize): void {
+    const piece = prize === 'piece' ? this.lab.dropPiece() : null
+    const inclusion = piece ? null : this.lab.dropInclusion()
+    if (piece) this.gainPiece(piece, 0, false)
+    else if (inclusion) this.gainInclusion(inclusion, 0, false)
+    else {
+      const other = this.lab.dropPiece()
+      if (other) this.gainPiece(other, 0, false)
     }
   }
 
@@ -5508,6 +5583,7 @@ export class GameWorld {
   barterBlock(i: number): 'taken' | 'short' | 'full' | null {
     const o = this.barterOffers[i]
     if (!o || this.works.barter.block < 0 || isTaken(this.works.barter, i)) return 'taken'
+    if ((o.get.good === 'piece' || o.get.good === 'inclusion') && this.lab.completeCount >= SKELETON_IDS.length && this.lab.inclusionCount >= INCLUSION_IDS.length) return 'taken'
     if (this.stock(o.give.good) < o.give.n) return 'short'
     const crate = FIELD_SUPPLY_IDS.find((id) => id === o.get.good)
     return crate !== undefined && this.supplies[crate] + o.get.n > FIELD_SUPPLIES.max ? 'full' : null
@@ -5522,7 +5598,7 @@ export class GameWorld {
     const b = this.works.barter
     b.taken |= 1 << i
     b.trades++
-    this.toasts.push(t('toast.traded'), t(b.taken === (1 << BARTER.slots) - 1 ? 'toast.tradedAll' : 'toast.tradedText'), '#7dd3fc', 4)
+    this.toasts.push(t('toast.traded'), t(docked(b) ? 'toast.tradedText' : 'toast.tradedAll'), '#7dd3fc', 4)
     this.events.push({ type: 'coin' })
     this.events.push({ type: 'progressChanged' })
     return true
@@ -6013,6 +6089,11 @@ export class GameWorld {
     if (this.rng() >= chance * (1 + this.fx.luck + this.fossilBonus)) return false
     const d = this.lab.dropPiece()
     if (!d) return false
+    this.gainPiece(d, x, show)
+    return true
+  }
+
+  private gainPiece(d: PieceDrop, x: number, show: boolean): void {
     const name = t(`skeleton.${d.skeleton}`)
     const piece = t(`skeleton.piece.${d.piece}`)
     if (d.complete) {
@@ -6027,14 +6108,16 @@ export class GameWorld {
       this.particles.puff(x, GROUND_Y - 10, ['#e7e5e4', '#d6d3d1', '#a8a29e'], 10, 8)
     }
     this.events.push({ type: 'progressChanged' })
-    return true
   }
 
   /** (16) Tirada de inclusión de ámbar. */
   private rollInclusion(chance: number, x: number, show: boolean): void {
     if (this.rng() >= chance * (1 + this.fx.luck)) return
     const id = this.lab.dropInclusion()
-    if (!id) return
+    if (id) this.gainInclusion(id, x, show)
+  }
+
+  private gainInclusion(id: InclusionId, x: number, show: boolean): void {
     this.toasts.push(t('toast.inclusion', { n: this.lab.inclusionCount, max: INCLUSION_IDS.length }), t(`inclusion.${id}`), '#f59e0b', 6)
     if (show) {
       this.floats.spawn(t(`inclusion.${id}`), x, GROUND_Y - 80, '#fbbf24', true)
@@ -6272,6 +6355,33 @@ export class GameWorld {
     }
   }
 
+  /** (L5·44) Exposición de la semana en el Museo (cerrado sin un solo esqueleto completo). */
+  private refreshExhibit(week: number, quiet: boolean): void {
+    const c = this.lab.completeCount > 0 ? exhibitionClade(week) : null
+    if (this.park.exhibit === c) return
+    this.park.exhibit = c
+    if (!quiet && c !== null) {
+      this.toasts.push(t('toast.exhibit'), t('toast.exhibitText', { clade: t(`clade.${c}`), n: Math.round(EXHIBITION.bonus * 100) }), '#fde68a', 6)
+      this.events.push({ type: 'progressChanged' })
+    }
+  }
+
+  /** (L5·44) Días que le quedan a la exposición, contando el de hoy. */
+  get exhibitDays(): number {
+    return exhibitionDays(weekdayOf(this.endgame.maxDay))
+  }
+
+  /** (L5·46) Horas activas que cubren las raciones mientras el equipo está en acción (`Infinity` si no se gastan). */
+  rationHours(): number {
+    return coverHours(this.resources.rations, 60 / (RESOURCES.eatEvery * (1 + this.crewFx.thrift)), 0)
+  }
+
+  /** (L5·46) Horas activas que cubre una reserva del Parque con lo que come hoy y lo que produce la Estación. */
+  supplyHours(k: SupplyId): number {
+    const r = this.park.supplyRate(k)
+    return coverHours(this.park.state.supplies[k], r.use, r.prod)
+  }
+
   /** (L4·65) Empieza la visita si es miércoles, sábado o ya van tres contratos. */
   private inspectionSecond(): void {
     if (this.hidden || isCalm(this.settings) || this.pomodoro.isFocus) return
@@ -6295,6 +6405,25 @@ export class GameWorld {
     return this.visitView
   }
 
+  /** (L5·48) Los inspectores ya han visto lo que querían: Medallas al momento. */
+  private surpriseMet(): void {
+    const s = this.inspection.surprise
+    if (s === null) return
+    this.contracts.state.medals += SURPRISE.medals
+    this.toasts.push(t('toast.surprise'), t('toast.surpriseText', { goal: t(`ui.surprise.${s}`), m: SURPRISE.medals }), '#fbbf24', 6)
+    this.events.push({ type: 'coin' })
+    this.events.push({ type: 'progressChanged' })
+  }
+
+  /** (L5·48) Lleva la vista hasta lo que piden los inspectores; false si en este parque aún no hay ninguno. */
+  goToSurprise(): boolean {
+    const s = this.inspection.surprise
+    const x = s === null ? NaN : InspectionSystem.where(s, this.park)
+    if (Number.isNaN(x)) return false
+    this.park.watch(x)
+    return true
+  }
+
   private endInspection(rank: number): void {
     if (rank < 0) return
     const funds = this.inspectionGrant(rank)
@@ -6308,10 +6437,10 @@ export class GameWorld {
     this.events.push({ type: 'progressChanged' })
   }
 
-  /** (L4·62–63) Construye una instalación del santuario de una sola vez. */
-  private buildFacility(id: 'nursery' | 'clinic'): BuyResult {
+  /** (L4·62–63, L5·43) Construye una instalación del santuario de una sola vez. */
+  private buildFacility(id: 'nursery' | 'clinic' | 'viewpoint'): BuyResult {
     const ps = this.park.state
-    const def = id === 'nursery' ? NURSERY : CLINIC
+    const def = id === 'nursery' ? NURSERY : id === 'clinic' ? CLINIC : VIEWPOINT
     if (ps[id]) return 'max'
     if (ps.level < def.level) return 'locked'
     const c = def.cost
@@ -6332,6 +6461,11 @@ export class GameWorld {
 
   buyClinic(): BuyResult {
     return this.buildFacility('clinic')
+  }
+
+  /** (L5·43) Mirador Fotográfico en la plaza. */
+  buyViewpoint(): BuyResult {
+    return this.buildFacility('viewpoint')
   }
 
   /** (L4·63) Coste de vacunar un recinto. */
@@ -7039,6 +7173,13 @@ export class GameWorld {
     this.events.push({ type: 'progressChanged' })
   }
 
+  /** (L5·49) Estilo de las barandas, las farolas y el empedrado, si ya se ha ganado. */
+  setStyle(id: StyleId): void {
+    if (!styleUnlocked(id, this.endgame.archive)) return
+    this.livery.style = id
+    this.events.push({ type: 'progressChanged' })
+  }
+
   /** (L4·48) Cambia la forma, la figura o los colores del emblema. */
   setCrest(patch: Partial<Crest>): void {
     editCrest(this.livery.crest, patch)
@@ -7279,6 +7420,7 @@ export class GameWorld {
     this.resources.stone -= mat.stone
     this.park.upgradeLevel()
     this.toasts.push(t('toast.parkLevel', { level: this.park.state.level }), t(`parkLevel.${this.park.state.level}` as TranslationKey), '#f59e0b', 5)
+    this.openDoors()
     this.events.push({ type: 'progressChanged' })
     return 'ok'
   }
@@ -7969,6 +8111,7 @@ export class GameWorld {
     this.next.state = g.next
     this.cosmetics = -1
     if (!paintUnlocked(g.livery.paint, g.endgame.archive)) this.livery.paint = 'classic'
+    if (!styleUnlocked(g.livery.style, g.endgame.archive)) this.livery.style = 'timber'
     this.routine.state = g.routine
     this.supplies = g.supplies
     this.lab.state = g.lab
@@ -7992,6 +8135,7 @@ export class GameWorld {
     this.offerKey = ''
     // (L4·66) La encuesta de esta semana.
     this.refreshSurvey(weekOfDay(effectiveDay(g.endgame, now)), true)
+    this.refreshExhibit(weekOfDay(effectiveDay(g.endgame, now)), true)
     // (L4·30) Un viaje guardado solo sigue si la expedición está en su isla.
     if (g.endgame.traverse.active && currentLeg(g.endgame.traverse) !== g.expedition.biome) endTraverse(g.endgame.traverse)
     this.legDone = false

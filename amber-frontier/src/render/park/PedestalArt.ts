@@ -1,3 +1,4 @@
+import { pedestalFar } from '../../game/park/ParkMap'
 import { PIECE_IDS, type PieceId } from '../../game/park/Pedestals'
 import { ball, bar, DARK_STEEL, OAK, post } from '../art/build'
 import { fernBush } from '../art/flora'
@@ -256,7 +257,7 @@ export function pedestalGlow(p: Painter, xs: readonly number[], slots: readonly 
 export function pedestalSpots(w: number, stallL: number, stallR: number): readonly number[] {
   const cx = Math.round(w / 2)
   const pair = (stall: number): readonly [number, number] => {
-    const far = Math.min(70 + stall + 146, cx - 118)
+    const far = pedestalFar(w, stall)
     return [far - 62, far]
   }
   const [la, lb] = pair(stallL)

@@ -43,6 +43,8 @@ export interface MapSpec {
   readonly minerals: boolean
   /** (L5·10) Hay alguna pieza en los pedestales de la plaza. */
   readonly honour: boolean
+  /** (L5·43) Mirador Fotográfico en la plaza. */
+  readonly viewpoint: boolean
   /** (L4·62) Guardería construida. */
   readonly nursery: boolean
   /** (L4·71) Hay alguna tecnología investigada: el Centro de I+D está levantado. */
@@ -102,6 +104,21 @@ export function plotWidth(id: SpeciesId): number {
   return Math.round(m.base + m.perRoot * Math.sqrt(PALEO[id][1])) + (AMPHIBIOUS.has(id) ? PARK_MAP.amphibious : 0)
 }
 
+/** Lo que se reparte la plaza a cada lado de la fuente (px): puestos, pedestales, quiosco de música y tiovivo. */
+const PLAZA = { fountain: 70, stall: 128, piece: 146, clear: 118, half: 26, band: 94, ride: 100 } as const
+
+/** (L5·10) Lo lejos de la fuente que queda el pedestal de fuera de un lado, con o sin puesto. */
+export const pedestalFar = (w: number, stall: number): number => Math.min(PLAZA.fountain + stall + PLAZA.piece, Math.round(w / 2) - PLAZA.clear)
+
+/** (L5·43) Centro del Mirador Fotográfico en la plaza: el hueco más ancho, entre los puestos (o los pedestales) y el quiosco o el tiovivo. */
+export function viewSpot(w: number, cafe: boolean, shop: boolean, honour: boolean): number {
+  const cx = Math.round(w / 2)
+  const near = (stall: boolean): number => (honour ? pedestalFar(w, stall ? PLAZA.stall : 0) + PLAZA.half : PLAZA.fountain + (stall ? PLAZA.stall : 0))
+  const l = cx - near(cafe)
+  const r = cx + near(shop)
+  return Math.round(l - PLAZA.band >= w - PLAZA.ride - r ? (PLAZA.band + l) / 2 : (r + w - PLAZA.ride) / 2)
+}
+
 /** Reparte el parque de izquierda a derecha. */
 export function buildMap(s: MapSpec): Plot[] {
   const M = PARK_MAP
@@ -140,7 +157,7 @@ export function buildMap(s: MapSpec): Plot[] {
   row(land, 'land', 'trail', M.trail)
   // (L4·62) La guardería queda junto a la plaza, donde pasean las familias.
   if (s.nursery) add('nursery', M.nursery)
-  add('plaza', M.plaza.base + (s.cafe ? M.plaza.stall : 0) + (s.shop ? M.plaza.stall : 0) + (s.honour ? M.plaza.honour : 0))
+  add('plaza', M.plaza.base + (s.cafe ? M.plaza.stall : 0) + (s.shop ? M.plaza.stall : 0) + (s.honour ? M.plaza.honour : 0) + (s.viewpoint ? M.plaza.viewpoint : 0))
   if (air.length > 0) {
     add('glasshouse', M.glasshouse)
     row(air, 'aviary', 'garden', M.garden)

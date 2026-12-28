@@ -878,6 +878,17 @@ html.meeting .hud { opacity: 0.4; transition: opacity 0.2s ease; }
 .hud.resting .hud-combat, .hud.resting [data-act="leader"], .hud.resting [data-act="peaceful"], .hud.resting .hud-flow, .hud.resting .hud-weekend { display: none; }
 html.meeting .hud-combat, html.meeting [data-act="leader"], html.meeting [data-act="peaceful"], html.meeting .hud-weekend { display: none; }
 html.meeting .hud:hover { opacity: 1; }
+/* (L5·46) Semáforo de reservas: icono, cifra y luz; la forma de la luz cambia con el aviso, no solo el color. */
+.tb-cover { display: grid; grid-template-columns: 1fr 1fr; gap: 3px 6px; }
+.tb-cover-title { grid-column: 1 / -1; }
+.tb-cover-cell { display: flex; align-items: center; gap: 4px; min-width: 0; font-size: 10px; background: var(--track); border: 1px solid var(--line); border-radius: 3px; padding: 2px 5px 2px 3px; }
+.tb-cover-text { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.15; }
+.tb-cover-name { color: var(--muted); overflow-wrap: anywhere; }
+.tb-light { flex: none; width: 9px; height: 9px; border-radius: 50%; border: 1px solid var(--edge); background: var(--ok); }
+.tb-light.low { background: var(--gold); border-radius: 0; transform: rotate(45deg) scale(0.85); }
+.tb-light.out { background: var(--bad); border-radius: 0; }
+.tb-offer.tb-lot { flex-wrap: wrap; border-color: var(--gold-line); }
+.tb-lot-title { flex: 1 0 100%; color: var(--gold-soft); }
 .tb-dot { width: 8px; height: 8px; flex: none; display: inline-block; border: 1px solid var(--edge); }
 .tb-dim { opacity: 0.25; filter: grayscale(1); }
 .tb-focus { display: flex; flex-direction: column; gap: 3px; }

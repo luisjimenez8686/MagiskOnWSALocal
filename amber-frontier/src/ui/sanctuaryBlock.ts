@@ -1,9 +1,9 @@
 import { t } from '../i18n'
-import { CLINIC, INSPECTION, MINERALOGY, NURSERY, SANCTUARY, SURVEY } from '../game/config'
+import { CLINIC, INSPECTION, MINERALOGY, NURSERY, SANCTUARY, SHOWCASE, SURPRISE, SURVEY, VIEWPOINT } from '../game/config'
 import { formatClock, formatNumber } from '../game/format'
 import type { GameWorld } from '../game/GameWorld'
 import { stallCost, weatherWelfarePenalty, workshopCost, WORKSHOP_IDS, type StallId, type UpgradeCost } from '../game/park/Sanctuary'
-import { INSPECT_CRITERIA, INSPECT_RANKS } from '../game/park/Inspection'
+import { INSPECT_CRITERIA, INSPECT_RANKS, InspectionSystem } from '../game/park/Inspection'
 import { SKELETON_IDS } from '../game/sanctuary/Lab'
 import { SPECIES } from '../game/speciesCatalog'
 import { MINERAL_IDS } from '../game/world/Minerals'
@@ -54,6 +54,11 @@ export function sanctuaryBlocks(world: GameWorld): { roots: HTMLElement[]; updat
   const clinBtn = button('', () => world.buyClinic(), 'funds')
   const vaxBtn = button(t('ui.vaccine.all'), () => world.vaccinateAll(), 'syringe')
   clinRow.append(clinLabel, clinBtn, vaxBtn)
+  // (L5·43) Mirador Fotográfico de la plaza.
+  const viewRow = el('div', 'tb-row tb-small')
+  const viewLabel = el('span', 'tb-grow')
+  const viewBtn = button('', () => world.buyViewpoint(), 'funds')
+  viewRow.append(viewLabel, viewBtn)
   const weatherLine = el('div', 'tb-small tb-muted')
   const trainLine = el('div', 'tb-small')
   const tourRow = el('div', 'tb-row tb-small')
@@ -61,13 +66,18 @@ export function sanctuaryBlocks(world: GameWorld): { roots: HTMLElement[]; updat
   const tourBtn = button(t('ui.sanct.tourClaim'), () => world.claimTour(), 'funds')
   tourRow.append(tourLabel, tourBtn)
   const festLine = el('div', 'tb-small tb-good')
-  deep.append(museumLine, mineralLine, museumStop, domeRow, nursRow, clinRow, weatherLine, trainLine, tourRow, festLine)
+  deep.append(museumLine, mineralLine, museumStop, domeRow, nursRow, clinRow, viewRow, weatherLine, trainLine, tourRow, festLine)
 
   // --- (L4·65) Visita de Inspectores: qué miran, cómo va cada cosa y qué rango darían ahora.
   const visit = section(t('ui.inspect.title'), 'trophy')
   visit.dataset['anchor'] = 'inspect'
   const visitLine = el('div', 'tb-small')
-  visit.append(visitLine)
+  // (L5·48) Lo que quieren ver además.
+  const wishRow = el('div', 'tb-row tb-small')
+  const wishLabel = el('span', 'tb-grow')
+  const wishBtn = button(t('ui.surprise.show'), () => world.goToSurprise(), 'eye')
+  wishRow.append(iconImg('medal'), wishLabel, wishBtn)
+  visit.append(visitLine, wishRow)
   const marks = INSPECT_CRITERIA.map((c) => {
     const row = el('div', 'tb-row tb-small')
     const label = el('span', 'tb-grow')
@@ -100,6 +110,10 @@ export function sanctuaryBlocks(world: GameWorld): { roots: HTMLElement[]; updat
       costButton(btn, stallCost(lv), world)
     })
   }
+
+  // (L5·45) Escaparate de la tienda.
+  const windowLine = el('div', 'tb-small')
+  stalls.append(windowLine)
 
   // --- Taller del Safari.
   const shop = section(t('ui.sanct.workshop'), 'expedition')
@@ -165,10 +179,32 @@ export function sanctuaryBlocks(world: GameWorld): { roots: HTMLElement[]; updat
       setText(clinLabel, t('ui.facility.clinicOff', { name: clinic, p: pct(1 - CLINIC.autoMult), cost: matCost(CLINIC.cost) }))
       costButton(clinBtn, CLINIC.cost, world)
     }
+    const view = t('facility.viewpoint')
+    viewBtn.hidden = ps.viewpoint || ps.level < VIEWPOINT.level
+    viewLabel.classList.toggle('tb-good', ps.viewpoint)
+    if (ps.viewpoint) setText(viewLabel, t('ui.facility.viewpointOn', { name: view, p: pct(VIEWPOINT.funds) }))
+    else if (viewBtn.hidden) setText(viewLabel, t('ui.facility.nurseryLocked', { name: view, n: VIEWPOINT.level }))
+    else {
+      setText(viewLabel, t('ui.facility.viewpointOff', { name: view, p: pct(VIEWPOINT.funds), cost: matCost(VIEWPOINT.cost) }))
+      costButton(viewBtn, VIEWPOINT.cost, world)
+    }
+  }
+  const updateWish = (): void => {
+    const ins = world.inspection
+    const s = ins.surprise
+    wishRow.hidden = !ins.active || s === null
+    if (wishRow.hidden || s === null) return
+    wishLabel.classList.toggle('tb-good', ins.met)
+    setText(wishLabel, ins.met ? t('ui.surprise.met', { m: SURPRISE.medals }) : t('ui.surprise.line', { goal: t(`ui.surprise.${s}`), m: SURPRISE.medals }))
+    wishBtn.hidden = ins.met
+    const none = !ins.met && Number.isNaN(InspectionSystem.where(s, park))
+    setDisabled(wishBtn, none)
+    tip(wishBtn, none ? t('ui.surprise.none') : '')
   }
   const updateVisit = (): void => {
     const ins = world.inspection
     const few = park.speciesCount < INSPECTION.minSpecies
+    updateWish()
     for (const m of marks) m.row.hidden = few
     wouldLine.hidden = few
     if (few) {
@@ -249,6 +285,12 @@ export function sanctuaryBlocks(world: GameWorld): { roots: HTMLElement[]; updat
     festLine.hidden = fest === null
     if (fest) setText(festLine, t('ui.sanct.festival', { name: t(`festival.${fest}.name`), fx: t(`festival.${fest}.fx`) }))
     for (const r of stallRows) r()
+    windowLine.hidden = ps.shop === 0
+    const star = park.showcase
+    windowLine.classList.toggle('tb-good', star !== null)
+    setText(windowLine, star
+      ? t('ui.sanct.window', { name: park.nickname(star) ?? SPECIES[star].name, p: pct(SHOWCASE.tips) })
+      : t('ui.sanct.windowNone', { p: pct(SHOWCASE.tips) }))
     for (const r of shopRows) r()
     surveyLine.hidden = park.survey === null
     if (park.survey) {

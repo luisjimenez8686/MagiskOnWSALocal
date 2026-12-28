@@ -14,7 +14,7 @@ const LINE = /^\s*("(?:[^"\\]|\\.)+"):\s*("(?:[^"\\]|\\.)*"),?\s*$/
 const EMOJI = /[\p{Extended_Pictographic}\u{FE0F}\u{1F1E6}-\u{1F1FF}]/u
 
 /** Frases que se escriben igual en dos idiomas (revisadas a mano). */
-const SAME = new Set(['pt save.fileFilter', 'pt ui.chronicle.progress', 'pt gear.ranger.outfit', 'pt ui.set.steamOn'])
+const SAME = new Set(['pt save.fileFilter', 'pt ui.chronicle.progress', 'pt gear.ranger.outfit', 'pt ui.set.steamOn', 'pt ui.barter.lot'])
 
 const problems = []
 const report = (where, message) => problems.push(`${where}: ${message}`)

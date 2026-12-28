@@ -1,18 +1,22 @@
 import { nextGen, pairFrom, parseKin, recordBirth, type KinRow, type Look, type Pair, type Profile } from './park/Lineage'
 import { newParkCombatBonuses, softenPark, type ParkCombatBonuses } from './combat/Combat'
-import { AERIAL, AMPHIBIAN, BREEDING, CARE, CLINIC, CONTAINMENT_EMERGENCY, DISTRICTS, ENRICH, ETHOLOGY, GENOME, GROWTH, HABITAT, INCIDENTS, INCUBATOR, LAB, LIFE, MINERALOGY, MORPHS, NICKNAME_MAX, NURSERY, GROVE, PARK, PARK_CAM, PARK_COMBAT, PARK_MAP, PERSONA, REPUTATION, SANCTUARY, SOCIAL, SOCIAL_LIFE, MEADOW, SUMMIT, SUPPLIES, SURVEY, THEME, VISITORS } from './config'
+import { AERIAL, AMPHIBIAN, BREEDING, CARE, CLINIC, CONTAINMENT_EMERGENCY, DISTRICTS, ENRICH, ETHOLOGY, EXHIBITION, GENOME, GROWTH, HABITAT, INCIDENTS, INCUBATOR, LAB, LIFE, MINERALOGY, MORPHS, NICKNAME_MAX, NURSERY, GROVE, MEAL, OPEN_DAYS, PARK, PARK_CAM, PARK_COMBAT, PARK_MAP, PERSONA, REPUTATION, SANCTUARY, SHOWCASE, SOCIAL, SOCIAL_LIFE, MEADOW, SUMMIT, SUPPLIES, SURVEY, THEME, VIEWPOINT, VISITORS } from './config'
 import { REGION_IDS, SPECIAL_MORPHS, type GenomeSystem, type MorphId, type RegionId, type TraitId } from './sanctuary/Genome'
 import { asRec, posInt } from './ExpeditionSystem'
 import { AMPHIBIOUS, HORN_PLAYERS, isPeacefulHerbivore, isRivalCarnivore, isSocial, isSpeciesId, NOCTURNAL, PACK_HUNTERS, perSpecies, PLAN_OF, RARITIES, SPECIES, SPECIES_IDS, TREETOP_BROWSERS, vocalFamily, type SpeciesId } from './speciesCatalog'
 import type { BiomeId } from './world/biomes'
 import type { DinoFamily } from './combat/Affinity'
 import { bondLevel, CareSystem, type CareOutcome, type WishKind } from './park/Care'
+import { exhibits } from './park/Exhibition'
+import { GuidedTour, type TourStop } from './park/GuidedTour'
 import { districtId, isHabitat, preferredHabitat, type DistrictId, type HabitatId } from './park/Habitat'
 import { addEscape, byAge, celebrate, dateRows, enroll, feastDue, feastsToday, leaderOf, lifeNumber, parade, parseLives, personaOf, settle, settled, unpackLife, type Life, type LifeRow, type Origin, type PersonaId } from './park/Life'
+import { MealShow, newMeal, type MealState } from './park/MealShow'
 import { NurserySystem } from './park/Nursery'
 import type { PieceId } from './park/Pedestals'
-import { buildMap, kindOf, plotWidth, ParkCamera, type Landmark, type Plot } from './park/ParkMap'
+import { buildMap, kindOf, plotWidth, ParkCamera, viewSpot, type Landmark, type Plot } from './park/ParkMap'
 import { onErrand, SocialLife, type SocialHost } from './park/Social'
+import type { CladeId } from './progression/Cladogram'
 import { canShare, hostIn, mateIn, parseMeadows, sharedWidth } from './park/Meadow'
 import { MAX_SUPPLY_CAP } from './sanctuary/Boons'
 import { randRange, type Rng } from './types'
@@ -104,6 +108,14 @@ export interface ParkState {
   /** (L4·62) Guardería de Crías y (L4·63) Clínica Veterinaria construidas. */
   nursery: boolean
   clinic: boolean
+  /** (L5·41) Hora de Comida: cuánto falta para la próxima y cuántas van. */
+  meal: MealState
+  /** (L5·42) Paradas explicadas en las visitas guiadas a pie. */
+  guided: number
+  /** (L5·43) Mirador Fotográfico construido en la plaza. */
+  viewpoint: boolean
+  /** (L5·50) Segundos que quedan de Puertas Abiertas (solo corren con el Parque a la vista). */
+  openDoors: number
 }
 
 export type WalkerPose = 'walk' | 'idle' | 'eat' | 'roar'
@@ -113,6 +125,8 @@ export type GrowthStage = 'hatchling' | 'juvenile' | 'adult' | 'alpha'
 export type WalkerAct = 'none' | 'sleep' | 'drink' | 'shake' | 'display' | 'stretch' | 'butt' | 'perch' | 'pack' | 'leap' | 'dive' | 'shelter' | 'graze' | 'circle' | 'chase' | 'puddle' | 'ride' | 'gaze' | 'checkup'
   /** (L5·31, 32, 35) Retozar, otear, lucirse, curiosear, saludar al vecino, guiar a la manada y seguir al líder. */
   | 'frolic' | 'watch' | 'pose' | 'peek' | 'greet' | 'lead' | 'follow'
+  /** (L5·41) Acude a la Hora de Comida. */
+  | 'feast'
 /** (19) Burbujas de estado 12×12, y (L5·31–32) lo que siente al ver a otro o al posar. */
 export type BubbleId = 'none' | 'drop' | 'heart' | 'note' | 'bolt' | 'zzz' | 'friend' | 'rival' | 'wary' | 'curious' | 'flash'
 
@@ -237,6 +251,10 @@ export interface Visitor {
   react: number
   cooldown: number
   phase: number
+  /** (L5·41) Sitio al que va corriendo a ver la Hora de Comida (NaN = a ninguno). */
+  post: number
+  /** (L5·43) Segundos que le quedan posando en el Mirador. */
+  pose: number
 }
 
 export type ParkOutcome =
@@ -245,6 +263,10 @@ export type ParkOutcome =
   | { type: 'naturalEgg'; species: SpeciesId }
   | { type: 'naturalHatch'; species: SpeciesId }
   | { type: 'tip'; profile: VisitorProfile; amount: number; x: number }
+  /** (L5·41) Empieza o termina una Hora de Comida; al acabar, lo que ha dejado el público. */
+  | { type: 'meal'; stage: 'start' | 'end'; species: SpeciesId; tips: number }
+  /** (L5·42) La visita guiada termina una parada. */
+  | { type: 'guide'; stop: TourStop; amount: number; x: number }
   | CareOutcome
 
 /** Contexto de un paso del parque (lo rellena GameWorld sin asignar). */
@@ -266,7 +288,7 @@ export function newParkState(): ParkState {
     supplies: { forage: SUPPLIES.cap * 0.6, protein: SUPPLIES.cap * 0.6, power: SUPPLIES.cap * 0.6 },
     autoRestock: true, goodwill: 0, grantsClaimed: 0, tips: 0, naturalHatched: 0, nicknames: {}, favorite: null, pinned: [], meadows: [],
     museumStop: true, dome: false, cafe: 0, shop: 0, workshop: { speed: 0, harvest: 0, dna: 0 }, tours: 0, festivalSeen: '', cares: 0,
-    nursery: false, clinic: false,
+    nursery: false, clinic: false, meal: newMeal(), guided: 0, viewpoint: false, openDoors: 0,
   }
 }
 
@@ -313,6 +335,8 @@ export class ParkSystem implements SocialHost {
   supplyMult = 1
   /** (L4·71, 78 y 79) Mejoras permanentes que fija GameWorld: tope de suministros, consumos, incidentes, cría y propinas. */
   supplyCap: number = SUPPLIES.cap
+  /** (L5·44) Rama del Cladograma que expone el Museo esta semana (null si está cerrado; la fija GameWorld). */
+  exhibit: CladeId | null = null
   /** (L4·71) Hay Centro de I+D en el recorrido. */
   rnd = false
   powerUse = 1
@@ -358,9 +382,12 @@ export class ParkSystem implements SocialHost {
   /** La plantilla cambió (llegada, carga, ancho): reconstruir paseantes en el próximo paso. */
   private rosterDirty = true
   /** (8) Visitantes con perfil (pool fijo). */
-  readonly visitors: readonly Visitor[] = Array.from({ length: VISITORS.max }, () => ({
-    active: false, profile: 'family' as VisitorProfile, x: 0, dir: 1 as 1 | -1, react: 0, cooldown: 0, phase: 0,
+  readonly visitors: readonly Visitor[] = Array.from({ length: VISITORS.pool }, () => ({
+    active: false, profile: 'family' as VisitorProfile, x: 0, dir: 1 as 1 | -1, react: 0, cooldown: 0, phase: 0, post: NaN, pose: 0,
   }))
+  /** (L5·43) Centro del Mirador (px del parque; NaN = sin construir) y espera hasta que pose alguien más. */
+  viewX = NaN
+  private poseWait = 0
   private incidentRoll = 0
   /** (18) Genoma (lo asigna GameWorld). */
   genome: GenomeSystem | null = null
@@ -393,6 +420,9 @@ export class ParkSystem implements SocialHost {
   private readonly whim: Rng = mulberry(0x3117)
   /** (L5·31, 32, 35) Carácter, saludos entre recintos y marcha tras el líder. */
   readonly social: SocialLife = new SocialLife(this, this.whim)
+  /** (L5·41, 42) Hora de Comida y visita guiada a pie, con el mismo azar aparte. */
+  readonly meals: MealShow = new MealShow(this.whim)
+  readonly guide: GuidedTour = new GuidedTour(this.whim)
   /** (L5·34) Día local de hoy (0 hasta que lo dice GameWorld) y especies que celebran un aniversario. */
   today = 0
   private readonly feasts = new Set<SpeciesId>()
@@ -1020,13 +1050,14 @@ export class ParkSystem implements SocialHost {
     let n = 0
     for (const id of SPECIES_IDS) {
       if (!this.state.enclosures[id]) continue
-      appeal += this.appeal(id) * (this.inDemand(id) ? 1 + SURVEY.funds : 1)
+      appeal += this.appeal(id) * (this.inDemand(id) ? 1 + SURVEY.funds : 1) * (exhibits(this.exhibit, id) ? 1 + EXHIBITION.bonus : 1)
       n++
     }
     if (n === 0) return 0
     const variety = 1 + PARK.varietyBonus * (n - 1)
     const level = 1 + PARK.parkLevelBonus * (this.state.level - 1)
-    return appeal * PARK.fundsPerAppealMinute * variety * level
+    // (L5·43) Las fotos del Mirador corren de mano en mano.
+    return appeal * PARK.fundsPerAppealMinute * variety * level * (this.state.viewpoint ? 1 + VIEWPOINT.funds : 1)
   }
 
   /** Protocolo de Calma: bienestar a todos los recintos y el incidente en curso se resuelve. */
@@ -1292,9 +1323,49 @@ export class ParkSystem implements SocialHost {
     this.camera.update(dt, this.worldWidth, this.width, this.touring, this.nextStop)
     this.updateWalkers(dt)
     this.updateShow(dt)
+    this.programme(dt, step.open)
     this.care.update(dt, this, step.open && !this.quiet, this.careOut)
     this.flushCare()
     return this.out
+  }
+
+  /** (L5·41, 42, 50) Lo que hay hoy en el programa del Parque: la comida, la visita guiada y las Puertas Abiertas. */
+  private programme(dt: number, open: boolean): void {
+    if (open && this.state.openDoors > 0) this.state.openDoors = Math.max(0, this.state.openDoors - dt)
+    const id = this.meals.plot?.id ?? null
+    const stage = this.meals.update(dt, this, open)
+    if (stage !== null) {
+      const species = stage === 'start' ? this.meals.plot?.id ?? null : id
+      if (species !== null) this.out.push({ type: 'meal', stage, species, tips: Math.round(this.meals.tips) })
+      // Si la cámara iba paseando, se queda a verlo.
+      if (stage === 'start' && species !== null && this.touring) this.lookAt(species, MEAL.seconds + 3)
+    }
+    const pay = this.guide.update(dt, this, open)
+    if (pay) {
+      this.state.guided++
+      this.state.tips += pay.amount
+      this.out.push({ type: 'guide', stop: pay.stop, amount: pay.amount, x: pay.x })
+    }
+  }
+
+  /** (L5·50) Abre las puertas: guirnaldas y más visitantes durante cinco minutos. */
+  openDoors(): void {
+    this.state.openDoors = OPEN_DAYS.seconds
+  }
+
+  get isOpenDay(): boolean {
+    return this.state.openDoors > 0
+  }
+
+  /** ¿Falta alguien de ese recinto por una emergencia de contención? */
+  isAway(id: SpeciesId): boolean {
+    return this.awayId === id
+  }
+
+  /** (L5·45) Quién luce en el escaparate de la Tienda de Fósiles: tu Favorito, si hay tienda y vive en el Parque. */
+  get showcase(): SpeciesId | null {
+    const f = this.state.favorite
+    return f !== null && this.state.shop > 0 && this.state.enclosures[f] ? f : null
   }
 
   resize(width: number): void {
@@ -1308,7 +1379,7 @@ export class ParkSystem implements SocialHost {
   /** Plano del parque, de izquierda a derecha. Se rehace solo al cambiar lo que lo define. */
   plots(): readonly Plot[] {
     const st = this.state
-    const sig = st.level * 16 + (st.cafe > 0 ? 1 : 0) + (st.shop > 0 ? 2 : 0) + (this.museum > 0 ? 4 : 0) + (st.nursery ? 8 : 0) + (this.rnd ? 1024 : 0) + (this.minerals !== 0 ? 2048 : 0) + (this.honoured ? 4096 : 0)
+    const sig = st.level * 16 + (st.cafe > 0 ? 1 : 0) + (st.shop > 0 ? 2 : 0) + (this.museum > 0 ? 4 : 0) + (st.nursery ? 8 : 0) + (this.rnd ? 1024 : 0) + (this.minerals !== 0 ? 2048 : 0) + (this.honoured ? 4096 : 0) + (st.viewpoint ? 8192 : 0)
     if (this.mapDirty || sig !== this.mapSig) this.remap(sig)
     return this.plotList
   }
@@ -1323,7 +1394,7 @@ export class ParkSystem implements SocialHost {
     const before = this.plotList
     this.plotList = buildMap({
       species: SPECIES_IDS.filter((id) => st.enclosures[id]), pinned: st.pinned, meadows: st.meadows, level: st.level,
-      cafe: st.cafe > 0, shop: st.shop > 0, museum: this.museum > 0, minerals: this.minerals !== 0, honour: this.honoured, nursery: st.nursery, rnd: this.rnd, view: this.width,
+      cafe: st.cafe > 0, shop: st.shop > 0, museum: this.museum > 0, minerals: this.minerals !== 0, honour: this.honoured, viewpoint: st.viewpoint, nursery: st.nursery, rnd: this.rnd, view: this.width,
     })
     this.shown.length = 0
     this.plotById.clear()
@@ -1336,6 +1407,8 @@ export class ParkSystem implements SocialHost {
     this.themesDirty = true
     const crib = this.plotList.find((p) => p.kind === 'nursery')
     if (crib) this.nursery.place(crib.left, crib.right)
+    const plaza = st.viewpoint ? this.plotList.find((p) => p.kind === 'plaza') : undefined
+    this.viewX = plaza ? plaza.left + viewSpot(plaza.right - plaza.left, st.cafe > 0, st.shop > 0, this.honoured) : NaN
     this.follow(before)
     // Los paseantes se mudan con el plano: ni un fotograma en el sitio del recinto anterior.
     this.rebuildWalkers()
@@ -1988,7 +2061,7 @@ export class ParkSystem implements SocialHost {
       return
     }
     // (Extra·5) Mientras atienden a uno (o falta uno), su recinto espera para la siguiente escena.
-    if (this.tended(id) || this.awayId === id) {
+    if (this.tended(id) || this.awayId === id || this.meals.at(id)) {
       this.sceneTimer[id] = CARE.holdScene
       return
     }
@@ -2062,14 +2135,14 @@ export class ParkSystem implements SocialHost {
         }
         // (L2·36) Va andando hasta el enriquecimiento y entonces lo usa.
         const dx = w.goal - w.x
-        const pace = w.act === 'lead' || w.act === 'follow' ? SOCIAL_LIFE.pace : w.act === 'greet' ? SOCIAL_LIFE.greetPace : 1.3
+        const pace = w.act === 'lead' || w.act === 'follow' ? SOCIAL_LIFE.pace : w.act === 'greet' ? SOCIAL_LIFE.greetPace : w.act === 'feast' ? MEAL.pace : 1.3
         const step = SPECIES[w.species].walkSpeed * (w.care === 'play' ? CARE.chase : pace) * dt
         w.pose = 'walk'
         w.dir = dx >= 0 ? 1 : -1
         if (w.act !== 'butt' && w.act !== 'shelter' && w.act !== 'lead' && w.act !== 'follow' && this.blocked(w)) {
           // Otro ya lo está usando: lo deja para luego.
           w.goal = NaN
-          if (w.act === 'graze' || errand) w.act = 'none'
+          if (w.act === 'graze' || w.act === 'feast' || errand) w.act = 'none'
           continue
         }
         if (Math.abs(dx) > step) {
@@ -2081,6 +2154,14 @@ export class ParkSystem implements SocialHost {
         w.goal = NaN
         if (w.care === 'play') {
           w.pose = 'idle'
+          continue
+        }
+        if (w.act === 'feast') {
+          // (L5·41) Come sin levantar la cabeza hasta que se recoge todo.
+          w.dir = w.face
+          w.pose = this.meals.served ? 'eat' : 'idle'
+          w.timer = Math.max(1, this.meals.left)
+          this.bubble(w, 'heart')
           continue
         }
         if (errand) {
@@ -2269,7 +2350,8 @@ export class ParkSystem implements SocialHost {
     if (this.cheer > 0) this.cheer = Math.max(0, this.cheer - dt)
     if (this.showLeft <= 0) {
       this.showTimer -= dt
-      if (this.showTimer > 0) return
+      // La función espera a que acabe la Hora de Comida.
+      if (this.showTimer > 0 || this.meals.on) return
       // La laguna más centrada de las que se ven enteras.
       let best = Infinity
       this.showPlot = null
@@ -2461,19 +2543,22 @@ export class ParkSystem implements SocialHost {
   // ---------------------------------------------------------------- (8) visitantes con perfil
 
   private updateVisitors(dt: number, stars: number): void {
-    const want = this.speciesCount === 0 ? 0 : Math.min(VISITORS.max, VISITORS.base + VISITORS.perStar * stars)
+    const usual = this.speciesCount === 0 ? 0 : Math.min(VISITORS.max, VISITORS.base + VISITORS.perStar * stars)
+    // (L5·50) En las Puertas Abiertas vienen la mitad más.
+    const want = this.isOpenDay ? Math.min(VISITORS.pool, Math.ceil(usual * OPEN_DAYS.visitors)) : usual
     // Pasean cerca de la vista: por el paseo entero, del Laboratorio al mirador.
     const lo = Math.max(LAB_WIDTH + 4, this.camera.x - 40)
     const hi = Math.min(this.worldWidth - 12, this.camera.x + this.width + 40)
     let n = 0
-    for (const v of this.visitors) {
-      if (!v.active) continue
+    if (this.poseWait > 0) this.poseWait -= dt
+    for (let i = 0; i < this.visitors.length; i++) {
+      const v = this.visitors[i]
+      if (!v?.active) continue
       n++
       v.phase += dt
       if (v.react > 0) v.react -= dt
       if (v.cooldown > 0) v.cooldown -= dt
-      // Se paran mientras reaccionan.
-      if (v.react <= 0) v.x += v.dir * VISITORS.walkSpeed * dt
+      this.stroll(v, i, dt, lo, hi)
       if (v.x < lo - 8 || v.x > hi + 8) {
         v.active = false
         n--
@@ -2489,9 +2574,41 @@ export class ParkSystem implements SocialHost {
       v.x = n < want / 2 ? randRange(this.rng, lo + 8, Math.max(lo + 9, hi - 8)) : v.dir === 1 ? lo : hi
       v.react = 0
       v.cooldown = 0
+      v.post = NaN
+      v.pose = 0
       v.phase = this.rng() * 10
       return
     }
+  }
+
+  /** Un visitante pasea, corre a ver la Hora de Comida, posa en el Mirador o se queda quieto mientras reacciona. */
+  private stroll(v: Visitor, i: number, dt: number, lo: number, hi: number): void {
+    const meal = this.meals.plot
+    if (meal === null) v.post = NaN
+    else if (Number.isNaN(v.post) && meal.right > lo && meal.left < hi) v.post = Math.min(hi - 24, Math.max(lo + 24, this.meals.spot(i, this.visitors.length)))
+    if (v.pose > 0) {
+      v.pose -= dt
+      if (v.pose <= 0) this.pay(v, 1)
+      return
+    }
+    // Se paran mientras reaccionan.
+    if (v.react > 0) return
+    if (!Number.isNaN(v.post)) {
+      const d = v.post - v.x
+      const step = VISITORS.walkSpeed * MEAL.hurry * dt
+      if (Math.abs(d) > step) v.dir = d > 0 ? 1 : -1
+      v.x += Math.abs(d) <= step ? d : v.dir * step
+      return
+    }
+    const step = VISITORS.walkSpeed * dt
+    // (L5·43) Al pasar por el Mirador, de uno en uno, se hacen la foto.
+    if (this.poseWait <= 0 && Math.abs(v.x - this.viewX) <= step && v.cooldown <= 0) {
+      v.x = this.viewX
+      v.pose = VIEWPOINT.pose
+      this.poseWait = VIEWPOINT.every + VIEWPOINT.pose
+      return
+    }
+    v.x += v.dir * step
   }
 
   /** (L3·20) Puestos: la Cafetería mima a las Familias y la Tienda de Fósiles a los Fotógrafos. */
@@ -2499,8 +2616,10 @@ export class ParkSystem implements SocialHost {
     // (L5·2) A los Científicos les pesa lo que haya en el Ala de Mineralogía.
     if (p === 'scientist') return 1 + MINERALOGY.tips * this.mineralCount
     const lv = p === 'family' ? this.state.cafe : p === 'photographer' ? this.state.shop : 0
+    // (L5·45) Con tu Favorito en el escaparate, la tienda deja algo más.
+    const window = p === 'photographer' && this.showcase !== null ? 1 + SHOWCASE.tips : 1
     // (L4·62) Con crías jugando en la guardería, las Familias dejan más.
-    return (1 + SANCTUARY.stallTipPerLevel * lv) * (p === 'family' && this.nurseryBusy ? 1 + NURSERY.familyTips : 1)
+    return (1 + SANCTUARY.stallTipPerLevel * lv) * (p === 'family' && this.nurseryBusy ? 1 + NURSERY.familyTips : 1) * window
   }
 
   private rollProfile(): VisitorProfile {
@@ -2509,9 +2628,11 @@ export class ParkSystem implements SocialHost {
     // (L4·54) Y cada especie Majestuosa, más todavía.
     const vip = (w.vip + this.museum * SANCTUARY.museumVipWeightPerSkeleton) * (1 + Math.min(LAB.majesticCap, this.traitCount('majestic') * LAB.majesticVip))
     const family = w.family * (this.nurseryBusy ? NURSERY.familyWeight : 1)
-    let r = this.rng() * (family + w.photographer + w.scientist + vip)
+    // (L5·43) El Mirador es un imán para las cámaras.
+    const photographer = w.photographer * (this.state.viewpoint ? VIEWPOINT.photographers : 1)
+    let r = this.rng() * (family + photographer + w.scientist + vip)
     if ((r -= family) < 0) return 'family'
-    if ((r -= w.photographer) < 0) return 'photographer'
+    if ((r -= photographer) < 0) return 'photographer'
     if ((r -= w.scientist) < 0) return 'scientist'
     return 'vip'
   }
@@ -2519,13 +2640,22 @@ export class ParkSystem implements SocialHost {
   /** Algo emocionante en `x`: los visitantes cercanos reaccionan (icono) y dejan propina. Un salto se ve de lejos. */
   wow(x: number, far = false): void {
     for (const v of this.visitors) {
-      if (!v.active || v.cooldown > 0 || Math.abs(v.x - x) > VISITORS.sight * (far ? 3 : 1)) continue
+      if (!v.active || v.cooldown > 0 || v.pose > 0 || Math.abs(v.x - x) > VISITORS.sight * (far ? 3 : 1)) continue
       v.react = 2.2
-      v.cooldown = VISITORS.tipCooldown
-      const amount = Math.max(1, Math.round(VISITORS.tipBase * VISITORS.tipMult[v.profile] * this.state.level * this.stallMult(v.profile) * (1 + this.tipBonus)))
-      this.state.tips += amount
-      this.out.push({ type: 'tip', profile: v.profile, amount, x: Math.round(v.x) })
+      // (L5·41) Delante de la Hora de Comida, el doble.
+      const meal = this.meals.covers(v.x) && this.meals.covers(x)
+      const paid = this.pay(v, meal ? MEAL.tips : 1)
+      if (meal) this.meals.tips += paid
     }
+  }
+
+  /** Un visitante deja propina. */
+  private pay(v: Visitor, k: number): number {
+    v.cooldown = VISITORS.tipCooldown
+    const amount = Math.max(1, Math.round(VISITORS.tipBase * VISITORS.tipMult[v.profile] * this.state.level * this.stallMult(v.profile) * (1 + this.tipBonus) * k))
+    this.state.tips += amount
+    this.out.push({ type: 'tip', profile: v.profile, amount, x: Math.round(v.x) })
+    return amount
   }
 }
 
@@ -2640,6 +2770,12 @@ export function parsePark(v: unknown): ParkState {
   // L4·62–63: guardería y clínica (las partidas anteriores empiezan sin ellas).
   base.nursery = o['nursery'] === true && base.level >= NURSERY.level
   base.clinic = o['clinic'] === true && base.level >= CLINIC.level
+  // L5·41–50: programa del Parque (las partidas anteriores empiezan con la primera comida por llegar y sin Mirador).
+  const meal = asRec(o['meal'])
+  base.meal = { wait: num(meal['wait'], MEAL.first, 0, MEAL.every), served: posInt(meal['served'], 0, 0, 1e9) }
+  base.guided = posInt(o['guided'], 0, 0, 1e9)
+  base.viewpoint = o['viewpoint'] === true && base.level >= VIEWPOINT.level
+  base.openDoors = num(o['openDoors'], 0, 0, OPEN_DAYS.seconds)
   return base
 }
 

@@ -41,15 +41,20 @@ export const packCrest = (p: PackCrest): Crest => ({ shield: p.shield, icon: p.i
 export const crestField = (c: Readonly<Crest>): string => c.art?.field ?? CREST_COLORS[c.field] ?? CREST_COLORS[0]
 export const crestMark = (c: Readonly<Crest>): string => c.art?.mark ?? CREST_COLORS[c.mark] ?? CREST_COLORS[1]
 
+/** (L5·49) Estilo de las barandas, las farolas y el empedrado del Parque. */
+export const STYLE_IDS = ['timber', 'canyon', 'steel', 'amber'] as const
+export type StyleId = (typeof STYLE_IDS)[number]
+
 export interface LiveryState {
   paint: PaintId
+  style: StyleId
   crest: Crest
   /** (L5·10) Emblema de un paquete puesto encima del propio (`paquete/pieza`), o ''. */
   pack: string
 }
 
 export function newLivery(): LiveryState {
-  return { paint: 'classic', crest: { shield: 'round', icon: 'amber', field: 0, mark: 1 }, pack: '' }
+  return { paint: 'classic', style: 'timber', crest: { shield: 'round', icon: 'amber', field: 0, mark: 1 }, pack: '' }
 }
 
 export interface PaintGoal {
@@ -75,11 +80,27 @@ export function paintUnlocked(id: PaintId, a: ArchiveState): boolean {
   return g.have >= g.need
 }
 
-/** Pinturas y marcos ya ganados, un bit por cada uno (para avisar justo al conseguir otro). */
+/** (L5·49) Meta de cada estilo del Parque, con el mismo archivo; la madera viene de serie. */
+export function styleGoal(id: StyleId, a: ArchiveState): PaintGoal {
+  switch (id) {
+    case 'timber': return { have: 1, need: 1 }
+    case 'canyon': return { have: a.kills, need: COSMETICS.style.canyon }
+    case 'steel': return { have: Math.floor(a.focusSeconds / 3600), need: COSMETICS.style.steel }
+    case 'amber': return { have: a.skeletons, need: COSMETICS.style.amber }
+  }
+}
+
+export function styleUnlocked(id: StyleId, a: ArchiveState): boolean {
+  const g = styleGoal(id, a)
+  return g.have >= g.need
+}
+
+/** Pinturas, marcos y estilos ya ganados, un bit por cada uno (para avisar justo al conseguir otro). */
 export function cosmeticMask(a: ArchiveState): number {
   let m = 0
   PAINT_IDS.forEach((id, i) => { if (paintUnlocked(id, a)) m |= 1 << i })
   PHOTO_FRAME_IDS.forEach((id, i) => { if (frameUnlocked(id, a)) m |= 1 << (i + PAINT_IDS.length) })
+  STYLE_IDS.forEach((id, i) => { if (styleUnlocked(id, a)) m |= 1 << (i + PAINT_IDS.length + PHOTO_FRAME_IDS.length) })
   return m
 }
 
@@ -105,5 +126,6 @@ export function parseLivery(raw: unknown): LiveryState {
     mark: posInt(c['mark'], d.crest.mark, 0, CREST_COLORS.length - 1),
   }
   if (crest.field === crest.mark) crest.mark = crest.field === d.crest.mark ? d.crest.field : d.crest.mark
-  return { paint: pick(PAINT_IDS, o['paint'], d.paint), crest, pack: packKey(o['pack']) }
+  // L5·49: estilo del Parque (las partidas anteriores siguen con la madera).
+  return { paint: pick(PAINT_IDS, o['paint'], d.paint), style: pick(STYLE_IDS, o['style'], d.style), crest, pack: packKey(o['pack']) }
 }

@@ -1,4 +1,4 @@
-import { INSPECTION } from '../config'
+import { INSPECTION, SURPRISE } from '../config'
 import { asRec, posInt } from '../ExpeditionSystem'
 import type { ParkSystem } from '../ParkSystem'
 import { randRange, type Rng } from '../types'
@@ -9,6 +9,10 @@ export const INSPECT_RANKS = ['C', 'B', 'A', 'S'] as const
 export type InspectRank = (typeof INSPECT_RANKS)[number]
 export type InspectCriterion = 'welfare' | 'fences' | 'habitats'
 export const INSPECT_CRITERIA: readonly InspectCriterion[] = ['welfare', 'fences', 'habitats']
+
+/** (L5·48) Objetivo sorpresa: ver un recinto vacunado, visitar la Guardería o pasear por un Distrito Temático. */
+export const SURPRISES = ['vaccine', 'nursery', 'district'] as const
+export type Surprise = (typeof SURPRISES)[number]
 
 export interface InspectionState {
   /** Último día local con visita por calendario. */
@@ -67,6 +71,10 @@ export class InspectionSystem {
   /** El grupo está parado tomando notas. */
   noting = 0
   private nextNote = 0
+  /** (L5·48) Lo que quieren ver además hoy (null si no toca), cuánto llevan mirándolo y si ya lo han visto. */
+  surprise: Surprise | null = null
+  look = 0
+  met = false
   readonly crew: readonly Inspector[] = Array.from({ length: INSPECTION.crew }, () => ({ x: 0, dir: 1 as 1 | -1, phase: 0 }))
   readonly report: InspectionReport = { value: { welfare: 0, fences: 0, habitats: 0 }, points: { welfare: 0, fences: 0, habitats: 0 }, score: 0, rank: 0 }
 
@@ -101,12 +109,65 @@ export class InspectionSystem {
     if (!today && completed - s.contracts < INSPECTION.contracts) return false
     if (today) s.day = day
     s.contracts = completed
-    this.start(park)
+    this.start(park, InspectionSystem.visitDay(weekday) ? InspectionSystem.surpriseOf(day, park) : null)
     return true
   }
 
-  start(park: ParkSystem): void {
+  /** (L5·48) El objetivo de ese día, entre los que este parque puede enseñar (null si ninguno). Siempre el mismo para el mismo día. */
+  static surpriseOf(day: number, park: ParkSystem): Surprise | null {
+    let n = 0
+    for (const g of SURPRISES) if (InspectionSystem.canShow(g, park)) n++
+    if (n === 0) return null
+    let k = ((Math.imul(day, 2654435761) >>> 16) + day) % n
+    for (const g of SURPRISES) if (InspectionSystem.canShow(g, park) && k-- === 0) return g
+    return null
+  }
+
+  private static canShow(g: Surprise, park: ParkSystem): boolean {
+    if (g === 'vaccine') return park.state.clinic
+    if (g === 'nursery') return park.state.nursery
+    for (const p of park.plots()) if (p.id !== null && park.districtOf(p.id) !== null) return true
+    return false
+  }
+
+  /** (L5·48) ¿Se ve desde `x` lo que piden? */
+  static shows(g: Surprise, park: ParkSystem, x: number): boolean {
+    for (const p of park.plots()) {
+      if (x < p.left || x > p.right) continue
+      if (g === 'nursery') return p.kind === 'nursery'
+      if (p.id === null) return false
+      if (g === 'district') return park.districtOf(p.id) !== null
+      return (park.enclosure(p.id)?.vaccine ?? 0) > 0 || (p.mate !== null && (park.enclosure(p.mate)?.vaccine ?? 0) > 0)
+    }
+    return false
+  }
+
+  /** (L5·48) Centro del tramo más cercano que lo enseña (px del parque), o NaN si aún no hay ninguno. */
+  static where(g: Surprise, park: ParkSystem): number {
+    let best = NaN
+    const mid = park.camera.x + park.width / 2
+    for (const p of park.plots()) {
+      const x = (p.left + p.right) / 2
+      if (InspectionSystem.shows(g, park, x) && !(Math.abs(x - mid) >= Math.abs(best - mid))) best = x
+    }
+    return best
+  }
+
+  /** (L5·48) Cuenta lo que llevan parados ante lo que querían ver. */
+  private inspect(dt: number, park: ParkSystem): void {
+    if (this.surprise === null || this.met) return
+    const x = this.crew[0]?.x ?? 0
+    // Solo cuenta lo que ven con el grupo a la vista.
+    const seen = x > park.camera.x && x < park.camera.x + park.width && InspectionSystem.shows(this.surprise, park, x)
+    this.look = seen ? this.look + dt : Math.max(0, this.look - dt)
+    if (this.look >= SURPRISE.look) this.met = true
+  }
+
+  start(park: ParkSystem, surprise: Surprise | null = null): void {
     this.left = INSPECTION.seconds
+    this.surprise = surprise
+    this.look = 0
+    this.met = false
     this.noting = 0
     this.nextNote = 3
     const x = park.camera.x + park.width * 0.72
@@ -144,6 +205,7 @@ export class InspectionSystem {
     if (!this.active) return -1
     this.left = Math.max(0, this.left - dt)
     this.stroll(dt, park)
+    this.inspect(dt, park)
     if (this.left > 0) return -1
     const rank = this.measure(park).rank
     this.state.last = rank

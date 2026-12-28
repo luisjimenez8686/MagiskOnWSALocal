@@ -1,7 +1,7 @@
 import { t } from '../i18n'
 import type { GameWorld } from '../game/GameWorld'
 import { packCredit } from './packsBlock'
-import { CREST_COLORS, CREST_ICONS, type Crest, packCrest, PAINT_IDS, paintGoal, type PaintId, paintUnlocked, SHIELD_IDS } from '../game/progression/Livery'
+import { CREST_COLORS, CREST_ICONS, type Crest, packCrest, PAINT_IDS, paintGoal, type PaintId, paintUnlocked, SHIELD_IDS, STYLE_IDS, styleGoal, type StyleId, styleUnlocked } from '../game/progression/Livery'
 import { crestArt, crestRev, setCrest } from '../render/Crest'
 import { vehicleSwatch } from '../render/vehicles/livery'
 import { vehiclePreview } from '../render/vehicles/preview'
@@ -54,6 +54,47 @@ export function paintBlock(world: GameWorld): Block {
     const g = paintGoal(shown, archive)
     const open = g.have >= g.need
     setText(status, open ? t(`paint.${shown}.text`) : t('ui.paint.locked', { need: t(`paint.need.${shown}`, { n: g.need }), have: g.have, n: g.need }))
+  }
+  return { root, update }
+}
+
+/** Muestra de cada estilo del Parque: lo que más se ve de cada uno. */
+const STYLE_SWATCH: Readonly<Record<StyleId, readonly [string, string]>> = {
+  timber: ['#c08148', '#e8d9b8'], canyon: ['#c8693c', '#e6b07c'], steel: ['#93a4b4', '#d6eef6'], amber: ['#5a3422', '#f0b440'],
+}
+
+/** (L5·49) Estilo de las barandas, las farolas, los bancos y el empedrado del Parque. */
+export function styleBlock(world: GameWorld): Block {
+  const root = el('div', 'tb-col')
+  root.dataset['anchor'] = 'style'
+  const grid = el('div', 'tb-paint-grid')
+  const status = el('div', 'tb-small tb-muted')
+  let shown: StyleId = world.livery.style
+  const btns = STYLE_IDS.map((id) => {
+    const b = button(t(`style.${id}`), () => {
+      shown = id
+      world.setStyle(id)
+      update()
+    })
+    const sw = el('span', 'tb-paint-swatch')
+    const [a, c] = STYLE_SWATCH[id]
+    sw.style.background = `linear-gradient(135deg, ${a} 50%, ${c} 50%)`
+    b.prepend(sw)
+    grid.append(b)
+    return b
+  })
+  root.append(el('div', 'tb-small tb-strong', t('ui.style.title')), el('div', 'tb-small tb-muted', t('ui.style.hint')), grid, status)
+  function update(): void {
+    const { archive } = world.endgame
+    STYLE_IDS.forEach((id, i) => {
+      const b = btns[i]
+      if (!b) return
+      b.classList.toggle('active', id === world.livery.style)
+      b.classList.toggle('locked', !styleUnlocked(id, archive))
+      b.setAttribute('aria-pressed', String(id === world.livery.style))
+    })
+    const g = styleGoal(shown, archive)
+    setText(status, g.have >= g.need ? t(`style.${shown}.text`) : t('ui.paint.locked', { need: t(`style.need.${shown}`, { n: g.need }), have: g.have, n: g.need }))
   }
   return { root, update }
 }

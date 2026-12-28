@@ -569,6 +569,8 @@ export const VISITORS = {
   base: 3,
   perStar: 1,
   max: 8,
+  /** (L5·50) Sitio para los que vienen de más en las Puertas Abiertas. */
+  pool: 12,
   /** Distancia (px) a la que un visitante ve un rugido, una comida o una cría jugando. */
   sight: 90,
   /** Propina base (× multiplicador del perfil × nivel del parque). */
@@ -819,7 +821,7 @@ export const PARK_MAP = {
   trail: 72,
   garden: 110,
   isthmus: 96,
-  plaza: { base: 440, stall: 142, honour: 256 },
+  plaza: { base: 440, stall: 142, honour: 256, viewpoint: 176 },
   glasshouse: 430,
   tunnel: 440,
   /** (L4·62) Guardería, y (L4·64) los dos edificios de los últimos niveles, antes del puerto. */
@@ -3250,6 +3252,8 @@ export const ENDGAME = {
 /** (L4·46–47) Metas de los cosméticos de cuenta: pinturas de los vehículos y marcos de fotografía. */
 export const COSMETICS = {
   paint: { jungle: 60, gobi: 25, arctic: 5, obsidian: 20, gold: 3 },
+  /** (L5·49) Estilos del Parque: hallazgos estudiados, horas de enfoque y esqueletos completos. */
+  style: { canyon: 150, steel: 10, amber: 5 },
   frame: { polaroid: 10, timber: 100, fern: 5, bone: 1, gold: 15, aurora: 7, field: 3, dossier: 2, submarine: 50, volcanic: 25, permian: 5 },
 } as const
 
@@ -3776,3 +3780,48 @@ export const HERD_SCENE = {
   /** Px a cada lado del que vuela en los que el equipo se agacha. */
   duck: 46,
 } as const
+
+// ---------------------------------------------------------------- Quinta lista · Fase 5 (41–50): parque, visitantes y gestión
+/**
+ * (L5·41) Hora de Comida: cada cuántos segundos activos entra un recinto (la primera, antes), cuánto dura y propinas. `settle`: lo
+ * que el Parque lleva a la vista antes de empezar; `arrive`: lo que tarda en llegar la comida; `beat`: cada cuánto hay bocado
+ * nuevo. `at`: dónde se sirve (parte del ancho del recinto; en los mixtos, de la orilla). `hurry`: paso del público que se acerca.
+ */
+export const MEAL = {
+  every: 20 * 60, first: 6 * 60, seconds: 45, tips: 2, settle: 3, arrive: 6, leave: 4, beat: 3,
+  at: { land: 0.42, shore: 0.5, lagoon: 0.5, aviary: 0.5 }, hurry: 2.4,
+  /** A qué paso acuden los animales (× el suyo) y cuánto se separan (× su sitio), para que nadie estorbe a nadie. */
+  pace: 2, apart: 1.04,
+  /** Curiosos que se suman al público, y margen (px) que dejan a los lados del recinto. */
+  crowd: 12, margin: 26,
+} as const
+
+/**
+ * (L5·42) Visita guiada a pie: nivel del Parque, descanso entre una y otra (s), cuánta gente lleva, paradas por visita, paso (px/s),
+ * segundos que se explica en cada una, propina por persona (× nivel) y separación en la fila (px).
+ */
+export const GUIDE = { level: 5, first: 25, every: 100, guests: [3, 4], stops: 4, walk: 15, talk: 8, tip: 4, gap: 13, reach: 40 } as const
+
+/** (L5·43) Mirador Fotográfico: qué cuesta, cuántos Fotógrafos más vienen, fondos del Parque, y cada cuánto posa alguien y cuánto (s). */
+export const VIEWPOINT = { level: 3, cost: { funds: 9000, wood: 60, stone: 45 }, photographers: 2, funds: 0.03, every: 7, pose: 3.6, half: 48 } as const
+
+/** (L5·44) Exposición de la semana: lo que ganan de más los recintos y los esqueletos de la rama expuesta. */
+export const EXHIBITION = { bonus: 0.25, salt: 0x3e44 } as const
+
+/** (L5·45) Escaparate: propinas de la tienda mientras luce a tu Favorito. */
+export const SHOWCASE = { tips: 0.1 } as const
+
+/** (L5·46) Semáforo de reservas: horas activas que cubren; por debajo de `ok`, ámbar, y por debajo de `low`, rojo. */
+export const COVER = { ok: 1, low: 0.25 } as const
+
+/**
+ * (L5·47) Lote de Excedentes: parte de los barcos que lo traen, lo mínimo que piden de cada cosa (× nivel del Parque), qué parte de
+ * lo que hay si es más, y cuántas veces el mínimo hay que tener para que cuente como excedente.
+ */
+export const SURPLUS = { chance: 0.4, min: { wood: 160, stone: 240, dna: 40 }, share: 0.3, over: 1.5, piece: 0.65 } as const
+
+/** (L5·48) Objetivo sorpresa de los miércoles y sábados: Medallas que suma, y cuánto tienen que pararse ante lo que piden (s). */
+export const SURPRISE = { medals: 2, look: 3 } as const
+
+/** (L5·50) Puertas Abiertas: segundos con el Parque a la vista, visitantes y lo que tardan en salir y recogerse las guirnaldas (s). */
+export const OPEN_DAYS = { seconds: 300, visitors: 1.5, fade: 2.5 } as const
