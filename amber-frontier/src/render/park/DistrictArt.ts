@@ -2,6 +2,7 @@ import { GROUND_Y } from '../../game/config'
 import type { DistrictId } from '../../game/park/Habitat'
 import { AMBER, ball, bar, board, DARK_STEEL, GLASS, OAK, PINE, post, STEEL } from '../art/build'
 import { clump, rock } from '../art/nature'
+import { silhouette } from './LandArt'
 import { Painter, ramp, rgb, tone, type Ramp, type RGB } from '../art/Painter'
 import { motion, type Depth } from '../Motion'
 import { createCanvas, ctx2d } from '../sprites/pixelArt'
@@ -79,6 +80,37 @@ export function districtSign(body: Painter, glow: Painter, d: DistrictId, name: 
   lettering(p, name, x0 + 18, y0 + 10, tone(CREAM, 0.85))
   // De noche, los bordes quedan más en penumbra que el centro.
   if (lit) p.glaze(x0, y0, w, 15, [30, 24, 70], (x) => 0.2 + 0.3 * Math.pow(Math.abs(x - cx) / (w / 2), 2))
+  for (const x of lamps) {
+    if (lit) p.life.push(motion('glow', x, y0 - 6, 34, 30, '#ffcf6a', { s: x % 5 }))
+    p.begin()
+    p.rect(x - 2, y0 - 9, 5, 5, lit ? BULB : tone(GLASS, 0.3))
+    p.rect(x - 2, y0 - 10, 5, 1, tone(DARK_STEEL, 0.3))
+    p.end({ ink: 0.55, shadow: 0 })
+  }
+}
+
+const MEADOW_TINT = ramp('#6fa84a', 0.95, '#1e4238', '#f4ffd0')
+/** Ancho del rótulo de la Pradera Mixta. */
+export const meadowSignWidth = (name: string): number => lettering(null, name, 0, 0, [0, 0, 0]) + 68
+
+/** (L5·37) Rótulo de la Pradera Mixta: su nombre entre las siluetas de las dos especies que la comparten. */
+export function meadowSign(body: Painter, glow: Painter, name: string, a: HTMLCanvasElement, b: HTMLCanvasElement, cx: number, lit: boolean): void {
+  const w = meadowSignWidth(name)
+  const x0 = Math.round(cx - w / 2)
+  const y0 = FEET - 40
+  const lamps = [x0 + 5, x0 + w - 6]
+  for (const x of lamps) post(body, x, y0 - 3, FEET + 2, 3, PINE, { kind: 'wood', cap: true })
+  const p = lit ? glow : body
+  board(p, x0, y0, w, 19, OAK, AMBER)
+  p.area(x0 + 2, y0 + 2, x0 + w - 2, y0 + 17, (x, y) => tone(MEADOW_TINT, 0.15 - (y - y0) * 0.04 + (p.noise(x, y, 5, 9) - 0.5) * 0.25))
+  for (const [k, sil] of [[0, a], [1, b]] as const) {
+    const x = k ? x0 + w - 31 : x0 + 3
+    p.area(x, y0 + 3, x + 28, y0 + 16, (px, py) => (Math.hypot(Math.max(0, Math.abs(px - x - 13.5) - 8) / 6, (py - y0 - 9) / 6.6) > 1 ? null : tone(CREAM, 0.5 - (py - y0) * 0.02)))
+    silhouette(p, sil, x + 14, y0 + 15, 23, 10, tone(MEADOW_TINT, -1))
+  }
+  lettering(p, name, x0 + 35, y0 + 13, tone(MEADOW_TINT, -1))
+  lettering(p, name, x0 + 34, y0 + 12, tone(CREAM, 0.85))
+  if (lit) p.glaze(x0, y0, w, 19, [30, 24, 70], (x) => 0.2 + 0.3 * Math.pow(Math.abs(x - cx) / (w / 2), 2))
   for (const x of lamps) {
     if (lit) p.life.push(motion('glow', x, y0 - 6, 34, 30, '#ffcf6a', { s: x % 5 }))
     p.begin()

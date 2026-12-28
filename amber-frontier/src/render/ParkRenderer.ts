@@ -65,6 +65,8 @@ interface Cell {
   readonly kind: PlotKind
   /** Quién vive ahí o, en los pasos, a quién llevan. */
   readonly key: SpeciesId | null
+  /** (L5·37) Con quién lo comparte. */
+  readonly mate: SpeciesId | null
   readonly w: number
   left: number
   prev: Plot | null
@@ -148,8 +150,8 @@ export class ParkRenderer {
       const next = plots[i + 1] ?? null
       const key = p.id ?? (p.kind === 'trail' || p.kind === 'garden' || p.kind === 'isthmus' ? (next?.id ?? null) : null)
       const w = p.right - p.left
-      const hit = old.find((c) => c.kind === p.kind && c.key === key && c.w === w)
-      const c: Cell = hit ?? { kind: p.kind, key, w, left: 0, prev: null, next: null, now: null, sig: 0, ready: null, readySig: 0, job: null, jobSig: 0, out: null, age: 0, seen: 0 }
+      const hit = old.find((c) => c.kind === p.kind && c.key === key && c.mate === p.mate && c.w === w)
+      const c: Cell = hit ?? { kind: p.kind, key, mate: p.mate, w, left: 0, prev: null, next: null, now: null, sig: 0, ready: null, readySig: 0, job: null, jobSig: 0, out: null, age: 0, seen: 0 }
       c.left = p.left
       c.prev = plots[i - 1] ?? null
       c.next = next
@@ -162,7 +164,7 @@ export class ParkRenderer {
   }
 
   private fence(p: Plot | null): number {
-    return p?.kind === 'land' && p.id ? (this.park?.state.enclosures[p.id]?.fence ?? 1) : 0
+    return p?.kind === 'land' && p.id ? Math.max(this.park?.state.enclosures[p.id]?.fence ?? 1, p.mate ? this.park?.state.enclosures[p.mate]?.fence ?? 1 : 0) : 0
   }
 
   /** Huella de todo lo que cambia el dibujo de un tramo (nunca 0). */
@@ -176,6 +178,9 @@ export class ParkRenderer {
       const d = this.park?.districtOf(c.key) ?? null
       n = mix(n, (d ? DISTRICT_IDS.indexOf(d) + 1 : 0) + (e?.aerial ? 64 : 0) + (e?.flora ?? 0) * 128)
       n = mix(n, d && this.park?.isDistrictHead(c.key) ? LOCALES.indexOf(getLocale()) + 1 : 0)
+      // (L5·37) Lo que tenga cualquiera de las dos que comparten recinto se ve.
+      const o = c.mate ? s.enclosures[c.mate] : undefined
+      if (o) n = mix(n, LOCALES.indexOf(getLocale()) + 8 + (o.enrich ? 16 : 0) + (o.aerial ? 32 : 0) + o.flora * 64)
     }
     switch (c.kind) {
       case 'land':
@@ -299,19 +304,21 @@ export class ParkRenderer {
     const s = this.park?.state
     const x = this.ext
     const e = c.key ? s?.enclosures[c.key] : undefined
+    const m = c.mate ? s?.enclosures[c.mate] : undefined
     const base = c.key ? SPECIES_IDS.indexOf(c.key) : c.kind.length
     const lit = this.phase === 'night' || this.phase === 'dusk'
     const district = c.key && c.kind !== 'trail' && c.kind !== 'garden' && c.kind !== 'isthmus' ? (this.park?.districtOf(c.key) ?? null) : null
     return {
       kind: c.kind, id: c.key, diet: c.key ? SPECIES[c.key].diet : null, w: c.w, phase: this.phase, lit, level: s?.level ?? 1,
       seed: live(c.kind) ? base + 3 : base * 2 + 1,
-      habitat: e?.habitat ?? 'forest', fence: e?.fence ?? 1, amphibious: c.key !== null && AMPHIBIOUS.has(c.key), enrich: e?.enrich ?? false,
+      habitat: e?.habitat ?? 'forest', fence: e?.fence ?? 1, amphibious: c.key !== null && AMPHIBIOUS.has(c.key), enrich: (e?.enrich ?? false) || (m?.enrich ?? false),
       fenceL: this.fence(c.prev), fenceR: this.fence(c.next), prev: c.prev?.kind ?? null, next: c.next?.kind ?? null,
       cafe: s?.cafe ?? 0, shop: s?.shop ?? 0, museum: SKELETON_IDS.filter((_, i) => ((x?.museumMask ?? 0) & (1 << i)) !== 0),
-      minerals: this.park?.minerals ?? 0, aerial: e?.aerial ?? false, flora: e?.flora ?? 0, honour: this.park?.honoured ? this.park.honour : NO_PIECES,
+      minerals: this.park?.minerals ?? 0, aerial: (e?.aerial ?? false) || (m?.aerial ?? false), flora: Math.max(e?.flora ?? 0, m?.flora ?? 0), honour: this.park?.honoured ? this.park.honour : NO_PIECES,
       festival: x?.festival ?? null, decor: x?.decor ?? 0, dome: x?.dome ?? false,
       tech: x?.tech ?? 0, docked: x?.docked ?? false,
       district, districtName: district && c.key && this.park?.isDistrictHead(c.key) ? t(`district.${district}`) : null,
+      mate: c.mate, meadowName: c.mate ? t('park.meadow') : null,
     }
   }
 

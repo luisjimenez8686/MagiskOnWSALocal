@@ -3875,4 +3875,11 @@ export const fr: Dictionary = {
   "ui.care.adores.perch": "Adore un perchoir tout neuf",
   "ui.care.adores.barnacles": "Adore qu'on lui ôte ses balanes",
   "ui.facility.nurseryLively": "{name} : {n} jouent ensemble, avec bascule, mobile et visites du Vétérinaire · familles +{p} % de pourboires",
+  "park.meadow": "Prairie Mixte",
+  "ui.park.meadow": "Prairie Mixte : choisis avec qui partager l'enclos (+{n} % d'attrait pour les deux)",
+  "ui.park.meadowOn": "Écosystème Vivant : partage son enclos avec {name} (+{n} % d'attrait)",
+  "ui.park.meadowWith": "Partager l'enclos avec {name} : économise {m} m de parcours",
+  "ui.park.meadowSplit": "Séparer",
+  "toast.meadow": "Prairie Mixte ouverte",
+  "toast.meadowText": "{a} et {b} vivent ensemble : Écosystème Vivant, +{n} % d'attrait",
 }

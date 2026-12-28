@@ -1,5 +1,5 @@
 import { t, type TranslationKey } from '../../i18n'
-import { AERIAL, NICKNAME_MAX, GROVE, PARK, PX_PER_METRE, SUMMIT, SURVEY, THEME } from '../../game/config'
+import { AERIAL, NICKNAME_MAX, MEADOW, GROVE, PARK, PX_PER_METRE, SUMMIT, SURVEY, THEME } from '../../game/config'
 import { formatNumber } from '../../game/format'
 import { parkLevelCost, preferredHabitat, ParkSystem, type HabitatId, SUPPLY_IDS, VISITOR_PROFILES, type VisitorProfile } from '../../game/ParkSystem'
 import { RARITY_MARK, rarityMarksOn, SPECIES, SPECIES_IDS, type SpeciesId, TEMPERAMENT_OF, temperamentName } from '../../game/speciesCatalog'
@@ -238,12 +238,29 @@ export const renderParkTab: TabRender = (root, { world, actions }) => {
     const groveLabel = el('span', 'tb-grow')
     const groveBtn = button('', () => world.plantGrove(id), 'seed')
     groveRow.append(groveLabel, groveBtn)
+    // (L5·37) Pradera Mixta: los retratos de quienes pueden compartir recinto o, si ya comparte, con quién.
+    const mixRow = el('div', 'tb-row tb-small tb-wrap')
+    const mixLabel = el('span', 'tb-grow tb-long')
+    const mate = park.mateOf(id)
+    const options = park.meadowOptions(id)
+    mixRow.append(mixLabel)
+    if (mate) mixRow.append(button(t('ui.park.meadowSplit'), () => world.splitMeadow(id), 'fence'))
+    for (const o of options) {
+      const tile = button('', () => world.joinMeadow(id, o))
+      tile.classList.add('tb-tile')
+      tile.append(portraitImg(dinoPortraitUrl(o, (park.enclosure(o)?.rare ?? 0) > 0), 'tb-tile-img'))
+      tip(tile, t('ui.park.meadowWith', { name: SPECIES[o].name, m: Math.round(park.meadowSaving(id, o) / PX_PER_METRE) }))
+      mixRow.append(tile)
+    }
+    mixRow.hidden = !mate && options.length === 0
+    mixLabel.classList.toggle('tb-good', mate !== null)
+    setText(mixLabel, mate ? t('ui.park.meadowOn', { name: SPECIES[mate].name, n: pct(MEADOW.appeal) }) : t('ui.park.meadow', { n: pct(MEADOW.appeal) }))
     const bond = bondRow(world, id)
     // (L5·4) Tres generaciones de los nacidos aquí.
     const kin = familyTree(world, id)
     // (L5·40) La hoja de vida de cada ejemplar, con su carácter.
     const lives = lifeSheets(world, id)
-    body.append(name, stats, social, welfare.root, bond.root, fenceRow, habRow, airRow, groveRow, nickRow, extraRow, lives.root, kin.root)
+    body.append(name, stats, social, welfare.root, bond.root, fenceRow, habRow, mixRow, airRow, groveRow, nickRow, extraRow, lives.root, kin.root)
     card.append(body)
     card.dataset['anchor'] = `enc-${id}`
     cards.set(id, card)

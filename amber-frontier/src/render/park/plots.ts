@@ -12,11 +12,11 @@ import { aerialGarden } from './AerialGarden'
 import { aviarySteps } from './AviaryArt'
 import { fossilGrove, groveOnRim, GROVE_BASE } from './FossilGrove'
 import { deck, enrichment, LIGHTS, promenadeRail } from './parkKit'
-import { infoPanel, landFlora, landFore, landGround, landWall, type LandZone } from './LandArt'
+import { infoPanel, landFlora, landFore, landGround, landWall, MEADOW_POND, type LandZone } from './LandArt'
 import { oceanSteps, waterTint } from './OceanArt'
 import { endSteps } from './EndArt'
 import { gardenSteps, glasshouseSteps } from './GlassArt'
-import { districtBadge, districtSign, habitatLights } from './DistrictArt'
+import { districtBadge, districtSign, habitatLights, meadowSign, meadowSignWidth } from './DistrictArt'
 import { nurserySteps } from './NurseryArt'
 import { genomicsSteps, heritageSteps } from './SummitArt'
 import { entranceSteps, plazaSteps, trailSteps } from './PlazaArt'
@@ -60,7 +60,7 @@ export function plotSteps(s: PlotSpec, out: PlotBuilder, endBase: number): Gener
 function* landSteps(s: PlotSpec, out: PlotBuilder): Generator<void, void> {
   const { w, seed, phase } = s
   const shore = s.amphibious ? Math.round(w * AMPHIBIAN.shore) : undefined
-  const z: LandZone = { x0: 0, x1: w, habitat: s.habitat, fence: s.fence, seed, ...(shore === undefined ? {} : { shore }) }
+  const z: LandZone = { x0: 0, x1: w, habitat: s.habitat, fence: s.fence, seed, meadow: s.mate !== null, ...(shore === undefined ? {} : { shore }) }
   const back = new Painter(w, GAME_HEIGHT)
   deck(back, 0, w, FEET)
   if (s.decor & 4) for (let x = 34; x < w - 20; x += 92) {
@@ -105,10 +105,20 @@ function* landSteps(s: PlotSpec, out: PlotBuilder): Generator<void, void> {
   gradePhase(ground, phase)
   // Vida del recinto: brillo del agua en las charcas, mariposas de polen o brasas de nieve.
   if (shore === undefined && (s.habitat === 'water' || s.habitat === 'swamp')) ground.life.push(motion('glint', O + w * 0.36, GROUND_Y + 2, w * 0.36, 6, '#eaffff', { s: seed }))
+  if (s.mate !== null) meadowLife(s, ground, O)
   out.still(ground, 1, -O)
   // (L5·2) Orquídeas y brotes del Cielo, colgados del borde del paseo.
   if (s.aerial) aerialGarden(out, w, 14, w - 14, FEET + 2, seed, phase)
-  lights(s, out, 0, shore ?? w, (shore ?? w) / 2)
+  // En la Pradera Mixta el centro es de su rótulo: el del distrito se corre a un lado.
+  lights(s, out, 0, shore ?? w, s.mate !== null ? w * 0.2 : (shore ?? w) / 2)
+  if (s.mate !== null && s.id !== null && s.meadowName !== null) {
+    const body = new Painter(w, GAME_HEIGHT)
+    const glow = new Painter(w, GAME_HEIGHT)
+    meadowSign(body, glow, s.meadowName, dinoPortrait(s.id), dinoPortrait(s.mate), Math.max(meadowSignWidth(s.meadowName) / 2 + 4, w / 2), s.lit)
+    gradeLit(body, phase, LIGHTS)
+    body.over(glow)
+    out.still(body, 1)
+  }
   if (s.dome) {
     const l = domeLampArt(phase)
     const c = createCanvas(w, GAME_HEIGHT)
@@ -134,6 +144,20 @@ function* landSteps(s: PlotSpec, out: PlotBuilder): Generator<void, void> {
   landFore(front, z)
   gradePhase(front, phase)
   out.swing(front, 2, GAME_HEIGHT, 0.9, seed + 5)
+}
+
+/** (L5·37) Vida de la Pradera Mixta: el agua que brilla, pajarillos que corretean, mariposas de día y luciérnagas de noche. */
+function meadowLife(s: PlotSpec, p: Painter, O: number): void {
+  const { w, seed } = s
+  const c = O + w / 2
+  if (s.habitat !== 'swamp' && s.habitat !== 'water') p.life.push(motion('glint', c - MEADOW_POND * 0.8, GROUND_Y + 3, MEADOW_POND * 1.6, 6, '#eaffff', { s: seed }))
+  if (s.phase === 'night') {
+    for (let i = 0; i < 5; i++) p.life.push(motion('moth', O + w * (0.14 + i * 0.17), GROUND_Y - 30 - (i % 2) * 12, 48, 22, '#d6ff7a', { c2: '#ffffff', s: seed + i * 3 }))
+    return
+  }
+  for (const [i, k] of (['#ffd24a', '#ff9ac0', '#8fc8ff', '#ffffff'] as const).entries()) p.life.push(motion('flit', O + w * (0.1 + i * 0.22), GROUND_Y - 30 - (i % 2) * 10, 84, 24, k, { c2: i % 2 ? '#5a2a60' : '#7a3a10', s: seed + i * 4 }))
+  // Pequeños corredores entre las patas de los grandes: bajan a beber y a picotear.
+  for (const [i, k] of (['#e8b04a', '#7fb86a', '#d8785a'] as const).entries()) p.life.push(motion('chick', c - MEADOW_POND - 70 + i * 26, GROUND_Y + 1 + i, 210, 0, k, { c2: '#fff4d8', s: seed + i * 3 }))
 }
 
 /** (L4·61, 67) Luz propia del hábitat entre `x0` y `x1`, y rótulo o chapa del distrito en `at`. */

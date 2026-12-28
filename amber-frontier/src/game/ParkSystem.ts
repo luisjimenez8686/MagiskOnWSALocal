@@ -1,6 +1,6 @@
 import { nextGen, pairFrom, parseKin, recordBirth, type KinRow, type Look, type Pair, type Profile } from './park/Lineage'
 import { newParkCombatBonuses, softenPark, type ParkCombatBonuses } from './combat/Combat'
-import { AERIAL, AMPHIBIAN, BREEDING, CARE, CLINIC, CONTAINMENT_EMERGENCY, DISTRICTS, ENRICH, ETHOLOGY, GENOME, GROWTH, HABITAT, INCIDENTS, INCUBATOR, LAB, LIFE, MINERALOGY, MORPHS, NICKNAME_MAX, NURSERY, GROVE, PARK, PARK_CAM, PARK_COMBAT, PARK_MAP, PERSONA, REPUTATION, SANCTUARY, SOCIAL, SOCIAL_LIFE, SUMMIT, SUPPLIES, SURVEY, THEME, VISITORS } from './config'
+import { AERIAL, AMPHIBIAN, BREEDING, CARE, CLINIC, CONTAINMENT_EMERGENCY, DISTRICTS, ENRICH, ETHOLOGY, GENOME, GROWTH, HABITAT, INCIDENTS, INCUBATOR, LAB, LIFE, MINERALOGY, MORPHS, NICKNAME_MAX, NURSERY, GROVE, PARK, PARK_CAM, PARK_COMBAT, PARK_MAP, PERSONA, REPUTATION, SANCTUARY, SOCIAL, SOCIAL_LIFE, MEADOW, SUMMIT, SUPPLIES, SURVEY, THEME, VISITORS } from './config'
 import { REGION_IDS, SPECIAL_MORPHS, type GenomeSystem, type MorphId, type RegionId, type TraitId } from './sanctuary/Genome'
 import { asRec, posInt } from './ExpeditionSystem'
 import { AMPHIBIOUS, HORN_PLAYERS, isPeacefulHerbivore, isRivalCarnivore, isSocial, isSpeciesId, NOCTURNAL, PACK_HUNTERS, perSpecies, PLAN_OF, RARITIES, SPECIES, SPECIES_IDS, TREETOP_BROWSERS, vocalFamily, type SpeciesId } from './speciesCatalog'
@@ -11,8 +11,9 @@ import { districtId, isHabitat, preferredHabitat, type DistrictId, type HabitatI
 import { addEscape, byAge, celebrate, dateRows, enroll, feastDue, feastsToday, leaderOf, lifeNumber, parade, parseLives, personaOf, settle, settled, unpackLife, type Life, type LifeRow, type Origin, type PersonaId } from './park/Life'
 import { NurserySystem } from './park/Nursery'
 import type { PieceId } from './park/Pedestals'
-import { buildMap, kindOf, ParkCamera, type Landmark, type Plot } from './park/ParkMap'
+import { buildMap, kindOf, plotWidth, ParkCamera, type Landmark, type Plot } from './park/ParkMap'
 import { onErrand, SocialLife, type SocialHost } from './park/Social'
+import { canShare, hostIn, mateIn, parseMeadows, sharedWidth } from './park/Meadow'
 import { MAX_SUPPLY_CAP } from './sanctuary/Boons'
 import { randRange, type Rng } from './types'
 import { mulberry } from './world/AtlasSystem'
@@ -84,6 +85,8 @@ export interface ParkState {
   favorite: SpeciesId | null
   /** (L2·29) Recintos fijados en exhibición (prioridad sobre el orden automático). */
   pinned: SpeciesId[]
+  /** (L5·37) Praderas Mixtas: parejas que comparten recinto. */
+  meadows: [SpeciesId, SpeciesId][]
   /** (L3·17) Parada del Museo de Esqueletos en el Safari (opcional). */
   museumStop: boolean
   /** (L3·18) Cúpula de Refugio Climático comprada. */
@@ -261,7 +264,7 @@ export function newParkState(): ParkState {
   return {
     level: 1, enclosures: {}, fundsEarned: 0, incidentsResolved: 0,
     supplies: { forage: SUPPLIES.cap * 0.6, protein: SUPPLIES.cap * 0.6, power: SUPPLIES.cap * 0.6 },
-    autoRestock: true, goodwill: 0, grantsClaimed: 0, tips: 0, naturalHatched: 0, nicknames: {}, favorite: null, pinned: [],
+    autoRestock: true, goodwill: 0, grantsClaimed: 0, tips: 0, naturalHatched: 0, nicknames: {}, favorite: null, pinned: [], meadows: [],
     museumStop: true, dome: false, cafe: 0, shop: 0, workshop: { speed: 0, harvest: 0, dna: 0 }, tours: 0, festivalSeen: '', cares: 0,
     nursery: false, clinic: false,
   }
@@ -278,6 +281,11 @@ export function fenceUpgradeCost(fence: number): number {
 export function parkLevelCost(level: number): number | null {
   if (level >= PARK.maxParkLevel) return null
   return PARK.parkLevelCost[level] ?? null
+}
+
+/** (L5·37) Los fijados son recintos: el de una Pradera Mixta va a nombre de la primera de la pareja, y una sola vez. */
+function foldPins(s: ParkState): void {
+  s.pinned = s.pinned.map((id) => hostIn(s.meadows, id)).filter((id, i, l) => l.indexOf(id) === i)
 }
 
 /** Ancho del Laboratorio de Incubación, al principio del parque. */
@@ -621,6 +629,10 @@ export class ParkSystem implements SocialHost {
     const e = this.state.enclosures[id]
     if (!e || e.fence >= PARK.maxFence) return false
     e.fence++
+    // (L5·37) En una Pradera Mixta la cerca es una sola.
+    const m = this.mateOf(id)
+    const o = m === null ? undefined : this.state.enclosures[m]
+    if (o) o.fence = Math.max(o.fence, e.fence)
     return true
   }
 
@@ -629,6 +641,9 @@ export class ParkSystem implements SocialHost {
     const e = this.state.enclosures[id]
     if (!e || e.habitat === h) return false
     e.habitat = h
+    const m = this.mateOf(id)
+    const o = m === null ? undefined : this.state.enclosures[m]
+    if (o) o.habitat = h
     this.themesDirty = true
     return true
   }
@@ -717,8 +732,53 @@ export class ParkSystem implements SocialHost {
     return this.state.level >= SUMMIT.heritageLevel ? SUMMIT.pinsHeritage : SUMMIT.pins
   }
 
+  // ---------------------------------------------------------------- (L5·37) Pradera Mixta
+
+  /** Con quién comparte recinto, o null. */
+  mateOf(id: SpeciesId): SpeciesId | null {
+    return mateIn(this.state.meadows, id)
+  }
+
+  /** Especies del parque con las que podría compartir recinto ahora mismo. */
+  meadowOptions(id: SpeciesId): SpeciesId[] {
+    const st = this.state
+    if (!st.enclosures[id] || !isPeacefulHerbivore(id) || this.mateOf(id) !== null || st.meadows.length >= MEADOW.max) return []
+    return SPECIES_IDS.filter((o) => st.enclosures[o] && canShare(id, o) && this.mateOf(o) === null)
+  }
+
+  /** Px de recorrido que ahorra compartir recinto. */
+  meadowSaving(id: SpeciesId, mate: SpeciesId): number {
+    const a = plotWidth(id)
+    const b = plotWidth(mate)
+    return a + b + PARK_MAP.trail - sharedWidth(a, b)
+  }
+
+  /** Quita la cerca que las separa: un solo recinto, con la mejor cerca de las dos y el hábitat que prefieren si alguna ya lo tenía. */
+  joinMeadow(id: SpeciesId, mate: SpeciesId): boolean {
+    const a = this.state.enclosures[id]
+    const b = this.state.enclosures[mate]
+    if (!a || !b || !this.meadowOptions(id).includes(mate)) return false
+    this.state.meadows.push([id, mate])
+    a.fence = b.fence = Math.max(a.fence, b.fence)
+    const best = preferredHabitat(id)
+    a.habitat = b.habitat = a.habitat === best || b.habitat === best ? best : a.habitat
+    foldPins(this.state)
+    this.markRosterDirty()
+    return true
+  }
+
+  /** Vuelve a levantar la cerca: cada una a su recinto. */
+  splitMeadow(id: SpeciesId): boolean {
+    const i = this.state.meadows.findIndex((p) => p[0] === id || p[1] === id)
+    if (i < 0) return false
+    this.state.meadows.splice(i, 1)
+    this.markRosterDirty()
+    return true
+  }
+
   /** (L4·68) Fijado de su mismo parque que quedaría al otro lado al moverlo, o null si ya está en el borde. */
   pinNeighbor(id: SpeciesId, dir: -1 | 1): SpeciesId | null {
+    id = hostIn(this.state.meadows, id)
     const row = this.state.pinned.filter((o) => kindOf(o) === kindOf(id))
     const i = row.indexOf(id)
     return i < 0 ? null : (row[i + dir] ?? null)
@@ -726,6 +786,7 @@ export class ParkSystem implements SocialHost {
 
   /** (L4·68) Mueve un recinto fijado un puesto a la izquierda o a la derecha dentro de su parque. */
   movePin(id: SpeciesId, dir: -1 | 1): boolean {
+    id = hostIn(this.state.meadows, id)
     const other = this.pinNeighbor(id, dir)
     if (other === null) return false
     const pins = this.state.pinned
@@ -948,7 +1009,9 @@ export class ParkSystem implements SocialHost {
     // (L4·61) Distrito temático.
     const theme = this.districtOf(id) !== null ? 1 + THEME.appeal : 1
     const garden = (e.aerial ? 1 + AERIAL.appeal : 1) * (e.flora > 0 ? 1 + GROVE.appeal : 1)
-    return def.appeal * crowd * rareBonus * herd * babies * alpha * morphs * gene * glow * lineage * bond * night * theme * garden * (0.4 + 0.6 * (e.welfare / 100))
+    // (L5·37) Ecosistema Vivo.
+    const living = this.mateOf(id) !== null ? 1 + MEADOW.appeal : 1
+    return def.appeal * crowd * rareBonus * herd * babies * alpha * morphs * gene * glow * lineage * bond * night * theme * garden * living * (0.4 + 0.6 * (e.welfare / 100))
   }
 
   /** Fondos por minuto sin multiplicadores externos (racha, Pomodoro, habilidades). */
@@ -1259,16 +1322,16 @@ export class ParkSystem implements SocialHost {
     this.rosterDirty = true
     const before = this.plotList
     this.plotList = buildMap({
-      species: SPECIES_IDS.filter((id) => st.enclosures[id]), pinned: st.pinned, level: st.level,
+      species: SPECIES_IDS.filter((id) => st.enclosures[id]), pinned: st.pinned, meadows: st.meadows, level: st.level,
       cafe: st.cafe > 0, shop: st.shop > 0, museum: this.museum > 0, minerals: this.minerals !== 0, honour: this.honoured, nursery: st.nursery, rnd: this.rnd, view: this.width,
     })
     this.shown.length = 0
     this.plotById.clear()
     this.order.clear()
-    for (const p of this.plotList) if (p.id !== null) {
-      this.order.set(p.id, this.shown.length)
-      this.shown.push(p.id)
-      this.plotById.set(p.id, p)
+    for (const p of this.plotList) for (const id of [p.id, p.mate]) if (id !== null) {
+      this.order.set(id, this.shown.length)
+      this.shown.push(id)
+      this.plotById.set(id, p)
     }
     this.themesDirty = true
     const crib = this.plotList.find((p) => p.kind === 'nursery')
@@ -1385,6 +1448,7 @@ export class ParkSystem implements SocialHost {
 
   /** (L2·29) Fija o suelta un recinto: los fijados (hasta 10, o 12 en el último nivel) van los primeros de su parque. */
   togglePin(id: SpeciesId): boolean {
+    id = hostIn(this.state.meadows, id)
     const pins = this.state.pinned
     const i = pins.indexOf(id)
     if (i >= 0) pins.splice(i, 1)
@@ -1397,7 +1461,7 @@ export class ParkSystem implements SocialHost {
   }
 
   isPinned(id: SpeciesId): boolean {
-    return this.state.pinned.includes(id)
+    return this.state.pinned.includes(hostIn(this.state.meadows, id))
   }
 
   /** (L2·36) Instala el enriquecimiento de un recinto. */
@@ -1500,59 +1564,73 @@ export class ParkSystem implements SocialHost {
     this.walkers.length = 0
     for (const plot of plots) {
       if (plot.kind === 'nursery') this.fillCrib(plot, before)
-      const id = plot.id
-      const e = id === null ? undefined : this.state.enclosures[id]
-      if (id === null || !e) continue
-      const z = this.zoneOf(plot, id)
-      const herd = this.herd(id)
-      const max = (SPECIES[id].diet === 'flyer' ? DISTRICTS.aloft : DISTRICTS.shown)[SPECIES[id].size]
-      const list = herd.adults.slice(0, max)
-      // (L5·35) Si no caben todos, el líder siempre sale: ocupa el sitio del último.
-      const boss = leaderOf(herd.adults)
-      if (boss && list.length > 0 && !list.includes(boss)) list[list.length - 1] = boss
-      const nAdults = list.length
-      const cubs = herd.cubs.slice(this.inCrib(id, e)).slice(0, 1)
-      const shown = nAdults + cubs.length
-      const alpha = this.hasAlpha(id)
-      const babyStage = ParkSystem.babyStage(e)
-      const seedBase = SPECIES_IDS.indexOf(id)
-      const maxX = Math.max(z.min + 1, z.max)
-      for (let i = 0; i < shown; i++) {
-        const row = (i < nAdults ? list[i] : cubs[i - nAdults]) as LifeRow
-        const baby = i >= nAdults
-        const l = unpackLife(row)
-        const old = before.find((w) => w.species === id && !w.crib && w.life === l.n)
-        const lead = row === boss
-        // Reparto áureo: los del mismo recinto, a sitios y alturas distintos desde el principio.
-        const spot = ParkSystem.roomOf(id) > 0 ? (i + 0.5) / shown : ((i + 1) * 0.618 + seedBase * 0.37) % 1
-        this.walkers.push(this.stroller({
-          species: id,
-          rare: !baby && l.rare && l.morph === 'normal',
-          baby,
-          crib: false,
-          stage: baby ? babyStage : alpha && lead ? 'alpha' : 'adult',
-          morph: baby ? 'normal' : l.morph,
-          region: baby ? null : l.region,
-          fav: i === 0 && this.state.favorite === id,
-          life: l.n,
-          lead,
-          x: old ? Math.min(maxX, Math.max(z.min, z.min + old.x - old.minX)) : z.min + (maxX - z.min) * spot,
-          dir: old ? old.dir : this.rng() < 0.5 ? 1 : -1,
-          pose: 'walk',
-          timer: randRange(this.rng, 1, 4),
-          minX: z.min,
-          maxX,
-          left: plot.left,
-          right: plot.right,
-          shoreX: AMPHIBIOUS.has(id) ? z.shore : -1,
-          phase: old ? old.phase : this.rng() * Math.PI * 2,
-          lane: old ? old.lane : (spot * 1.7) % 1,
-          laneGoal: old ? old.laneGoal : (spot * 2.3) % 1,
-          aired: this.rng() * DISTRICTS.minAir,
-        }, old))
-      }
+      if (plot.id !== null) this.stock(plot, plot.id, before)
+      // (L5·37) En la Pradera Mixta, las dos especies andan por todo el recinto.
+      if (plot.mate !== null) this.stock(plot, plot.mate, before)
     }
     this.markAway()
+  }
+
+  /** Dónde queda quien ya estaba cuando se rehace el plano: en el mismo punto de su recinto. */
+  private static movedX(old: ParkWalker, plot: Plot, id: SpeciesId, min: number, max: number): number {
+    if (plot.right - plot.left === old.right - old.left) return min + old.x - old.minX
+    // (L5·37) Al abrir la cerca, cada especie sigue en su mitad; al levantarla, se reparten por la suya.
+    if (plot.mate === null) return min + (max - min) * (old.x - old.minX) / Math.max(1, old.maxX - old.minX)
+    return plot.mate === id ? max - (old.maxX - old.x) : min + old.x - old.minX
+  }
+
+  /** Paseantes de una especie en su recinto. */
+  private stock(plot: Plot, id: SpeciesId, before: readonly ParkWalker[]): void {
+    const e = this.state.enclosures[id]
+    if (!e) return
+    const z = this.zoneOf(plot, id)
+    const herd = this.herd(id)
+    const max = (SPECIES[id].diet === 'flyer' ? DISTRICTS.aloft : DISTRICTS.shown)[SPECIES[id].size]
+    const list = herd.adults.slice(0, max)
+    // (L5·35) Si no caben todos, el líder siempre sale: ocupa el sitio del último.
+    const boss = leaderOf(herd.adults)
+    if (boss && list.length > 0 && !list.includes(boss)) list[list.length - 1] = boss
+    const nAdults = list.length
+    const cubs = herd.cubs.slice(this.inCrib(id, e)).slice(0, 1)
+    const shown = nAdults + cubs.length
+    const alpha = this.hasAlpha(id)
+    const babyStage = ParkSystem.babyStage(e)
+    const seedBase = SPECIES_IDS.indexOf(id)
+    const maxX = Math.max(z.min + 1, z.max)
+    for (let i = 0; i < shown; i++) {
+      const row = (i < nAdults ? list[i] : cubs[i - nAdults]) as LifeRow
+      const baby = i >= nAdults
+      const l = unpackLife(row)
+      const old = before.find((w) => w.species === id && !w.crib && w.life === l.n)
+      const lead = row === boss
+      // Reparto áureo: los del mismo recinto, a sitios y alturas distintos desde el principio.
+      const spot = ParkSystem.roomOf(id) > 0 ? (i + (plot.mate === null ? 0.5 : plot.mate === id ? 0.75 : 0.25)) / shown : ((i + 1) * 0.618 + seedBase * 0.37) % 1
+      this.walkers.push(this.stroller({
+        species: id,
+        rare: !baby && l.rare && l.morph === 'normal',
+        baby,
+        crib: false,
+        stage: baby ? babyStage : alpha && lead ? 'alpha' : 'adult',
+        morph: baby ? 'normal' : l.morph,
+        region: baby ? null : l.region,
+        fav: i === 0 && this.state.favorite === id,
+        life: l.n,
+        lead,
+        x: old ? Math.min(maxX, Math.max(z.min, ParkSystem.movedX(old, plot, id, z.min, maxX))) : z.min + (maxX - z.min) * spot,
+        dir: old ? old.dir : this.rng() < 0.5 ? 1 : -1,
+        pose: 'walk',
+        timer: randRange(this.rng, 1, 4),
+        minX: z.min,
+        maxX,
+        left: plot.left,
+        right: plot.right,
+        shoreX: AMPHIBIOUS.has(id) ? z.shore : -1,
+        phase: old ? old.phase : this.rng() * Math.PI * 2,
+        lane: old ? old.lane : (spot * 1.7) % 1,
+        laneGoal: old ? old.laneGoal : (spot * 2.3) % 1,
+        aired: this.rng() * DISTRICTS.minAir,
+      }, old))
+    }
   }
 
   /** (L4·62) Las recién nacidas de tierra, en la guardería: hasta dos por especie. */
@@ -1702,8 +1780,7 @@ export class ParkSystem implements SocialHost {
   /** (L4·44) Empieza a llover: los recintos con crías no esperan a su siguiente escena. */
   private takeCover(): void {
     for (const p of this.plotList) {
-      if (p.id === null || (this.state.enclosures[p.id]?.babies ?? 0) === 0) continue
-      this.sceneTimer[p.id] = Math.min(Math.max(0, this.sceneTimer[p.id]), randRange(this.rng, ETHOLOGY.rainMin, ETHOLOGY.rainMax))
+      for (const id of [p.id, p.mate]) if (id !== null && (this.state.enclosures[id]?.babies ?? 0) > 0) this.sceneTimer[id] = Math.min(Math.max(0, this.sceneTimer[id]), randRange(this.rng, ETHOLOGY.rainMin, ETHOLOGY.rainMax))
     }
   }
 
@@ -1903,24 +1980,29 @@ export class ParkSystem implements SocialHost {
     if (on) for (const w of this.walkers) w.timer = 0
   }
 
+  /** (20) Descuenta el tiempo hasta la siguiente escena de una especie y, si toca, la empieza. */
+  private cue(id: SpeciesId, dt: number): void {
+    const left = this.sceneTimer[id] - dt
+    if (left > 0) {
+      this.sceneTimer[id] = left
+      return
+    }
+    // (Extra·5) Mientras atienden a uno (o falta uno), su recinto espera para la siguiente escena.
+    if (this.tended(id) || this.awayId === id) {
+      this.sceneTimer[id] = CARE.holdScene
+      return
+    }
+    this.sceneTimer[id] = randRange(this.rng, ETHOLOGY.sceneMin, ETHOLOGY.sceneMax)
+    if (left > -1 && !this.night) this.scene(id)
+  }
+
   private updateWalkers(dt: number): void {
     this.rebuildWalkers()
     // (20) Escenas: un temporizador por recinto cercano a la vista.
     for (const p of this.plotList) {
-      const id = p.id
-      if (id === null || !this.inView(p.left, p.right)) continue
-      const left = this.sceneTimer[id] - dt
-      if (left > 0) {
-        this.sceneTimer[id] = left
-        continue
-      }
-      // (Extra·5) Mientras atienden a uno (o falta uno), su recinto espera para la siguiente escena.
-      if (this.tended(id) || this.awayId === id) {
-        this.sceneTimer[id] = CARE.holdScene
-        continue
-      }
-      this.sceneTimer[id] = randRange(this.rng, ETHOLOGY.sceneMin, ETHOLOGY.sceneMax)
-      if (left > -1 && !this.night) this.scene(id)
+      if (p.id === null || !this.inView(p.left, p.right)) continue
+      this.cue(p.id, dt)
+      if (p.mate !== null) this.cue(p.mate, dt)
     }
     const shake = this.shakeAll
     this.shakeAll = false
@@ -2066,9 +2148,10 @@ export class ParkSystem implements SocialHost {
     const room = w.baby ? 0 : ParkSystem.roomOf(w.species)
     if (room <= 0) return false
     for (const o of this.walkers) {
-      if (o === w || o.baby || o.species !== w.species) continue
+      if (o === w || o.baby || o.left !== w.left || o.crib) continue
       const d = (o.x - w.x) * w.dir
-      if (d > 0 && d < room) return true
+      // (L5·37) Entre las dos especies de una Pradera Mixta, la distancia de hocico con hocico.
+      if (d > 0 && d < (o.species === w.species ? room : (DISTRICTS.landHalf[SPECIES[w.species].size] + DISTRICTS.landHalf[SPECIES[o.species].size]) * MEADOW.nose)) return true
     }
     return false
   }
@@ -2536,6 +2619,9 @@ export function parsePark(v: unknown): ParkState {
   base.favorite = isSpeciesId(fav) ? fav : null
   const pins = Array.isArray(o['pinned']) ? o['pinned'] : []
   for (const v of pins) if (isSpeciesId(v) && base.enclosures[v] && !base.pinned.includes(v) && base.pinned.length < (base.level >= SUMMIT.heritageLevel ? SUMMIT.pinsHeritage : SUMMIT.pins)) base.pinned.push(v)
+  // L5·37: Praderas Mixtas (las partidas anteriores empiezan sin ninguna).
+  base.meadows = parseMeadows(o['meadows'], (v): v is SpeciesId => isSpeciesId(v) && base.enclosures[v] !== undefined)
+  foldPins(base)
   // L3·17–24: santuario profundo (las partidas anteriores empiezan sin mejoras y con la parada del Museo).
   base.museumStop = o['museumStop'] !== false
   base.dome = o['dome'] === true && base.level >= SANCTUARY.domeLevel

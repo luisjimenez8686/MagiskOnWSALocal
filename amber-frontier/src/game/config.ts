@@ -950,6 +950,13 @@ export const DISTRICTS = {
 } as const
 
 /**
+ * (L5·37) Pradera Mixta: atractivo extra de las dos especies («Ecosistema Vivo»), cuántas caben en el parque, parte del ancho de
+ * la menor que se suma al de la mayor, y los encuentros entre las dos: parte de los saludos que son dentro, distancia a la que se
+ * buscan (parte del ancho del recinto) y parte de su medio cuerpo que las separa al encontrarse.
+ */
+export const MEADOW = { appeal: 0.1, max: 4, extra: 0.55, mingleShare: 0.6, reach: 0.55, nose: 1.02 } as const
+
+/**
  * (L5·38) Bancos de peces y amonitas del Oceanario: cuántos van en cada uno, lo que ocupa [ancho, alto] (px), ritmo de la
  * ruta (rad/s) y de las amonitas, hondura de cada banco (0 superficie, 1 fondo), y cómo se abren: medio cuerpo del nadador
  * (veces su alto), px de cortesía alrededor, tamaño del hueco (0–1) y rapidez con la que se apartan y vuelven (1/s, con tope en px/s).

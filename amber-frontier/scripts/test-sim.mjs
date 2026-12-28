@@ -76,7 +76,7 @@ const MODULES = [
   'src/render/sprites/SheetCache', 'src/game/HudQuick', 'src/game/wellbeing/DayLog', 'src/game/wellbeing/FocusLog', 'src/game/wellbeing/BreakCare', 'src/game/progression/StreakSystem', 'src/game/progression/Novelty', 'src/game/world/BreakTeam', 'src/ui/placeTip', 'src/ui/tabIds',
   'shared/ipc', 'src/render/screen', 'src/render/FieldVehicles', 'src/render/SceneLight', 'src/render/people/sheets', 'src/render/people/seals', 'src/render/people/SpecialistSheets', 'src/render/Emissive', 'src/render/people/drivers',
   'src/game/ProgressionGates', 'src/game/world/SeaVoyage', 'src/game/park/Lineage', 'src/game/PhenomenaSystem', 'src/game/CampVisitor', 'src/game/ReserveLogSystem', 'src/game/ParkVisitCodec', 'src/game/ParkVisit',
-  'src/game/audio/StudyMix', 'src/audio/StudyMixer', 'src/game/park/Pedestals', 'src/game/park/Life', 'src/game/park/Social', 'src/game/park/Shoals', 'src/render/NightHalo', 'src/game/packs/PackSchema', 'src/game/packs/PackRegistry', 'src/game/packs/packKey', 'src/game/packs/samplePack',
+  'src/game/audio/StudyMix', 'src/audio/StudyMixer', 'src/game/park/Pedestals', 'src/game/park/Life', 'src/game/park/Social', 'src/game/park/Shoals', 'src/game/park/Meadow', 'src/render/NightHalo', 'src/game/packs/PackSchema', 'src/game/packs/PackRegistry', 'src/game/packs/packKey', 'src/game/packs/samplePack',
   'src/game/world/Depths', 'src/game/world/Heights', 'src/game/world/RailLine', 'src/game/StalkSystem', 'src/game/Standoff', 'src/game/RescuePair', 'src/game/ContainmentRig', 'src/game/world/Scatter', 'src/game/nocturnal', 'src/game/SideFork', 'src/game/world/SeaRoutes', 'src/game/FieldRisk', 'src/game/Spill', 'src/game/StudyActs', 'src/game/world/CrewStage', 'src/game/HerdScene',
 ]
 if (isMainThread) {
@@ -2475,16 +2475,19 @@ if (section('Vínculo con los animales')) {
 
   // Toda especie admite cada cuidado sin salirse de su recinto ni romper números.
   let out = 0
+  const late = []
   for (const id of ['triceratops', 'trex', 'pteranodon', 'mosasaurus']) for (const k of WISH_KINDS) {
     const x = find(id)
     if (!x) { out++; continue }
     for (const y of w.park.walkers) { y.wish = 'none'; y.care = 'none' }
+    // A quien no se ve lo espera todo quieto, también a medio salto: hay que mirarlo.
+    w.park.lookAt(id, 60)
     w.park.care.want(x, k)
     w.park.attend(x)
-    run(8, () => { for (const y of w.park.walkers) if (!Number.isFinite(y.x) || y.x < y.minX - 1 || y.x > y.maxX + 1) out++; for (const t of w.park.care.toys) if (t.walker && !(Number.isFinite(t.x) && Number.isFinite(t.up))) out++ })
-    if (x.care !== 'none') out++
+    run(Math.max(...Object.values(CARE.seconds)) + 1.6, () => { for (const y of w.park.walkers) if (!Number.isFinite(y.x) || y.x < y.minX - 1 || y.x > y.maxX + 1) out++; for (const t of w.park.care.toys) if (t.walker && !(Number.isFinite(t.x) && Number.isFinite(t.up))) out++ })
+    if (x.care !== 'none') { out++; late.push(`${id}:${k}`) }
   }
-  check('las escenas no sacan a nadie de su recinto', out === 0, String(out))
+  check('las escenas no sacan a nadie de su recinto', out === 0, `${out} ${late.join()}`)
   check('las pelotas quedan libres al acabar', w.park.care.toys.every((t) => t.walker === null))
 
   // Niveles y ventajas.
@@ -4980,7 +4983,7 @@ if (section('Lista 5 · 2. Puente mina y cielo con el Parque')) {
   const w = park5(['triceratops', 'gallimimus'])
   run5(w, 1.2)
   check('sin minerales no hay ala', w.park.minerals === 0 && w.park.mineralCount === 0)
-  const spec = (minerals) => m.buildMap({ species: ['triceratops'], pinned: [], level: 4, cafe: false, shop: false, museum: false, minerals, honour: false, nursery: false, rnd: false, view: 1200 })
+  const spec = (minerals) => m.buildMap({ species: ['triceratops'], pinned: [], meadows: [], level: 4, cafe: false, shop: false, museum: false, minerals, honour: false, nursery: false, rnd: false, view: 1200 })
   const width = (map) => map.find((q) => q.kind === 'entrance').right - map.find((q) => q.kind === 'entrance').left
   check('el edificio de entrada solo crece cuando hay algo que exponer', width(spec(true)) - width(spec(false)) === m.PARK_MAP.entrance.minerals)
   const [a, b] = m.MINERAL_IDS
@@ -7740,6 +7743,87 @@ if (section('Lista 5 · 35. Líder natural de la manada')) {
   for (let i = 0; i < 20 * 900; i++) { y.update(0.05); const on = y.park.walkers.some((k) => k.act === 'lead'); if (on && !before) led++; before = on }
   check('pasa solo, de vez en cuando', led >= 2 && led <= 40, `${led} en 15 min`)
   check('y con menos de tres, nunca', !herd('maiasaura', { n: 2 }).park.social.march('maiasaura') && SOCIAL_LIFE.lead < 1)
+}
+
+if (section('Lista 5 · 37. Pradera Mixta')) {
+  const { canShare, sharedWidth, plotWidth, MEADOW, PARK_MAP, SPECIES_IDS, isPeacefulHerbivore, preferredHabitat, landOrder, buildMap } = m
+  const pairs = SPECIES_IDS.flatMap((a) => SPECIES_IDS.filter((b) => canShare(a, b)).map((b) => [a, b]))
+  check('solo conviven herbívoros tranquilos del mismo hábitat', pairs.length > 60 && pairs.every(([a, b]) => a !== b && isPeacefulHerbivore(a) && isPeacefulHerbivore(b) && preferredHabitat(a) === preferredHabitat(b)), String(pairs.length))
+  check('ni carnívoros, ni voladores, ni nadadores, ni territoriales', !['trex', 'triceratops', 'pteranodon', 'mosasaurus', 'velociraptor'].some((a) => SPECIES_IDS.some((b) => canShare(a, b))))
+  check('el recinto compartido siempre ocupa menos que los dos con su sendero', pairs.every(([a, b]) => { const s = sharedWidth(plotWidth(a), plotWidth(b)); return s < plotWidth(a) + plotWidth(b) && s > Math.max(plotWidth(a), plotWidth(b)) }))
+  const w = park5(['parasaurolophus', 'gallimimus', 'triceratops', 'trex', 'edmontosaurus'], 7, 3)
+  w.update(0.05)
+  const p = w.park
+  const solo = p.appeal('gallimimus')
+  const others = p.appeal('triceratops')
+  const long = p.worldWidth
+  const fpm = p.baseFundsPerMinute()
+  check('la Tableta ofrece solo a quien puede', p.meadowOptions('parasaurolophus').join() === 'gallimimus' && p.meadowOptions('triceratops').length === 0 && p.meadowOptions('edmontosaurus').length === 0)
+  p.state.enclosures.gallimimus.fence = 3
+  p.state.enclosures.parasaurolophus.habitat = 'plains'
+  p.state.enclosures.gallimimus.habitat = 'forest'
+  p.togglePin('gallimimus')
+  const where = new Map(p.walkers.map((q) => [q.species + q.life, q.x]))
+  check('se abre la cerca', w.joinMeadow('parasaurolophus', 'gallimimus') && p.mateOf('gallimimus') === 'parasaurolophus' && p.mateOf('parasaurolophus') === 'gallimimus')
+  w.update(0.05)
+  const plot = p.plotOf('gallimimus')
+  check('un solo recinto para las dos, y el parque se acorta lo prometido', plot === p.plotOf('parasaurolophus') && plot.mate === 'gallimimus' && long - p.worldWidth === p.meadowSaving('parasaurolophus', 'gallimimus'), String(long - p.worldWidth))
+  check('comparten la mejor cerca y el hábitat que prefieren', p.state.enclosures.parasaurolophus.fence === 3 && p.state.enclosures.parasaurolophus.habitat === 'forest')
+  check('las dos siguen en exhibición, seguidas', p.exhibited().length === 5 && Math.abs(p.exhibited().indexOf('gallimimus') - p.exhibited().indexOf('parasaurolophus')) === 1)
+  check('el fijado pasa a nombre del recinto', p.isPinned('parasaurolophus') && p.isPinned('gallimimus') && p.state.pinned.length === 1)
+  const both = p.walkers.filter((q) => q.species === 'gallimimus' || q.species === 'parasaurolophus')
+  check('todos dentro, cada especie en su mitad al empezar', both.length === where.size - p.walkers.filter((q) => q.species !== 'gallimimus' && q.species !== 'parasaurolophus').length && both.every((q) => q.x >= plot.left && q.x <= plot.right && q.left === plot.left && q.right === plot.right))
+  check('Ecosistema Vivo: +10 % de atractivo a cada una y a nadie más', Math.abs(p.appeal('gallimimus') / solo - 1 - MEADOW.appeal) < 0.06 && Math.abs(p.appeal('triceratops') / others - 1) < 0.004 && p.baseFundsPerMinute() > fpm, (p.appeal('gallimimus') / solo).toFixed(3))
+  p.upgradeFence('gallimimus')
+  p.setHabitat('gallimimus', 'plains')
+  check('una mejora de cerca o de hábitat vale para las dos', p.state.enclosures.parasaurolophus.fence === 4 && p.state.enclosures.parasaurolophus.habitat === 'plains')
+  // Cámara y escena.
+  let met = 0
+  let mixed = 0
+  let jump = 0
+  let away = 0
+  let last = new Map()
+  let was = false
+  w.setMode('park')
+  w.dayNight.setOverride('day')
+  w.settings = { ...w.settings, parkTour: false, weatherEnabled: false }
+  for (let i = 0; i < 20 * 600; i++) {
+    p.camera.set((plot.left + plot.right) / 2 - p.width / 2, p.worldWidth, p.width)
+    w.activityPulse(1)
+    w.update(0.05)
+    const now = new Map()
+    for (const q of p.walkers) if (q.left === plot.left) {
+      const k = q.species + q.life
+      const x = last.get(k)
+      if (x !== undefined) jump = Math.max(jump, Math.abs(q.x - x))
+      now.set(k, q.x)
+      if (q.x < q.minX - 0.01 || q.x > q.maxX + 0.01) away++
+    }
+    last = now
+    const g = p.walkers.filter((q) => q.act === 'greet' && q.left === plot.left && Number.isNaN(q.goal))
+    const on = g.length === 2 && g[0].species !== g[1].species
+    if (on && !was) { met++; if (Math.abs(g[0].x - g[1].x) < 260) mixed++ }
+    was = on
+  }
+  check('las dos especies se acercan a olerse de vez en cuando', met >= 3 && mixed === met, `${met} en 10 min`)
+  check('sin saltos ni salirse', jump < 6 && away === 0, `${jump.toFixed(2)} ${away}`)
+  // Guardado.
+  const again = reopen5(w, () => {})
+  check('la partida lo recuerda', again.park.mateOf('gallimimus') === 'parasaurolophus')
+  const bad = reopen5(w, (s) => { s.park.meadows = [['trex', 'triceratops'], ['parasaurolophus', 'gallimimus'], ['gallimimus', 'parasaurolophus'], 'x', null, [1, 2], ['parasaurolophus', 'brachiosaurus']] })
+  check('lo que no vale se separa sin romper la partida', bad.park.state.meadows.length === 1 && bad.park.speciesCount === 5)
+  const old = reopen5(w, (s) => { delete s.park.meadows })
+  check('las partidas anteriores, cada una en su recinto', old.park.state.meadows.length === 0 && old.park.plotOf('gallimimus') !== old.park.plotOf('parasaurolophus'))
+  check('se vuelve a separar cuando se quiera', w.splitMeadow('gallimimus') && p.worldWidth === long && p.plotOf('gallimimus') !== p.plotOf('parasaurolophus') && !w.splitMeadow('gallimimus'))
+  w.update(0.05)
+  check('y cada quien vuelve a su lado de la cerca', p.walkers.every((q) => q.crib || (q.x >= q.minX - 0.01 && q.x <= q.maxX + 0.01)))
+  // Tope de praderas y parque entero.
+  const full = park5(SPECIES_IDS, 3, 1)
+  let n = 0
+  for (const id of SPECIES_IDS) { const o = full.park.meadowOptions(id)[0]; if (o && full.park.joinMeadow(id, o)) n++ }
+  const plots = full.park.plots()
+  check('hasta cuatro praderas, y el plano sigue seguido y sin huecos', n === MEADOW.max && full.park.exhibited().length === SPECIES_IDS.length && plots.every((q, i) => i === 0 || q.left === plots[i - 1].right) && new Set(full.park.exhibited()).size === SPECIES_IDS.length)
+  check('sin praderas, el plano es el de siempre', buildMap({ species: SPECIES_IDS, pinned: [], meadows: [], level: 1, cafe: false, shop: false, museum: false, minerals: false, honour: false, nursery: false, rnd: false, view: 1024 }).filter((q) => q.kind === 'land').map((q) => q.id).join() === landOrder(SPECIES_IDS.filter((id) => m.kindOf(id) === 'land'), []).join() && PARK_MAP.trail > 0)
 }
 
 if (section('Lista 5 · 38. Cardúmenes que se abren')) {

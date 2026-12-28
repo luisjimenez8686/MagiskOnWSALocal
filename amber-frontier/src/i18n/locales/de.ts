@@ -3875,4 +3875,11 @@ export const de: Dictionary = {
   "ui.care.adores.perch": "Mag neue Sitzstangen am liebsten",
   "ui.care.adores.barnacles": "Mag es ohne Seepocken am liebsten",
   "ui.facility.nurseryLively": "{name}: {n} spielen zusammen, mit Wippe, Mobile und Visite der Tierärztin · Familien +{p} % Trinkgeld",
+  "park.meadow": "Gemischte Weide",
+  "ui.park.meadow": "Gemischte Weide: Wähle, wer das Gehege teilt (+{n} % Anziehung für beide)",
+  "ui.park.meadowOn": "Lebendiges Ökosystem: teilt das Gehege mit {name} (+{n} % Anziehung)",
+  "ui.park.meadowWith": "Gehege mit {name} teilen: spart {m} m Weg",
+  "ui.park.meadowSplit": "Trennen",
+  "toast.meadow": "Gemischte Weide eröffnet",
+  "toast.meadowText": "{a} und {b} leben zusammen: Lebendiges Ökosystem, +{n} % Anziehung",
 }

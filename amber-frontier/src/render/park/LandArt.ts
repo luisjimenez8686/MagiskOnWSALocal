@@ -21,6 +21,8 @@ export interface LandZone {
   readonly seed: number
   /** Recinto mixto: hasta dónde llega el suelo seco (la poza empieza ahí). */
   readonly shore?: number | undefined
+  /** (L5·37) Pradera Mixta: abrevadero en el centro y macizos de flores. */
+  readonly meadow?: boolean
 }
 
 interface Biome {
@@ -248,6 +250,44 @@ export function landWall(p: Painter, z: LandZone): void {
   for (const q of spread(w - 10, Math.round(w / 32), rngOf(s + 4))) clump(p, x0 + 5 + q, WALL_TOP + 1, 8 + hash(Math.round(q), 3) * 4, 5, z.habitat === 'snow' ? SNOW : hash(Math.round(q), 5) > 0.5 ? b.moss : LEAF, Math.round(q) + s, { leaf: 3, ragged: 0.7 })
 }
 
+/** Medio ancho del abrevadero compartido. */
+export const MEADOW_POND = 74
+const LILAC = ramp('#a98ae0', 1, '#3a2470', '#f2e8ff')
+const POPPY = ramp('#f0673c', 1, '#6a1a2a', '#ffe0b0')
+const DAISY = ramp('#f4f2e6', 1, '#7a6a80', '#ffffff')
+/** Flores de cada hábitat: en la nieve y la roca solo salen las que aguantan. */
+const BLOOM: Readonly<Record<HabitatId, readonly Ramp[]>> = {
+  forest: [PINK, DAISY, LILAC], plains: [POPPY, YEL, DAISY], swamp: [LILAC, YEL, PINK], rocky: [YEL, POPPY], snow: [LILAC, DAISY], water: [PINK, YEL, LILAC],
+}
+
+/** (L5·37) Macizos de flores silvestres: corros apretados con claros de hierba entre medias. */
+function meadowBloom(p: Painter, z: LandZone): void {
+  const { x0, x1, seed: s } = z
+  const list = BLOOM[z.habitat]
+  const cx = (x0 + x1) / 2
+  const n = Math.round((x1 - x0) / 74)
+  for (let k = 0; k < n; k++) {
+    const x = x0 + 26 + ((k + 0.2 + hash(k, s, 61) * 0.6) / n) * (x1 - x0 - 52)
+    if (Math.abs(x - cx) < MEADOW_POND + 10) continue
+    const c = list[k % list.length]
+    if (!c) continue
+    const rx = 13 + hash(k, s, 63) * 15
+    for (let i = 0; i < rx * 1.5; i++) {
+      const u = (hash(i, k, s + 65) - 0.5) * 2
+      const v = hash(i, k, s + 67)
+      const fx = Math.round(x + u * rx)
+      const fy = Math.round(groundAt(fx, s) + 1 + v * 10 * (1 - Math.abs(u) * 0.6))
+      // Tallo, dos hojas y la corola, más grande cuanto más cerca.
+      p.put(fx, fy + 1, LEAF[3])
+      p.put(fx + (i % 2 ? 1 : -1), fy + 1, LEAF[2])
+      p.put(fx, fy, i % 4 === 0 ? YEL[5] : c[5])
+      p.put(fx - 1, fy, c[4])
+      p.put(fx + 1, fy, c[3])
+      if (v > 0.45) p.put(fx, fy - 1, c[5])
+    }
+  }
+}
+
 /** Suelo del recinto: capa viva arriba, tierra con estratos y piedras debajo. */
 export function landGround(p: Painter, z: LandZone): void {
   const { x0, x1, seed: s } = z
@@ -275,7 +315,9 @@ export function landGround(p: Painter, z: LandZone): void {
   if (z.shore === undefined) {
     if (z.habitat === 'water') pond(p, cx + w * 0.06, GROUND_Y + 5, w * 0.23, 5, POND, b.stone, s)
     else if (z.habitat === 'swamp') pond(p, cx - w * 0.03, GROUND_Y + 5, w * 0.19, 4, MURK, b.stone, s)
+    else if (z.meadow) pond(p, cx, GROUND_Y + 6, MEADOW_POND, 5, POND, b.stone, s)
   }
+  if (z.meadow) meadowBloom(p, z)
   if (z.habitat === 'forest') flowers(p, x0 + 12, x1 - 12, z, Math.round(w / 26), [PINK, YEL])
   if (z.habitat === 'plains') flowers(p, x0 + 12, x1 - 12, z, Math.round(w / 34), [YEL, ramp('#f0f0e8')])
 }
@@ -354,8 +396,12 @@ export function infoPanel(p: Painter, x: number, base: number, sil: HTMLCanvasEl
   p.end()
   board(p, x, base - 19, 18, 12, OAK, AMBER)
   p.area(x + 2, base - 17, x + 16, base - 9, (_, y) => tone(tint, 0.5 - (y - base + 17) * 0.09))
-  if (!sil) return
-  const k = Math.min(12 / sil.width, 7 / sil.height)
+  if (sil) silhouette(p, sil, x + 9, base - 9, 12, 7, mix(tone(tint, -1), [20, 18, 40], 0.4))
+}
+
+/** Silueta de un animal reducida a `mw`×`mh`, centrada en `cx` y apoyada en `base`. */
+export function silhouette(p: Painter, sil: HTMLCanvasElement, cx: number, base: number, mw: number, mh: number, ink: RGB): void {
+  const k = Math.min(mw / sil.width, mh / sil.height)
   const c = sil.getContext('2d')
   if (!c) return
   const d = c.getImageData(0, 0, sil.width, sil.height).data
@@ -366,7 +412,7 @@ export function infoPanel(p: Painter, x: number, base: number, sil: HTMLCanvasEl
     let a = 0
     let m = 0
     for (let v = Math.floor(j / k); v < (j + 1) / k; v++) for (let u = Math.floor(i / k); u < (i + 1) / k; u++, m++) a += (d[(Math.min(sil.height - 1, v) * sil.width + Math.min(sil.width - 1, u)) * 4 + 3] ?? 0) > 100 ? 1 : 0
-    if (a / Math.max(1, m) > 0.45) p.put(x + 9 - w / 2 + i, base - 9 - h + j, mix(tone(tint, -1), [20, 18, 40], 0.4))
+    if (a / Math.max(1, m) > 0.45) p.put(cx - w / 2 + i, base - h + j, ink)
   }
 }
 

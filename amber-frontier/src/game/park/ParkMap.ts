@@ -1,6 +1,7 @@
 import { PARK_CAM, PARK_MAP, SUMMIT } from '../config'
 import { AMPHIBIOUS, isRivalCarnivore, PALEO, SPECIES, SPECIES_IDS, type SpeciesId } from '../speciesCatalog'
 import { HABITAT_IDS, preferredHabitat } from './Habitat'
+import { mateIn, sharedWidth, type MeadowPair } from './Meadow'
 
 /**
  * Plano del Santuario: tres parques seguidos —la Reserva terrestre, el Gran Aviario y el Oceanario— en un
@@ -15,6 +16,8 @@ export interface Plot {
   readonly kind: PlotKind
   /** Quién vive ahí (null en los tramos de paso). */
   readonly id: SpeciesId | null
+  /** (L5·37) Con quién lo comparte: Pradera Mixta. */
+  readonly mate: SpeciesId | null
   readonly left: number
   readonly right: number
   /** Puntos (px del parque) ante los que se detiene el paseo: el recinto, o cada edificio del tramo. */
@@ -30,6 +33,8 @@ export const kindOf = (id: SpeciesId): DistrictKind => (SPECIES[id].diet === 'fl
 export interface MapSpec {
   readonly species: readonly SpeciesId[]
   readonly pinned: readonly SpeciesId[]
+  /** (L5·37) Parejas que comparten recinto. */
+  readonly meadows: readonly MeadowPair[]
   readonly level: number
   readonly cafe: boolean
   readonly shop: boolean
@@ -102,18 +107,23 @@ export function buildMap(s: MapSpec): Plot[] {
   const M = PARK_MAP
   const plots: Plot[] = []
   let x = 0
-  const add = (kind: PlotKind, w: number, id: SpeciesId | null = null, at: readonly number[] = [w / 2]): void => {
-    plots.push({ kind, id, left: x, right: x + w, stops: at.map((d) => x + d) })
+  const add = (kind: PlotKind, w: number, id: SpeciesId | null = null, at: readonly number[] = [w / 2], mate: SpeciesId | null = null): void => {
+    plots.push({ kind, id, mate, left: x, right: x + w, stops: at.map((d) => x + d) })
     x += w
   }
   const of = (k: DistrictKind): SpeciesId[] => {
-    const l = s.species.filter((id) => kindOf(id) === k)
+    // Quien vive en la Pradera Mixta de otra no tiene recinto propio.
+    const l = s.species.filter((id) => kindOf(id) === k && !s.meadows.some((p) => p[1] === id))
     return k === 'land' ? landOrder(l, s.pinned) : pinOrder(l, s.pinned)
   }
   const row = (list: readonly SpeciesId[], kind: DistrictKind, gap: PlotKind, gapW: number): void => {
     list.forEach((id, i) => {
       if (i > 0) add(gap, gapW, null, [])
-      add(kind, plotWidth(id), id)
+      const mate = mateIn(s.meadows, id)
+      if (mate === null) return add(kind, plotWidth(id), id)
+      // Tan largo que el paseo se detiene en sus dos mitades.
+      const w = sharedWidth(plotWidth(id), plotWidth(mate))
+      add(kind, w, id, [w * 0.3, w * 0.7], mate)
     })
   }
   const land = of('land')

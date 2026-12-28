@@ -206,7 +206,7 @@ export class FieldArt {
     const img = this.light.of(strip)
     const w = strip.width / PENNANT_FRAMES
     for (const p of park.plots()) {
-      if (p.id === null || p.right < cam || p.left > cam + park.width || (park.enclosure(p.id)?.vaccine ?? 0) <= 0) continue
+      if (p.id === null || p.right < cam || p.left > cam + park.width || ((park.enclosure(p.id)?.vaccine ?? 0) <= 0 && (p.mate === null || (park.enclosure(p.mate)?.vaccine ?? 0) <= 0))) continue
       const f = Math.floor(time * 5 + p.left * 0.01) % PENNANT_FRAMES
       const y = p.kind === 'lagoon' ? DISTRICTS.surface - 2 : VISITOR_FEET + 1
       ctx.drawImage(img, f * w, 0, w, strip.height, p.left + (p.kind === 'land' ? 26 : 74), y - strip.height, w, strip.height)
@@ -220,7 +220,7 @@ export class FieldArt {
     for (const p of park.plots()) {
       const trail = before?.kind === 'trail' ? before : null
       before = p
-      if (p.id === null || p.right < cam || (trail ?? p).left > cam + park.width || !park.feasting(p.id)) continue
+      if (p.id === null || p.right < cam || (trail ?? p).left > cam + park.width || !(park.feasting(p.id) || (p.mate !== null && park.feasting(p.mate)))) continue
       const strip = (this.feast ??= feastArt())
       const w = strip.width / PENNANT_FRAMES
       const f = Math.floor(time * 4.4 + p.left * 0.013) % PENNANT_FRAMES

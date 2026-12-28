@@ -3,7 +3,7 @@
  * recintos vecinos y la marcha de la manada detrás de su líder. Lógica pura y sin asignar por fotograma; tira de su propio
  * azar, así que no mueve las tiradas del resto del Parque.
  */
-import { DISTRICTS, PERSONA, SOCIAL_LIFE } from '../config'
+import { DISTRICTS, MEADOW, PERSONA, SOCIAL_LIFE } from '../config'
 import type { BubbleId, EnclosureState, ParkWalker } from '../ParkSystem'
 import { isRivalCarnivore, isSocial, NOCTURNAL, SPECIES, TEMPERAMENT_OF, type SpeciesId } from '../speciesCatalog'
 import { randRange, type Rng } from '../types'
@@ -58,6 +58,9 @@ export interface SocialHost {
 const free = (w: ParkWalker): boolean =>
   !w.baby && !w.out && w.tucked === 0 && w.care === 'none' && (w.act === 'none' || w.act === 'watch' || w.act === 'pose') && Number.isNaN(w.goal)
 
+/** Para quien vive en el mismo recinto también se deja de pastar un momento. */
+const easy = (w: ParkWalker): boolean => free(w) || (w.act === 'graze' && !w.baby && !w.out && w.tucked === 0 && w.care === 'none' && Number.isNaN(w.goal))
+
 /** Actos que acaban en `arrive` al llegar a su sitio. */
 const ERRAND: Readonly<Partial<Record<ParkWalker['act'], true>>> = { lead: true, follow: true, greet: true, peek: true }
 export const onErrand = (w: ParkWalker): boolean => ERRAND[w.act] === true
@@ -69,6 +72,9 @@ export class SocialLife {
   private right: ParkWalker | null = null
   private t = 0
   private met = -1
+  /** (L5·37) En una Pradera Mixta se encuentran donde les pilla; si no, cada uno en su baranda (NaN). */
+  private spotL = NaN
+  private spotR = NaN
 
   constructor(private readonly host: SocialHost, private readonly rng: Rng) {}
 
@@ -96,14 +102,14 @@ export class SocialLife {
     let before: Plot | null = null
     let best: readonly [ParkWalker, ParkWalker] | null = null
     let top = -1
+    for (const p of plots) if (p.mate !== null && this.rng() < MEADOW.mingleShare && this.host.inView(p.left, p.right, -120) && this.mingle(p)) return true
     for (const p of plots) {
       if (p.id === null) continue
       const a = before
       before = p
       if (!a || a.id === null || a.kind !== p.kind || !this.host.inView(a.right, p.left, -50)) continue
-      if (!this.awake(a.id) || !this.awake(p.id)) continue
-      const l = this.nearest(a.id, 1)
-      const r = this.nearest(p.id, -1)
+      const l = this.edge(a, 1)
+      const r = this.edge(p, -1)
       if (!l || !r) continue
       // Al azar entre los que se ven; un curioso se anima antes.
       const score = this.rng() + (l.persona === 'curious' || r.persona === 'curious' ? 0.6 : 0)
@@ -113,6 +119,46 @@ export class SocialLife {
     }
     if (best) this.greet(best[0], best[1])
     return best !== null
+  }
+
+  /** Quien está más cerca de esa linde, sea de la especie que sea. */
+  private edge(p: Plot, side: 1 | -1): ParkWalker | null {
+    const a = p.id !== null && this.awake(p.id) ? this.nearest(p.id, side) : null
+    const b = p.mate !== null && this.awake(p.mate) ? this.nearest(p.mate, side) : null
+    if (!a || !b) return a ?? b
+    return this.trip(b, side) < this.trip(a, side) ? b : a
+  }
+
+  /** (L5·37) Dos vecinos de la Pradera Mixta, uno de cada especie, se acercan a olerse. Falso si no hay pareja a mano. */
+  mingle(p: Plot): boolean {
+    if (p.id === null || p.mate === null || !this.awake(p.id) || !this.awake(p.mate)) return false
+    let l: ParkWalker | null = null
+    let r: ParkWalker | null = null
+    let gap = (p.right - p.left) * MEADOW.reach
+    for (const a of this.host.walkers) {
+      if (a.species !== p.id || !easy(a)) continue
+      for (const b of this.host.walkers) {
+        if (b.species !== p.mate || !easy(b)) continue
+        const d = Math.abs(b.x - a.x)
+        // Ni pegados (tendrían que recular) ni con otro animal en medio.
+        if (d >= gap || d < (this.nose(a) + this.nose(b)) * 0.96 || this.host.walkers.some((o) => o !== a && o !== b && o.left === a.left && !o.crib && !o.baby && (o.x - a.x) * (o.x - b.x) < 0)) continue
+        gap = d
+        l = a.x < b.x ? a : b
+        r = a.x < b.x ? b : a
+      }
+    }
+    if (!l || !r) return false
+    // Cada uno anda según su paso: llegan a la vez.
+    const vl = SPECIES[l.species].walkSpeed
+    const vr = SPECIES[r.species].walkSpeed
+    const near = Math.min(gap, this.nose(l) + this.nose(r))
+    const at = l.x + (gap - near) * (vl / (vl + vr))
+    this.greet(l, r, at, at + near)
+    return true
+  }
+
+  private nose(w: ParkWalker): number {
+    return DISTRICTS.landHalf[SPECIES[w.species].size] * MEADOW.nose
   }
 
   private awake(id: SpeciesId): boolean {
@@ -138,13 +184,17 @@ export class SocialLife {
 
   /** Segundos que tarda en llegar a esa baranda. */
   private trip(w: ParkWalker, side: 1 | -1): number {
+    const at = side === 1 ? this.spotL : this.spotR
+    if (!Number.isNaN(at)) return Math.abs(at - w.x) / (SPECIES[w.species].walkSpeed * SOCIAL_LIFE.greetPace)
     return (side === 1 ? w.maxX - w.x : w.x - w.minX) / (SPECIES[w.species].walkSpeed * SOCIAL_LIFE.greetPace)
   }
 
-  /** Se citan en la linde que comparten: sale primero el que está más lejos y el otro, a tiempo de llegar a la vez. */
-  greet(l: ParkWalker, r: ParkWalker): void {
+  /** Se citan en la linde que comparten (o en `xl` y `xr`, dentro del mismo recinto): sale primero el que está más lejos y el otro, a tiempo de llegar a la vez. */
+  greet(l: ParkWalker, r: ParkWalker, xl = NaN, xr = NaN): void {
     this.left = l
     this.right = r
+    this.spotL = xl
+    this.spotR = xr
     this.t = 0
     this.met = -1
     if (this.trip(l, 1) >= this.trip(r, -1)) this.walkUp(l, 1)
@@ -152,7 +202,8 @@ export class SocialLife {
   }
 
   private walkUp(w: ParkWalker, side: 1 | -1): void {
-    this.send(w, 'greet', side === 1 ? w.maxX : w.minX, side)
+    const at = side === 1 ? this.spotL : this.spotR
+    this.send(w, 'greet', !Number.isNaN(at) ? at : side === 1 ? w.maxX : w.minX, side)
     w.laneGoal = 0.45
   }
 
@@ -175,7 +226,7 @@ export class SocialLife {
       if (this.t > SOCIAL_LIFE.greetWait * 1.5) return this.part(l, r)
       const late = goes ? r : l
       const side = goes ? -1 : 1
-      if (free(late) && late.perchY < 0 && this.trip(goes ? l : r, goes ? 1 : -1) <= this.trip(late, side) + 0.4) this.walkUp(late, side)
+      if ((Number.isNaN(this.spotL) ? free(late) : easy(late)) && late.perchY < 0 && this.trip(goes ? l : r, goes ? 1 : -1) <= this.trip(late, side) + 0.4) this.walkUp(late, side)
       return
     }
     if (this.met < 0) {
@@ -209,6 +260,7 @@ export class SocialLife {
 
   private part(l: ParkWalker, r: ParkWalker): void {
     this.left = this.right = null
+    this.spotL = this.spotR = NaN
     for (const w of [l, r]) {
       if (w.act !== 'greet') continue
       w.act = 'none'

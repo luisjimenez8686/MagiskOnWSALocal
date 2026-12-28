@@ -3876,4 +3876,11 @@ export const es = {
   "ui.care.adores.perch": "Le encanta estrenar percha",
   "ui.care.adores.barnacles": "Le encanta que le quiten los percebes",
   "ui.facility.nurseryLively": "{name}: {n} jugando a la vez, con balancín, móvil y revisiones del Veterinario · Familias +{p} % de propinas",
+  "park.meadow": "Pradera Mixta",
+  "ui.park.meadow": "Pradera Mixta: elige con quién comparte recinto (+{n} % de atractivo para las dos)",
+  "ui.park.meadowOn": "Ecosistema Vivo: comparte recinto con {name} (+{n} % de atractivo)",
+  "ui.park.meadowWith": "Compartir recinto con {name}: ahorra {m} m de recorrido",
+  "ui.park.meadowSplit": "Separar",
+  "toast.meadow": "Pradera Mixta abierta",
+  "toast.meadowText": "{a} y {b} viven juntos: Ecosistema Vivo, +{n} % de atractivo",
 } as const

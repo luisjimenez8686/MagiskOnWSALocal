@@ -25,7 +25,7 @@ import { SYNERGY, VEHICLES, ATLAS, CALIBRATION, COMBAT, GENOME, HABITAT, SECTOR_
 import { catchChance, FieldRisk, lossOf, newFieldRisk, type Blow, type Loss } from './FieldRisk'
 import { Spill, type SpillKind } from './Spill'
 import { apexOf, computeSquad, coreApex, defeatValue, formationLoot, masteryBonus, masteryRank, recommendedPower, squadPower, unlockDefeats, type Formation, type SquadBuffs } from './combat/Combat'
-import { BAIT, CARE, CLUES, CROSSROADS, ENERGY, ETHOLOGY, EXPEDITION, GAME_HEIGHT, GROUND_Y, ISLAND, ISLAND_VIEW, JOURNEY, LANDMARK, laneY, MAX_DT, MINE, NEXT, POMODORO, PX_PER_METRE, PRESTIGE, REPUTATION, SUPPLIES, TEAM_LAYOUT, WONDER, WORLD_EVENTS } from './config'
+import { BAIT, CARE, CLUES, CROSSROADS, ENERGY, ETHOLOGY, EXPEDITION, GAME_HEIGHT, GROUND_Y, ISLAND, ISLAND_VIEW, JOURNEY, LANDMARK, laneY, MAX_DT, MEADOW, MINE, NEXT, POMODORO, PX_PER_METRE, PRESTIGE, REPUTATION, SUPPLIES, TEAM_LAYOUT, WONDER, WORLD_EVENTS } from './config'
 import { EventQueue, FloatingTextPool, ToastQueue } from './events/FxEvents'
 import type { CombatPulse } from './audio/MusicSystem'
 import { halfOf, type HerdKind } from './HerdScene'
@@ -6430,6 +6430,23 @@ export class GameWorld {
       this.events.push({ type: 'progressChanged' })
     }
     return ok
+  }
+
+  /** (L5·37) Abre una Pradera Mixta con dos especies tranquilas del mismo hábitat. */
+  joinMeadow(id: SpeciesId, mate: SpeciesId): boolean {
+    if (!this.park.joinMeadow(id, mate)) return false
+    this.park.lookAt(id)
+    this.toasts.push(t('toast.meadow'), t('toast.meadowText', { a: SPECIES[id].name, b: SPECIES[mate].name, n: Math.round(MEADOW.appeal * 100) }), '#86efac', 4)
+    this.events.push({ type: 'progressChanged' })
+    return true
+  }
+
+  /** (L5·37) Cada especie vuelve a su propio recinto. */
+  splitMeadow(id: SpeciesId): boolean {
+    if (!this.park.splitMeadow(id)) return false
+    this.park.lookAt(id)
+    this.events.push({ type: 'progressChanged' })
+    return true
   }
 
   /** (L3·17) Parada del Museo en el Safari: encendida o apagada. */

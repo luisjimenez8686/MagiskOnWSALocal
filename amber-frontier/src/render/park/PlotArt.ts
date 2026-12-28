@@ -63,6 +63,9 @@ export interface PlotSpec {
   /** (L4·61) Distrito temático del recinto; el que lo encabeza lleva además su nombre en un rótulo. */
   readonly district: DistrictId | null
   readonly districtName: string | null
+  /** (L5·37) Pradera Mixta: con quién lo comparte y el nombre de su rótulo. */
+  readonly mate: SpeciesId | null
+  readonly meadowName: string | null
 }
 
 /** Recoge las láminas de un tramo según se terminan. */
