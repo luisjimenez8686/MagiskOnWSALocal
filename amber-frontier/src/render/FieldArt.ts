@@ -3,6 +3,7 @@ import type { ClueKind, ClueSpot, ExpeditionState } from '../game/ExpeditionSyst
 import type { ParkSystem, VisitorProfile } from '../game/ParkSystem'
 import type { InspectionSystem } from '../game/park/Inspection'
 import { NurserySystem } from '../game/park/Nursery'
+import type { Plot } from '../game/park/ParkMap'
 import type { WorldEvent } from '../game/sanctuary/WorldEventSystem'
 import type { SpeciesId } from '../game/speciesCatalog'
 import { hayBallArt } from './park/NurseryArt'
@@ -12,7 +13,7 @@ import { dinoSheets } from './sprites/HdDinosaurs'
 import { fill } from './sprites/hdDraw'
 import { createCanvas, ctx2d, px } from './sprites/pixelArt'
 import { OUTLINE } from './sprites/sheet'
-import { clueArt, digSign, inspectNote, pennantArt, radarArt, reactionArt } from './TrailArt'
+import { clueArt, digSign, feastArt, inspectNote, pennantArt, radarArt, reactionArt } from './TrailArt'
 import { Turns } from './turning'
 import { droneArt, rovArt } from './vehicles/SmallArt'
 
@@ -38,6 +39,7 @@ export class FieldArt {
   private readonly walkers: HTMLCanvasElement[] = []
   private note: HTMLCanvasElement | null = null
   private pennant: HTMLCanvasElement | null = null
+  private feast: HTMLCanvasElement | null = null
   private hay: HTMLCanvasElement | null = null
   private readonly reactions: Partial<Record<VisitorProfile, HTMLCanvasElement>> = {}
   /** Siluetas negras horneadas la primera vez que el radar revela cada especie. */
@@ -208,6 +210,24 @@ export class FieldArt {
       const f = Math.floor(time * 5 + p.left * 0.01) % PENNANT_FRAMES
       const y = p.kind === 'lagoon' ? DISTRICTS.surface - 2 : VISITOR_FEET + 1
       ctx.drawImage(img, f * w, 0, w, strip.height, p.left + (p.kind === 'land' ? 26 : 74), y - strip.height, w, strip.height)
+    }
+  }
+
+  /** (L5·34) Banderín dorado en el letrero del recinto que hoy celebra un aniversario. */
+  drawFeasts(ctx: CanvasRenderingContext2D, park: ParkSystem, time: number): void {
+    const cam = park.camera.px
+    let before: Plot | null = null
+    for (const p of park.plots()) {
+      const trail = before?.kind === 'trail' ? before : null
+      before = p
+      if (p.id === null || p.right < cam || (trail ?? p).left > cam + park.width || !park.feasting(p.id)) continue
+      const strip = (this.feast ??= feastArt())
+      const w = strip.width / PENNANT_FRAMES
+      const f = Math.floor(time * 4.4 + p.left * 0.013) % PENNANT_FRAMES
+      // En tierra, clavado sobre el panel del sendero (el primero, en su cerca); en el aviario, en su panel; en la laguna, en la baranda.
+      const x = trail ? (trail.left + trail.right) / 2 - 6 : p.left + (p.kind === 'land' ? 48 : p.kind === 'aviary' ? 37 : 98)
+      const y = p.kind === 'lagoon' ? DISTRICTS.surface - 2 : VISITOR_FEET + (trail || p.kind === 'aviary' ? -16 : 1)
+      ctx.drawImage(this.light.of(strip), f * w, 0, w, strip.height, Math.round(x), y - strip.height, w, strip.height)
     }
   }
 

@@ -11,6 +11,7 @@ import { parkBonusBlock } from '../parkBonus'
 import { resourcesBlock } from '../resources'
 import { bondRow, careBlock } from '../careBlock'
 import { familyTree } from '../breedBlock'
+import { lifeSheets } from '../lifeBlock'
 import { parkVisitBlock } from '../parkVisitBlock'
 import { crestBlock } from '../liveryBlock'
 import { drillBlock } from '../drillBlock'
@@ -240,7 +241,9 @@ export const renderParkTab: TabRender = (root, { world, actions }) => {
     const bond = bondRow(world, id)
     // (L5·4) Tres generaciones de los nacidos aquí.
     const kin = familyTree(world, id)
-    body.append(name, stats, social, welfare.root, bond.root, fenceRow, habRow, airRow, groveRow, nickRow, extraRow, kin.root)
+    // (L5·40) La hoja de vida de cada ejemplar, con su carácter.
+    const lives = lifeSheets(world, id)
+    body.append(name, stats, social, welfare.root, bond.root, fenceRow, habRow, airRow, groveRow, nickRow, extraRow, lives.root, kin.root)
     card.append(body)
     card.dataset['anchor'] = `enc-${id}`
     cards.set(id, card)
@@ -248,6 +251,7 @@ export const renderParkTab: TabRender = (root, { world, actions }) => {
       see.classList.toggle('active', park.focus === id)
       bond.update()
       kin.update()
+      lives.update()
       const isFav = park.state.favorite === id
       favBtn.classList.toggle('active', isFav)
       favBtn.classList.toggle('tb-fav', isFav)

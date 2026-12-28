@@ -3368,6 +3368,32 @@ export const VOYAGE = { seconds: 7, clickTop: 30 } as const
 export const LINEAGE = { keep: 14, morph: 0.3, crystal: 0.06, region: 0.4, dna: 1.5, minWelfare: 60 } as const
 
 /**
+ * (L5·31, 34, 35, 40) Hoja de vida: cuántas se guardan por especie, días de cortesía para celebrar un aniversario que cayó con
+ * el juego cerrado, confianza que regala el de cada mes y el de cada año, y desde cuántos adultos hay líder.
+ */
+export const LIFE = { keep: 16, grace: 3, month: 1, year: 4, herd: 3 } as const
+
+/**
+ * (L5·31) Carácter: con qué frecuencia hace lo suyo en cada decisión (una sola tirada aparte, que no toca las demás) y cuánto
+ * dura (s). `night`: lo que duerme de más el dormilón y de menos el vigía. `wish`: cada cuánto pide lo que va con él.
+ */
+export const PERSONA = {
+  chance: { curious: 0.26, sleepy: 0.24, glutton: 0.3, playful: 0.26, lookout: 0.28, photogenic: 0.24 },
+  seconds: { peek: 4, nap: [6, 11], frolic: 3.4, watch: 5.6, pose: 3.6 },
+  night: 0.2, wish: 0.35, frolic: 1.7, hop: { small: 6, medium: 4, large: 0, huge: 0 }, hopSeconds: 0.46,
+} as const
+
+/**
+ * (L5·32) Saludos entre recintos vecinos: cada cuánto (s) con el Parque a la vista, lo que esperan al otro, lo que dura y a qué
+ * paso van. (L5·35) Marcha tras el líder: cuántas escenas de manada son suyas, la llamada, lo que tarda en arrancar cada uno y el
+ * paso.
+ */
+export const SOCIAL_LIFE = {
+  greetEvery: [24, 46], greetFirst: 9, greetRetry: 5, greetWait: 34, greetSeconds: 5.2, greetPace: 1.35,
+  lead: 0.6, call: 1.1, lag: 0.7, pace: 1.15, feed: 6, flock: 1.25,
+} as const
+
+/**
  * (L5·5) Fenómenos del archipiélago: cada cuánto (s), lo que dura cada estampa y su efecto, y los efectos: incubación, fotos,
  * bienestar y ADN de cada hallazgo de la marea. `rainSeconds`: lo que tiene que haber llovido para que salga el arcoíris.
  */

@@ -1,5 +1,6 @@
 import type { ClueKind } from '../game/ExpeditionSystem'
 import type { BubbleId, VisitorProfile } from '../game/ParkSystem'
+import { SOCIAL_GLYPH } from './IconArt'
 import { AMBER, ball, bar, DARK_STEEL, GLASS, OAK, PINE, STEEL } from './art/build'
 import { bayer, Painter, ramp, rgb, tone, type Ramp } from './art/Painter'
 import { CORAL, CREAM, LEAF, PINK, RED, SAND, STONE, WATER, YEL } from './park/parkKit'
@@ -396,6 +397,7 @@ const MOOD: Readonly<Record<Exclude<BubbleId, 'none'>, Glyph>> = {
   heart: GLYPH.family,
   note: { rows: ['..aaaa.', '..abba.', '..a..a.', '..a..a.', '.aa.aa.', 'aba.ba.', 'aa..aa.'], ink: { a: '#5a2a9a', b: '#a070f0' } },
   bolt: { rows: ['...aaa.', '..aba..', '.abaa..', 'abbbba.', '.aaba..', '..aba..', '..aa...'], ink: { a: '#a85a08', b: '#ffce3a' } },
+  ...SOCIAL_GLYPH,
   zzz: { rows: ['aaaa...', '..a....', '.a.....', 'aaaabbb', '.....b.', '....b..', '....bbb'], ink: { a: '#2a4a8a', b: '#7a9ad8' } },
 }
 
@@ -434,7 +436,46 @@ export function pennantArt(): HTMLCanvasElement {
   return p.canvas()
 }
 
+const FIESTA = ramp('#f2a72e', 1, '#9a4a1c', '#fff0b0')
+/** (L5·34) Banderín de aniversario, en cuatro fases del viento: dorado, con un huevo moteado y dos cintas en la punta del mástil. */
+export function feastArt(): HTMLCanvasElement {
+  const W = 26
+  const H = 36
+  const p = new Painter(W * 4, H)
+  for (let f = 0; f < 4; f++) {
+    const o = f * W
+    const turn = (f * Math.PI) / 2
+    p.begin()
+    p.rect(o + 5, 3, 2, H - 3, tone(STEEL, 0.4))
+    p.rect(o + 4, 1, 4, 3, tone(AMBER, 0.7))
+    p.end({ ink: 0.55, shadow: 0.15 })
+    // Cintas: caen por detrás del mástil y ondean al otro lado.
+    for (const [k, c] of [[0, '#f2729a'], [1, '#4cc4b4']] as const) {
+      for (let j = 0; j < 12; j++) p.put(o + 4 - Math.round(j * 0.22 + Math.sin(j * 0.6 - turn + k * 2) * 1.1), 4 + j + k * 2, rgb(c))
+    }
+    p.begin()
+    for (let i = 0; i < 18; i++) {
+      const wave = Math.round(Math.sin(i * 0.45 - turn) * Math.min(1.5, i * 0.14))
+      // Cola de golondrina.
+      const cut = i > 12 ? i - 12 : 0
+      for (let j = 0; j < 14; j++) {
+        if (cut > 0 && Math.abs(j - 6.5) < cut) continue
+        const u = (i - 6.4) / 3.4
+        const v = (j - 6.9) / (j < 7 ? 5 : 4.2)
+        const egg = u * u + v * v < 1
+        const spot = egg && ((i === 5 && j === 5) || (i === 8 && j === 7) || (i === 6 && j === 9))
+        const hem = j === 0 || j === 13
+        const lit = 0.35 - Math.cos(i * 0.45 - turn) * 0.3 - j * 0.025
+        p.put(o + 7 + i, 4 + wave + j, spot ? rgb('#e0607e') : egg ? tone(CREAM, 0.95 - Math.max(0, u) * 0.4) : hem ? rgb('#c2415c') : tone(FIESTA, lit))
+      }
+    }
+    p.end({ ink: 0.55, shadow: 0 })
+  }
+  return p.canvas()
+}
+
 function balloon(g: Glyph): HTMLCanvasElement {
+  if (g.rows.length === 12) return wideBalloon(g)
   const p = new Painter(17, 18)
   p.begin()
   p.area(1, 1, 16, 14, (x, y) => (Math.pow(Math.abs((x - 8) / 7.4), 3.4) + Math.pow(Math.abs((y - 7) / 6.4), 3.4) > 1 ? null : tone(CREAM, 0.95 - Math.max(0, y - 9) * 0.12)))
@@ -444,6 +485,22 @@ function balloon(g: Glyph): HTMLCanvasElement {
     for (let x = 0; x < r.length; x++) {
       const c = g.ink[r[x] ?? '.']
       if (c) p.put(5 + x, 4 + y - (g.rows.length > 6 ? 0 : -1), rgb(c))
+    }
+  })
+  return p.canvas()
+}
+
+/** Bocadillo mayor, para los dibujos de 12×12. */
+function wideBalloon(g: Glyph): HTMLCanvasElement {
+  const p = new Painter(23, 24)
+  p.begin()
+  p.area(1, 1, 22, 20, (x, y) => (Math.pow(Math.abs((x - 11) / 10.4), 3.6) + Math.pow(Math.abs((y - 10) / 9.4), 3.6) > 1 ? null : tone(CREAM, 0.95 - Math.max(0, y - 13) * 0.09)))
+  for (let i = 0; i < 4; i++) p.rect(9 + (i >> 1), 19 + i, 4 - i, 1, tone(CREAM, 0.7))
+  p.end({ ink: 0.62, shadow: 0 })
+  g.rows.forEach((r, y) => {
+    for (let x = 0; x < r.length; x++) {
+      const c = g.ink[r[x] ?? '.']
+      if (c) p.put(5 + x, 4 + y, rgb(c))
     }
   })
   return p.canvas()

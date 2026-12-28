@@ -619,6 +619,8 @@ export class ContainmentEmergencySystem {
     const s = this.state
     park.comeHome(this.foe.breachX)
     if (!this.drill) {
+      // (L5·40) Queda en la hoja de vida del que se había escapado.
+      if (this.won) park.creditEscape(this.foe.species)
       if (this.won) s.contained++
       else s.backup++
       if (this.manual) s.assisted++

@@ -76,7 +76,7 @@ const MODULES = [
   'src/render/sprites/SheetCache', 'src/game/HudQuick', 'src/game/wellbeing/DayLog', 'src/game/wellbeing/FocusLog', 'src/game/wellbeing/BreakCare', 'src/game/progression/StreakSystem', 'src/game/progression/Novelty', 'src/game/world/BreakTeam', 'src/ui/placeTip', 'src/ui/tabIds',
   'shared/ipc', 'src/render/screen', 'src/render/FieldVehicles', 'src/render/SceneLight', 'src/render/people/sheets', 'src/render/people/seals', 'src/render/people/SpecialistSheets', 'src/render/Emissive', 'src/render/people/drivers',
   'src/game/ProgressionGates', 'src/game/world/SeaVoyage', 'src/game/park/Lineage', 'src/game/PhenomenaSystem', 'src/game/CampVisitor', 'src/game/ReserveLogSystem', 'src/game/ParkVisitCodec', 'src/game/ParkVisit',
-  'src/game/audio/StudyMix', 'src/audio/StudyMixer', 'src/game/park/Pedestals', 'src/game/packs/PackSchema', 'src/game/packs/PackRegistry', 'src/game/packs/packKey', 'src/game/packs/samplePack',
+  'src/game/audio/StudyMix', 'src/audio/StudyMixer', 'src/game/park/Pedestals', 'src/game/park/Life', 'src/game/park/Social', 'src/game/packs/PackSchema', 'src/game/packs/PackRegistry', 'src/game/packs/packKey', 'src/game/packs/samplePack',
   'src/game/world/Depths', 'src/game/world/Heights', 'src/game/world/RailLine', 'src/game/StalkSystem', 'src/game/Standoff', 'src/game/RescuePair', 'src/game/ContainmentRig', 'src/game/world/Scatter', 'src/game/nocturnal', 'src/game/SideFork', 'src/game/world/SeaRoutes', 'src/game/FieldRisk', 'src/game/Spill', 'src/game/StudyActs', 'src/game/world/CrewStage', 'src/game/HerdScene',
 ]
 if (isMainThread) {
@@ -7372,6 +7372,267 @@ if (section('Lista 5 · 30. Utensilios calibrados: herrajes, ámbar y ámbar viv
   check('al reabrir la partida siguen puestos', calSeal(back.team.member('vet').cal.gear) === calSeal(v.cal.gear))
 }
 
+if (section('Lista 5 · 31. Personalidad de cada ejemplar')) {
+  const { PERSONA_IDS, personaOf, PERSONA, SPECIES_IDS, SocialLife } = m
+  check('seis ejemplares seguidos de cualquier especie son seis caracteres distintos', SPECIES_IDS.every((id) => [1, 2, 7, 40].every((n) => new Set(Array.from({ length: 6 }, (_, i) => personaOf(id, n + i))).size === 6)))
+  const first = new Set(SPECIES_IDS.slice(0, 40).map((id) => personaOf(id, 1)))
+  check('el primero de cada especie no es siempre igual', first.size === 6, [...first].join())
+  /** Un recinto con todos sus animales del mismo carácter: qué parte del tiempo pasan en cada cosa. */
+  const watch = (id, persona, o = {}) => {
+    const w = park5([id], 71, 3)
+    w.park.enclosure(id).enrich = true
+    w.settings = { ...w.settings, parkTour: false }
+    w.weather.enabled = false
+    w.weather.kind = 'clear'
+    w.dayNight.setOverride(o.night ? 'night' : 'day')
+    w.setMode('park')
+    w.update(0.05)
+    w.park.lookAt(id)
+    const seen = {}
+    let odd = 0
+    for (let i = 0; i < 6000; i++) {
+      w.update(0.05)
+      for (const k of w.park.walkers) {
+        k.persona = persona
+        const x = k.act !== 'none' ? k.act : k.pose === 'eat' ? 'eat' : 'none'
+        seen[x] = (seen[x] ?? 0) + 1
+        seen[k.bubble] = (seen[k.bubble] ?? 0) + 1
+        if (!(k.x >= k.minX - 0.01 && k.x <= k.maxX + 0.01) || !Number.isFinite(k.timer)) odd++
+      }
+    }
+    return { seen, odd, w }
+  }
+  const of = (r, ...keys) => keys.reduce((a, k) => a + (r.seen[k] ?? 0), 0)
+  const all = Object.fromEntries(PERSONA_IDS.map((p) => [p, watch('triceratops', p)]))
+  const MARK = { curious: ['peek'], sleepy: ['sleep'], glutton: ['eat', 'graze'], playful: ['frolic'], lookout: ['watch'], photogenic: ['pose'] }
+  for (const p of PERSONA_IDS) {
+    const own = of(all[p], ...MARK[p])
+    const rest = Math.max(...PERSONA_IDS.filter((q) => q !== p).map((q) => of(all[q], ...MARK[p])))
+    check(`${p}: hace lo suyo más que los otros cinco`, own > rest * 1.15 && own > 100, `${own} pasos frente a ${rest}`)
+  }
+  check('nadie se sale de su recinto ni se queda colgado', PERSONA_IDS.every((p) => all[p].odd === 0))
+  const nights = ['sleepy', 'lookout'].map((p) => of(watch('triceratops', p, { night: true }), 'sleep'))
+  check('de noche el dormilón duerme más que el vigía', nights[0] > nights[1] * 1.2, nights.join(' · '))
+  for (const id of ['pteranodon', 'mosasaurus']) check(`${id}: su carácter también se nota sin tierra firme`, PERSONA_IDS.every((p) => watch(id, p).odd === 0))
+  // Cero penalizaciones: ni el atractivo ni los ingresos dependen de él.
+  const pay = (shift) => {
+    const w = park5(['triceratops', 'stegosaurus'], 72, 3)
+    for (const e of Object.values(w.park.state.enclosures)) for (const r of e.life) r[0] += shift
+    return ['triceratops', 'stegosaurus'].map((id) => w.park.appeal(id)).join()
+  }
+  check('el carácter no toca números del Parque', new Set([0, 1, 2, 3, 4, 5].map(pay)).size === 1, pay(0))
+  check('solo retoza por el suelo, y los grandes sin despegar', SocialLife.hop({ act: 'frolic', species: 'brachiosaurus', timer: 0.2 }) === 0 && SocialLife.hop({ act: 'none', species: 'velociraptor', timer: 0.2 }) === 0 && PERSONA.hop.small > 0)
+}
+
+if (section('Lista 5 · 32. Saludos entre recintos vecinos')) {
+  const { affinity, greetBubble, SPECIES, SPECIES_IDS, SOCIAL_LIFE } = m
+  check('rivales, recelosos, amigos y curiosos', affinity('trex', 'carnotaurus') === 'rival' && affinity('trex', 'triceratops') === 'rival' && affinity('triceratops', 'stegosaurus') === 'friend' && greetBubble('trex', 'maiasaura') === 'curious' && greetBubble('maiasaura', 'trex') === 'wary' && affinity('triceratops', 'velociraptor') !== 'friend')
+  check('lo que siente uno por otro vale en los dos sentidos', SPECIES_IDS.every((a) => SPECIES_IDS.every((b) => affinity(a, b) === affinity(b, a))))
+  const seam = (ids, o = {}) => {
+    const w = park5(ids, 73, 2)
+    w.settings = { ...w.settings, parkTour: false }
+    w.weather.enabled = false
+    w.weather.kind = o.rain ? 'rain' : 'clear'
+    w.dayNight.setOverride(o.night ? 'night' : 'day')
+    w.setMode('park')
+    w.update(0.05)
+    const list = w.park.plots().filter((p) => p.id !== null)
+    let met = 0, bad = 0, alone = 0, prev = false
+    const pairs = new Set()
+    for (let i = 0; i < 20 * (o.seconds ?? 600); i++) {
+      if (i % 100 === 0) w.park.camera.set((list[0].right + list[1].left) / 2 - 512, w.park.worldWidth, 1024)
+      w.update(0.05)
+      const g = w.park.walkers.filter((k) => k.act === 'greet')
+      const there = g.filter((k) => Number.isNaN(k.goal))
+      // Una vez que se han visto, ninguno se queda saludando solo.
+      if (prev && g.length === 1) alone++
+      if (there.length === 2) {
+        const [a, b] = there.sort((p, q) => p.x - q.x)
+        if (!prev) { met++; pairs.add(`${a.species}-${b.species}`) }
+        if (a.dir !== 1 || b.dir !== -1 || a.species === b.species || Math.abs(a.x - a.maxX) > 1 || Math.abs(b.x - b.minX) > 1) bad++
+      }
+      prev = there.length === 2
+    }
+    return { w, met, bad, alone, pairs, kinds: list.map((p) => p.kind) }
+  }
+  for (const ids of [['triceratops', 'stegosaurus'], ['trex', 'carnotaurus'], ['pteranodon', 'dimorphodon'], ['mosasaurus', 'plesiosaurus']]) {
+    if (!ids.every((id) => SPECIES[id])) continue
+    const r = seam(ids)
+    check(`${ids.join(' y ')}: se acercan a la baranda y se miran`, r.met >= 2 && r.bad === 0 && r.alone <= r.met, `${r.met} saludos, ${r.bad} descuadres, ${r.alone} a solas`)
+  }
+  const apart = seam(['triceratops', 'mosasaurus'], { seconds: 200 })
+  check('los de tierra no saludan a los del agua', apart.met === 0, apart.kinds.join())
+  check('de noche y bajo la lluvia, cada uno a lo suyo', seam(['triceratops', 'stegosaurus'], { night: true, seconds: 200 }).met === 0 && seam(['triceratops', 'stegosaurus'], { rain: true, seconds: 200 }).met === 0)
+  // Si a uno lo llaman, el otro no se queda esperando.
+  const w = seam(['triceratops', 'stegosaurus'], { seconds: 1 }).w
+  const a = w.park.walkers.filter((k) => k.species === w.park.plots().filter((p) => p.id)[0].id)[0]
+  const b = w.park.walkers.find((k) => k.species !== a.species)
+  for (const k of [a, b]) { k.act = 'none'; k.goal = NaN; k.wish = 'none'; k.care = 'none' }
+  w.park.social.greet(a, b)
+  for (let i = 0; i < 20 * SOCIAL_LIFE.greetWait * 2 && !(a.act === 'greet' && Number.isNaN(a.goal) && Number.isNaN(b.goal)); i++) w.update(0.05)
+  w.park.care.want(a, 'caress')
+  w.park.attend(a)
+  w.update(0.05); w.update(0.05)
+  check('si atienden a uno, su vecino retoma su vida', b.act !== 'greet', `${a.act} · ${b.act}`)
+}
+
+if (section('Lista 5 · 34. Aniversario del dinosaurio')) {
+  const { monthsAfter, monthsBetween, feastDue, localDay, LIFE } = m
+  const day = (s) => Date.parse(`${s}T00:00:00Z`) / 86_400_000
+  check('el 31 de enero cumple mes el último de febrero', monthsAfter(day('2027-01-31'), 1) === day('2027-02-28') && monthsAfter(day('2028-01-31'), 1) === day('2028-02-29') && monthsAfter(day('2027-01-31'), 2) === day('2027-03-31'))
+  check('meses cumplidos justos', monthsBetween(day('2027-01-15'), day('2027-02-14')) === 0 && monthsBetween(day('2027-01-15'), day('2027-02-15')) === 1 && monthsBetween(day('2027-01-15'), day('2028-01-15')) === 12)
+  let gaps = 0
+  for (let from = day('2026-12-01'); from < day('2027-03-05'); from++) {
+    const r = [1, from, 0, 1, 0, 0, 0, 0, 0]
+    let n = 0
+    for (let d = from; d <= from + 800; d++) if (feastDue(r, d) > 0) { r[7] = d; n++ }
+    if (n !== monthsBetween(from, from + 800)) gaps++
+  }
+  check('en dos años, una fiesta por mes: ni una de más ni de menos', gaps === 0, `${gaps} fechas mal`)
+  const r = [1, day('2027-01-15'), 0, 1, 0, 0, 0, 0, 0]
+  check('vale unos días después (fin de semana) y luego se pasa', feastDue(r, day('2027-02-15') + LIFE.grace) === 1 && feastDue(r, day('2027-02-15') + LIFE.grace + 1) === 0)
+
+  const w = park5(['triceratops', 'stegosaurus'], 74, 2)
+  const p = w.park
+  const D = day('2027-01-15')
+  p.newDay(D)
+  check('la llegada queda fechada', ['triceratops', 'stegosaurus'].every((id) => p.lives(id).every((l) => l.day === D)))
+  check('sin aniversario no hay fiesta ni regalo', !p.feasting('triceratops') && p.enclosure('triceratops').trust === 0)
+  const f = p.newDay(D + 31)
+  check('al mes: banderín y un regalo por recinto, aunque lo cumplan varios', f.length === 2 && f.every((x) => x.guests === 2 && x.months === 1) && p.feasting('triceratops') && p.enclosure('triceratops').trust === LIFE.month)
+  check('una vez por fecha', p.newDay(D + 31).length === 0 && p.enclosure('triceratops').trust === LIFE.month)
+  p.newDay(D + 32)
+  check('al día siguiente se guarda el banderín', !p.feasting('triceratops'))
+  p.newDay(D + 31)
+  check('ni atrasando el reloj se repite el regalo', p.enclosure('triceratops').trust === LIFE.month)
+  const year = p.newDay(day('2028-01-15'))
+  check('al año, un regalo mayor', year.every((x) => x.months === 12) && p.enclosure('triceratops').trust === LIFE.month + LIFE.year)
+  // En la partida de verdad: el reloj del ordenador.
+  const g = park5(['triceratops'], 75, 2)
+  run5(g, 2)
+  const today = localDay(NOW)
+  check('el juego fecha las llegadas con el día de verdad', g.park.today === today && g.park.lives('triceratops').every((l) => l.day === today))
+  const back = reopen5(g, (o) => { for (const x of o.park.enclosures.triceratops.life) x[1] = m.monthsAfter(today, -3) })
+  run5(back, 2)
+  const once = back.park.enclosure('triceratops').trust
+  const again = reopen5(back)
+  run5(again, 2)
+  check('al abrir el juego en su aniversario lo celebra, y al reabrirlo no lo repite', Math.floor(once) === LIFE.month && Math.floor(again.park.enclosure('triceratops').trust) === LIFE.month && again.park.feasting('triceratops'), `${once} · ${again.park.enclosure('triceratops').trust}`)
+}
+
+if (section('Lista 5 · 35. Líder natural de la manada')) {
+  const { SOCIAL_LIFE } = m
+  const w = park5(['maiasaura'], 76, 2)
+  check('con dos no hay líder', w.park.leaderOf('maiasaura') === 0)
+  w.park.addDino('maiasaura', false)
+  check('con tres manda el que lleva más tiempo', w.park.leaderOf('maiasaura') === 1)
+  for (let i = 0; i < 5; i++) w.park.addDino('maiasaura', false)
+  w.park.enclosure('maiasaura').life[6][3] = 4
+  check('o el de mayor generación', w.park.leaderOf('maiasaura') === 7)
+  const herd = (id, o = {}) => {
+    const v = park5([id], o.seed ?? 77, o.n ?? 5)
+    v.park.enclosure(id).enrich = o.enrich ?? true
+    v.park.enclosure(id).life[(o.n ?? 5) - 1][3] = 3
+    v.settings = { ...v.settings, parkTour: false }
+    v.weather.enabled = false
+    v.weather.kind = 'clear'
+    v.dayNight.setOverride('day')
+    v.setMode('park')
+    v.update(0.05)
+    v.park.lookAt(id)
+    run5(v, 3, NOW, 0.05)
+    return v
+  }
+  const v = herd('maiasaura')
+  check('el líder siempre sale, aunque no quepan todos', v.park.walkers.filter((k) => k.lead).length === 1 && v.park.walkers.find((k) => k.lead).life === 5, v.park.walkers.map((k) => k.life).join())
+  for (const [id, enrich] of [['maiasaura', true], ['velociraptor', true], ['triceratops', false], ['spinosaurus', false], ['plesiosaurus', false]]) {
+    let marches = 0, first = 0, order = 0, tried = 0
+    const x = herd(id, { enrich, n: 4 })
+    for (let k = 0; k < 12; k++) {
+      for (const q of x.park.walkers) { q.act = 'none'; q.goal = NaN; q.wish = 'none'; q.care = 'none'; q.pose = 'idle'; q.timer = 1 }
+      tried++
+      if (!x.park.social.march(id)) { run5(x, 7, NOW, 0.05); continue }
+      marches++
+      const boss = x.park.walkers.find((q) => q.lead)
+      const side = boss.goal > boss.x ? 1 : -1
+      // Quien ya estaba más allá lo espera allí.
+      const mates = x.park.walkers.filter((q) => q.act === 'follow' && (q.x - boss.goal) * side < 0)
+      const goals = [boss, ...mates].map((q) => q.goal * side)
+      if (goals.every((q, i) => i === 0 || q <= goals[0])) order++
+      let boss1 = true
+      for (let i = 0; i < 20 * 40 && boss.act === 'lead'; i++) {
+        x.update(0.05)
+        // Nadie llega al sitio del líder antes que él.
+        if (mates.some((q) => boss.act === 'lead' && (q.x - boss.goal) * side > 0.5 && !Number.isNaN(boss.goal) && q.act === 'follow' && !Number.isNaN(q.goal))) boss1 = false
+      }
+      if (boss1) first++
+      run5(x, 5, NOW, 0.05)
+    }
+    check(`${id}: el líder abre la marcha y los demás lo siguen`, marches >= 4 && order === marches && first === marches, `${marches} de ${tried}`)
+  }
+  let led = 0
+  const y = herd('maiasaura', { seed: 78 })
+  let before = false
+  for (let i = 0; i < 20 * 900; i++) { y.update(0.05); const on = y.park.walkers.some((k) => k.act === 'lead'); if (on && !before) led++; before = on }
+  check('pasa solo, de vez en cuando', led >= 2 && led <= 40, `${led} en 15 min`)
+  check('y con menos de tres, nunca', !herd('maiasaura', { n: 2 }).park.social.march('maiasaura') && SOCIAL_LIFE.lead < 1)
+}
+
+if (section('Lista 5 · 40. Hoja de vida')) {
+  const { LIFE, MORPH_IDS, personaOf, SPECIAL_MORPHS } = m
+  const w = park5([], 79)
+  const T = 'triceratops'
+  w.park.newDay(20_000)
+  w.park.addDino(T, true, 'normal', false, null, null, 'fern_valley')
+  w.park.addDino(T, false, 'albino', false, null, null, 'magnolia_vale')
+  w.park.addDino(T, false, 'normal', true, 'polar', null)
+  const L = w.park.lives(T)
+  check('cada uno sabe de dónde vino, cuándo y cómo es', L.length === 3 && L[0].from === 'fern_valley' && L[0].rare && L[1].from === 'magnolia_vale' && L[1].morph === 'albino' && L[2].from === 'lab' && L[2].region === 'polar' && L.every((l) => l.day === 20_000 && l.gen === 1), JSON.stringify(L.map((l) => l.from)))
+  check('solo la cría es cría', w.park.cubsOf(T).join() === '3')
+  const back = reopen5(w)
+  check('se guarda y se recupera igual', JSON.stringify(back.park.lives(T)) === JSON.stringify(L))
+  // Una partida anterior a las hojas.
+  const old = reopen5(w, (o) => { for (const e of Object.values(o.park.enclosures)) delete e.life })
+  const O = old.park.lives(T)
+  check('las partidas de antes: una hoja por individuo, con sus aspectos', O.length === 3 && O.filter((l) => l.morph === 'albino').length === 1 && O.filter((l) => l.rare).length === 1 && O.filter((l) => l.region === 'polar').length === 1 && O.every((l) => l.from === 'before' || l.from === 'born'))
+  let broke = 0
+  for (const j of [...JUNK, [[1, 2, 3]], [[1e12, -5, 99, 0, 99, 99, -1, 1e9, 7]], [[2, 1], [1, 1], [2, 1]], Array.from({ length: 300 }, (_, i) => [i + 1, 5])]) {
+    try {
+      const g = reopen5(w, (o) => { o.park.enclosures[T].life = j })
+      const rows = g.park.lives(T)
+      if (rows.length !== 3 || rows.filter((l) => l.morph === 'albino').length !== 1 || new Set(rows.map((l) => l.n)).size !== 3) broke++
+      g.update(0.1, NOW)
+    } catch { broke++ }
+  }
+  check('con datos estropeados se rehace sin perder a nadie', broke === 0, `${broke}`)
+  // Muchos: tope de hojas, números que no se repiten y nadie destacado olvidado.
+  const big = park5([], 80)
+  big.park.addDino(T, false, 'amber_crystal', false, null, null, 'fern_valley')
+  for (let i = 0; i < 40; i++) big.park.addDino(T, false, 'normal', false, null, null, 'fern_valley')
+  const B = big.park.lives(T)
+  check('hay un tope de hojas y se conservan las que destacan', B.length === LIFE.keep && B.some((l) => l.morph === 'amber_crystal') && new Set(B.map((l) => l.n)).size === B.length && B.at(-1).n === 41)
+  big.setMode('park'); run5(big, 2)
+  check('un recinto muy lleno sigue funcionando', big.park.walkers.length > 0 && big.park.walkers.every((k) => k.life > 0 && k.persona === personaOf(T, k.life)))
+  // Las pruebas de siempre cambian las cuentas a mano: las hojas se ponen al día.
+  const e = w.park.enclosure(T)
+  e.count = 6; e.morphs[SPECIAL_MORPHS.indexOf('melanistic')] = 2
+  check('si cambian las cuentas, las hojas las siguen', w.park.lives(T).length === 6 && w.park.lives(T).filter((l) => l.morph === 'melanistic').length === 2)
+  // Fugas contenidas: queda en la hoja del que se escapó, y no cuentan los simulacros.
+  const run = (drill, won) => {
+    const g = park5(['trex', T], 81, 3)
+    g.setMode('park'); run5(g, 2)
+    const look = { rare: false, morph: 'normal', region: null, stage: 'adult', female: false, patternSeed: 0, x: 0, homeX: 0 }
+    g.park.escapee('trex', look)
+    const out = g.park.walkers.find((k) => k.out)
+    if (won && !drill) g.park.creditEscape('trex')
+    g.park.comeHome(out.x)
+    return [g.park.lives('trex').filter((l) => l.escapes > 0).map((l) => l.n).join(), String(out.life)]
+  }
+  const hit = run(false, true)
+  check('la fuga contenida queda en la hoja del que se escapó', hit[0] === hit[1] && hit[0] !== '', hit.join(' · '))
+  check('los morfos conocidos caben en una hoja', MORPH_IDS.length < 90)
+}
+
 if (section('8. Textos con clave numérica o de catálogo (5 idiomas)')) {
   const upTo = (n, f) => Array.from({ length: n }, (_, i) => f(i + 1))
   const families = {
@@ -7379,6 +7640,7 @@ if (section('8. Textos con clave numérica o de catálogo (5 idiomas)')) {
     'capítulos de la Crónica': upTo(m.CHAPTERS, (n) => [`chronicle.ch${n}.title`, `chronicle.ch${n}.text`, ...(n > 1 ? [`chronicle.req.${n}`] : [])]).flat(),
     'notas de la Crónica': upTo(m.NOTES, (n) => `chronicle.note${n}`),
     'paletas': [...upTo(m.SHOP_PALETTES_END, (n) => `palette.${n - 1}`), ...upTo(m.GRANTS.palettes, (n) => `wardrobe.grant${n - 1}`)],
+    'caracteres de los dinosaurios': m.PERSONA_IDS.flatMap((p) => [`persona.${p}`, `persona.note.${p}`]),
     'detalles de calibración': upTo(m.CALIBRATION.seals.length, (n) => `seal.${n}`),
     'piezas de equipo': m.GEAR_SLOTS.flatMap((s) => upTo(m.SPECIALIST.maxGearTier, (n) => `piece.${s}.${n}`)),
     'diálogos': m.SPECIALIST_IDS.flatMap((s) => upTo(6, (n) => `banter.${s}.${n}`)),

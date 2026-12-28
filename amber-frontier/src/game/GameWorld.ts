@@ -80,9 +80,9 @@ import { goalText, NextSteps, type Goal } from './progression/NextSteps'
 import { newPanelFacts, newPanelState, ProgressionGates, type PanelFacts, type PanelId } from './ProgressionGates'
 import { newWardrobe, PALETTE_COUNT, palettesUnlocked, plainWardrobe, SHOP_PALETTES_END, TOTAL_PALETTES, type WardrobeState } from './progression/Wardrobe'
 import { APEX_ROTATION } from './combat/Combat'
-import { APEX_BOSSES, digLayer, ENDGAME, SITE_DUST, siteOf } from './config'
+import { APEX_BOSSES, digLayer, ENDGAME, LIFE, SITE_DUST, siteOf } from './config'
 import {
-  clock, effectiveDay, migrationFor, newEndgame, noteRecord, owned, PATENT_BRANCHES, patentsSpent, rankCost, recordOf, shopPrice, treeBonus,
+  clock, effectiveDay, localDay, migrationFor, newEndgame, noteRecord, owned, PATENT_BRANCHES, patentsSpent, rankCost, recordOf, shopPrice, treeBonus,
   weekdayOf, weeklyBiome, weeklyEffect, weeklyPlan, weeklyReward, weekOfDay, type EndgameState, type Migration, type PatentBranch, type SectorRecord,
   type ShopItem, type TreeBonus, type WeeklyEffect, type WeeklyPlan,
 } from './endgame/Endgame'
@@ -123,6 +123,7 @@ import { SeaVoyage } from './world/SeaVoyage'
 import { CampVisitor, type CampAnecdote, type Guest } from './CampVisitor'
 import { PhenomenaSystem, type PhenomenaScene, type PhenomenonId } from './PhenomenaSystem'
 import { inheritOdds, pairFrom, pickInherited, sameLook, type Look } from './park/Lineage'
+import type { Origin } from './park/Life'
 import { WeatherSystem } from './world/WeatherSystem'
 
 /**
@@ -1647,6 +1648,7 @@ export class GameWorld {
     }
     const today = dateKey(new Date(now))
     this.streakSecond(today)
+    this.feastSecond(localDay(now))
     this.nextSecond()
     this.logSecond(today)
     this.honourSecond(true)
@@ -2906,10 +2908,10 @@ export class GameWorld {
       this.toasts.push(t('toast.duplicate', { name: def.name }), t('toast.duplicateReward', { dna, n: formatNumber(funds) }), '#5eead4')
       // (16) Un morfo raro siempre se queda en el santuario, aunque la especie ya esté.
       const morph = this.rollMorph(id)
-      if (morph !== 'normal') this.welcomeMorph(id, morph, false)
+      if (morph !== 'normal') this.welcomeMorph(id, morph, this.expedition.biome)
     } else {
       const morph = this.rollMorph(id)
-      this.park.addDino(id, rare, morph)
+      this.park.addDino(id, rare, morph, false, null, null, this.expedition.biome)
       this.session.species.push(id)
       if (morph !== 'normal') this.sealMorph(id, morph)
       this.toasts.push(t('toast.rescued'), t('toast.toPark', { name: def.name }), RARITY_COLOR[def.rarity], 5)
@@ -3480,6 +3482,20 @@ export class GameWorld {
     this.events.push({ type: 'progressChanged' })
   }
 
+  /** (L5·34) Al empezar el día (o al abrir el juego), los aniversarios que tocan: un solo aviso para todos. */
+  private feastSecond(day: number): void {
+    const list = this.park.newDay(day)
+    const top = list.reduce<(typeof list)[number] | null>((a, b) => (!a || (b.months % 12 === 0) > (a.months % 12 === 0) || ((b.months % 12 === 0) === (a.months % 12 === 0) && b.months > a.months) ? b : a), null)
+    if (!top) return
+    const full = top.months % 12 === 0
+    const n = full ? top.months / 12 : top.months
+    const time = t(full ? (n === 1 ? 'ui.life.year' : 'ui.life.years') : n === 1 ? 'ui.life.month' : 'ui.life.months', { n })
+    const name = this.park.nickname(top.species) ?? SPECIES[top.species].name
+    this.toasts.push(t('toast.feast'), list.length === 1 ? t('toast.feastOne', { name, time, b: full ? LIFE.year : LIFE.month }) : t('toast.feastMany', { n: list.length, name, time }), '#fbbf24', 8)
+    this.events.push({ type: 'complete' })
+    for (const f of list) this.bonded(f.species, f.level)
+  }
+
   /** Una cría nacida en su nido. */
   private nestHatched(id: SpeciesId): void {
     this.album.hatched(id)
@@ -3572,8 +3588,8 @@ export class GameWorld {
     this.toasts.push(t(isNew ? 'toast.morphNew' : 'toast.morph'), t('toast.morphText', { name: SPECIES[id].name, morph: t(`morph.${morph}`) }), '#f0abfc', 6)
   }
 
-  private welcomeMorph(id: SpeciesId, morph: MorphId, baby: boolean): void {
-    this.park.addDino(id, false, morph, baby)
+  private welcomeMorph(id: SpeciesId, morph: MorphId, from: Origin): void {
+    this.park.addDino(id, false, morph, false, null, null, from)
     this.sealMorph(id, morph)
   }
 

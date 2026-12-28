@@ -1,5 +1,5 @@
 import { t, type TranslationKey } from '../i18n'
-import { ATTACK, CARE, COMBAT, CREW_STAGE, DISTRICTS, FEEL, FIELD_PROPS, GROWTH, FLOATING_TEXT, GAME_HEIGHT, GROUND_Y, HIT_FLASH, JOURNEY, laneY, PETS, RAID, STRIKE, TURRET, VEHICLE_GAP, VOYAGE, LIMITS } from '../game/config'
+import { ATTACK, CARE, COMBAT, CREW_STAGE, DISTRICTS, FEEL, FIELD_PROPS, GROWTH, FLOATING_TEXT, GAME_HEIGHT, GROUND_Y, HIT_FLASH, JOURNEY, laneY, PETS, RAID, STRIKE, TURRET, VEHICLE_GAP, VOYAGE, LIMITS, PERSONA } from '../game/config'
 import type { PetId } from '../game/crew/FieldCrew'
 import type { SceneryMode } from '../game/Settings'
 import type { GameEvent, Toast } from '../game/events/FxEvents'
@@ -15,6 +15,7 @@ import { chargeTime, nextHit, telegraphs, type TrailEvent } from '../game/Expedi
 import { duoPartner, type WaveEventKind } from '../game/combat/WaveEvents'
 import type { EnemyAffix } from '../game/combat/Combat'
 import { NurserySystem } from '../game/park/Nursery'
+import { SocialLife } from '../game/park/Social'
 import { ParkSystem, type BubbleId, type GrowthStage } from '../game/ParkSystem'
 import { SPECIALIST_COLOR, SPECIALIST_IDS, type SpecialistId } from '../game/SpecialistSystem'
 import { SPECIES, vocalFamily, type SpeciesId } from '../game/speciesCatalog'
@@ -249,7 +250,10 @@ export class Renderer {
   private voyageHint = 0
   private readonly safari = new SafariRenderer()
   /** (19) Burbujas de estado 12x12 horneadas una vez. */
-  private readonly bubbles: Readonly<Record<Exclude<BubbleId, 'none'>, HTMLCanvasElement>> = { drop: moodArt('drop'), heart: moodArt('heart'), note: moodArt('note'), bolt: moodArt('bolt'), zzz: moodArt('zzz') }
+  private readonly bubbles: Readonly<Record<Exclude<BubbleId, 'none'>, HTMLCanvasElement>> = {
+    drop: moodArt('drop'), heart: moodArt('heart'), note: moodArt('note'), bolt: moodArt('bolt'), zzz: moodArt('zzz'),
+    friend: moodArt('friend'), rival: moodArt('rival'), wary: moodArt('wary'), curious: moodArt('curious'), flash: moodArt('flash'),
+  }
   /** (L2·16) Insignia dorada del Favorito (horneada una vez). */
   private readonly favBadge: HTMLCanvasElement = favBadge()
   /** (Extra·5) Lo que piden los animales y las escenas de cuidado. */
@@ -473,6 +477,7 @@ export class Renderer {
       }
       this.park.layer(ctx, 1)
       if (w.park.state.clinic && !how.ground) this.field.drawPennants(ctx, w.park, w.time)
+      if (!how.ground) this.field.drawFeasts(ctx, w.park, w.time)
       this.park.drawDome(ctx)
       this.park.drawIncubator(ctx, w.incubator, w.lab.resonating)
       if (weatherOn) {
@@ -1615,6 +1620,8 @@ export class Renderer {
       else if (act === 'sleep' && !flyer) anim = 'idle'
       else if (act === 'drink') anim = 'drink'
       else if (act === 'display' || act === 'stretch') anim = 'roar'
+      // (L5·31) Se luce: yergue la cabeza y se queda quieto para la foto.
+      else if (act === 'pose' && !flyer && !swimmer) anim = wk.timer > PERSONA.seconds.pose * 0.35 ? 'roar' : 'idle'
       else if (act === 'circle') anim = 'idle'
       else if (act === 'butt' && wk.pose === 'roar') anim = 'idle'
       const feeding = act === 'graze' && wk.pose === 'eat'
@@ -1630,7 +1637,7 @@ export class Renderer {
         const e = wk.settle * wk.settle * (3 - 2 * wk.settle)
         bottom = Math.round(wk.perchY >= 0 ? fly + (wk.perchY - fly) * e : fly)
       } else if (swimmer) bottom = Math.round(ParkSystem.swimY(wk, h) + (act === 'leap' ? 0 : Math.sin(wk.phase * 1.5) * 2) + h / 2)
-      else bottom = GROUND_Y + 4 - Math.round(NurserySystem.hop(wk))
+      else bottom = GROUND_Y + 4 - Math.round(NurserySystem.hop(wk) + SocialLife.hop(wk))
       const sink = Math.round(ParkSystem.sink(wk))
       bottom += sink
       const alpha = wk.stage === 'alpha'
@@ -1649,10 +1656,12 @@ export class Renderer {
       const asleep = act === 'sleep' && !flyer
       // (L3·34) Bebiendo: charca a sus pies, bajo el hocico.
       if (act === 'drink') drawPuddle(ctx, Math.round(wk.x + wk.dir * sheet.frameWidth * k * 0.34), GROUND_Y + 4, w.time)
-      const tick = asleep ? 0 : flyer && anim === 'walk' && wk.stage !== 'hatchling' ? wingFrame(wk.phase, SPECIES[wk.species].size) : Math.floor(wk.phase * (anim === 'walk' ? (wk.stage === 'hatchling' ? 9 : 6) : anim === 'perch' ? 1.4 : 4))
+      const tick = asleep ? 0 : flyer && anim === 'walk' && wk.stage !== 'hatchling' ? wingFrame(wk.phase, SPECIES[wk.species].size) : Math.floor(wk.phase * (anim === 'walk' ? (wk.stage === 'hatchling' || act === 'frolic' ? 9 : 6) : anim === 'perch' ? 1.4 : 4))
       const row = sheet.rows[anim] ?? 0
       const count = sheet.frames[anim] ?? 1
-      const sx = (tick % count) * sheet.frameWidth
+      // Para la foto se queda en el gesto, sin repetirlo.
+      const held = act === 'pose' && anim === 'roar' ? Math.min(count >> 1, Math.floor((PERSONA.seconds.pose - wk.timer) * 5)) : tick % count
+      const sx = held * sheet.frameWidth
       const shakeX = act === 'shake' ? Math.round(Math.sin(w.time * 40) * 1.5) : 0
       const duel = act === 'butt' && wk.pose === 'roar' ? variantStrike(wk.species, wk.rare, wk.morph, wk.female, wk.patternSeed, alpha, wk.region) : null
       if (duel) view.butt(wk, duel, k)
@@ -1733,7 +1742,10 @@ export class Renderer {
       // (19) Burbuja de estado sobre la cabeza (aparece y se desvanece).
       if (wk.bubble === 'none') continue
       ctx.globalAlpha = Math.min(1, wk.bubbleT * 3)
-      ctx.drawImage(this.bubbles[wk.bubble], Math.round(wk.x - 8), Math.max(24, top - 19 - (Math.floor(w.time * 2) % 2)))
+      const img = this.bubbles[wk.bubble]
+      // Sobre la cabeza, hacia donde mira; si además pide algo, se aparta para no taparlo.
+      const aside = Math.round(wk.dir * Math.max(wk.wish === 'none' ? 0 : 25, diet === 'flyer' ? 0 : sheet.frameWidth * growth(wk.stage, sheet.frameHeight) * 0.24))
+      ctx.drawImage(img, Math.round(wk.x) - (img.width >> 1) + aside, Math.max(24, top - img.height - 1 - (Math.floor(w.time * 2) % 2)))
       ctx.globalAlpha = 1
     }
     const inc = w.park.incident

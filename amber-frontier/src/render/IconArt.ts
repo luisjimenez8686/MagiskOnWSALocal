@@ -40,6 +40,15 @@ export type IconId =
   | MineIconId
   | SkyIconId
 
+/** (L5·31–32) Dibujos de 12×12 para los bocadillos de los animales: amistad, rivalidad, recelo, curiosidad y foto. */
+export const SOCIAL_GLYPH = {
+  friend: { rows: ['...aa..aa...', '..abbaabba..', '..abbaabba..', 'aa.aa..aa.aa', 'abba....abba', 'abba.aa.abba', '.aa.abba.aa.', '...abbbba...', '..abbcbbba..', '..abbbbbba..', '..abbaabba..', '...aa..aa...'], ink: { a: '#8a1f4a', b: '#f2729a', c: '#ffd8e4' } },
+  rival: { rows: ['..ab..ab..ab', '.abb.abb.abb', '.abb.abb.abb', '.ab..ab..ab.', 'abb.abb.abb.', 'abb.abb.abb.', 'abb.abb.abb.', 'ab..ab..ab..', 'ab..ab..ab..', 'ab..ab..ab..', 'a...a...a...', '............'], ink: { a: '#7a1420', b: '#ff5a3c' } },
+  wary: { rows: ['............', '............', '....aaaa....', '..aabbbbaa..', '.abbccccbba.', 'abbccddccbba', 'abbccddccbba', '.abbccccbba.', '..aabbbbaa..', '....aaaa....', '............', '............'], ink: { a: '#22304a', b: '#fffdf4', c: '#f0a63c', d: '#1a1c2c' } },
+  curious: { rows: ['...aaaaa....', '..abbbbba...', '.abbaaabba..', '.abba.abba..', '..aa.abba...', '....abba....', '...abba.....', '...abba.....', '....aa......', '...abba.....', '...abba.....', '....aa......'], ink: { a: '#14506a', b: '#3fc0e0' } },
+  flash: { rows: ['............', '....aaaa....', '...abbbba...', 'aaaabbbbaaaa', 'abbbaaaabbea', 'abbaccccabba', 'abbacddcabba', 'abbaccdcabba', 'abbaccccabba', 'abbbaaaabbba', 'aaaaaaaaaaaa', '............'], ink: { a: '#2a2c44', b: '#6a7698', c: '#8fd8f4', d: '#ffffff', e: '#ffce3a' } },
+} as const satisfies Record<string, { rows: readonly string[]; ink: Readonly<Record<string, string>> }>
+
 const SIZE = 16
 const O = '#1a1c2c'
 

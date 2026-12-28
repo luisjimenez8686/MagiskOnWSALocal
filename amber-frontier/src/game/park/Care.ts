@@ -1,8 +1,9 @@
-import { CARE, DISTRICTS, GROUND_Y } from '../config'
+import { CARE, DISTRICTS, GROUND_Y, PERSONA } from '../config'
 import { eats, type Eats } from '../paleoFacts'
 import type { EnclosureState, ParkWalker } from '../ParkSystem'
 import { SPECIES, SPECIES_IDS, type SpeciesId } from '../speciesCatalog'
 import { randRange, type Rng } from '../types'
+import type { PersonaId } from './Life'
 
 /** Lo que pide un animal; `gift` es al revés: tiene algo para el equipo. */
 export type WishKind = 'food' | 'play' | 'caress' | 'bath' | 'gift'
@@ -49,6 +50,9 @@ export function lovedWish(id: SpeciesId): WishKind {
   return list[(SPECIES_IDS.indexOf(id) * 7 + 3) % list.length] ?? 'food'
 }
 
+/** (L5·31) Lo que pide cada carácter: el dormilón, mimos; el glotón, comida; el juguetón, pelota; el fotogénico, un baño. */
+const PERSONA_WISH: Readonly<Partial<Record<PersonaId, WishKind>>> = { sleepy: 'caress', glutton: 'food', playful: 'play', photogenic: 'bath' }
+
 /** Pelota (o cometa, en el Aviario) con la que juega un animal. */
 export interface Toy {
   walker: ParkWalker | null
@@ -85,7 +89,8 @@ export class CareSystem {
   private giftTimer: number = CARE.giftEvery / 3
   private readonly pick: ParkWalker[] = []
 
-  constructor(private readonly rng: Rng) {}
+  /** `whim`: el azar del carácter, aparte del de los cuidados. */
+  constructor(private readonly rng: Rng, private readonly whim: Rng = () => 1) {}
 
   /** Peticiones abiertas ahora mismo. */
   static count(host: CareHost): number {
@@ -135,6 +140,9 @@ export class CareSystem {
       this.giftTimer = CARE.giftEvery
       return 'gift'
     }
+    const own = PERSONA_WISH[w.persona]
+    // (L5·31) Cada uno pide a menudo lo que va con su carácter.
+    if (own && !w.baby && this.whim() < PERSONA.wish && askable(w.species).includes(own)) return own
     // Lo que más le gusta sale más a menudo.
     if (this.rng() < 0.3) return lovedWish(w.species)
     const kinds = askable(w.species)

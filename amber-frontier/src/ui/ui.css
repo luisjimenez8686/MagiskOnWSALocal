@@ -1204,3 +1204,12 @@ html.photo .doctor-card { display: none; }
 .honour-slots .tb-btn { min-width: 28px; justify-content: center; }
 .pack-row { padding: 4px 6px; background: var(--slate-3); border: 1px solid var(--edge); border-radius: 3px; margin-top: 3px; overflow-wrap: anywhere; }
 .pack-row.bad { border-color: var(--bad-line); }
+
+/* (L5·40) Hoja de vida de cada ejemplar. */
+.tb-life { display: flex; flex-direction: column; gap: 2px; padding: 5px 6px; background: var(--inset); border: 1px solid var(--line); border-radius: 3px; }
+.tb-life-face { width: 60px; height: 44px; flex: none; object-fit: contain; image-rendering: pixelated; }
+.tb-life-persona { display: inline-flex; align-items: center; gap: 3px; align-self: flex-start; padding: 0 5px 0 2px; background: var(--slate-3); border: 1px solid var(--amber); border-radius: 8px; font-size: 10px; }
+.tb-life-line { display: flex; align-items: flex-start; gap: 4px; font-size: 10px; min-width: 0; overflow-wrap: anywhere; }
+.tb-life-line > .tb-grow { min-width: 0; }
+.tb-life-line.tb-gold { color: var(--gold); }
+.tb-life-stars { color: var(--gold); flex: none; }
