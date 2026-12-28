@@ -10,6 +10,11 @@ const ZONE_FONT = 'bold 11px "Courier New", monospace'
 /** s que se queda el rótulo grande al llegar a un nivel. */
 const TITLE = 3.6
 
+/** ¿Se está leyendo el rótulo grande? `here` = s desde que llegaron al nivel (−1 = de paso). */
+export function titleUp(here: number): boolean {
+  return here >= 0 && here < TITLE
+}
+
 /** En qué nivel están, bajo tierra o en el cielo: siempre al pie y, al llegar a uno, un momento en grande. */
 export class LevelSign {
   private level = 0
@@ -32,7 +37,7 @@ export class LevelSign {
     ctx.textAlign = 'center'
     ctx.lineJoin = 'round'
     write(ctx, this.text, x, GROUND_Y + 13, LABEL_FONT, ink, 3)
-    if (here >= 0 && here < TITLE) {
+    if (titleUp(here)) {
       ctx.globalAlpha = Math.min(1, here / 0.5, (TITLE - here) / 1.1)
       write(ctx, this.name, x, 48, TITLE_FONT, '#fff7e0', 5)
       write(ctx, this.zone, x, 63, ZONE_FONT, ink, 3)

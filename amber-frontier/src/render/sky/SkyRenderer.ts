@@ -389,14 +389,13 @@ export class SkyRenderer {
     }
   }
 
-  /** Lo que se pisa y lo que vuela, por delante de la isla. */
-  drawFront(ctx: CanvasRenderingContext2D, w: GameWorld, width: number, opacity: number, bare: boolean, clean: boolean): void {
+  /** Las cimas de cada nivel con lo que crece en ellas y las nubes que las separan. */
+  drawRows(ctx: CanvasRenderingContext2D, w: GameWorld, width: number, opacity: number, bare: boolean): void {
     const v = w.skyVisit
     const f = v.field
     if (!f) return
     const phase = w.scenePhase
     const vx = v.view.px + w.view.px
-    const vy = v.view.y
     const time = w.lowPower ? 0 : w.time
     const clouds = this.baker.ask(keyOf(CLOUDS), true).value as SkyClouds | null
     if (this.ropePhase !== phase) {
@@ -415,8 +414,18 @@ export class SkyRenderer {
       ctx.translate(vx, 0)
       if (clouds && !bare) this.drawDeck(ctx, clouds, v, t, vx * 1.02 + 531, 46, width, opacity)
     }
+  }
 
-    // Quien trabaja en la cima, el helicóptero y lo que cruza el vacío.
+  /** Quien trabaja en la cima, el helicóptero, lo que cruza el vacío y el rótulo del nivel. */
+  drawFront(ctx: CanvasRenderingContext2D, w: GameWorld, width: number, opacity: number, bare: boolean, clean: boolean): void {
+    const v = w.skyVisit
+    const f = v.field
+    if (!f) return
+    const phase = w.scenePhase
+    const vx = v.view.px + w.view.px
+    const vy = v.view.y
+    const time = w.lowPower ? 0 : w.time
+    const clouds = this.baker.ask(keyOf(CLOUDS), true).value as SkyClouds | null
     const up = v.phase === 'work' || v.phase === 'gather'
     const gy = v.screenY(skyY(v.tier))
     const x = Math.round(v.heli.x)

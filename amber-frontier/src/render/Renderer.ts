@@ -8,6 +8,7 @@ import { cubGap } from '../game/RescuePair'
 import type { DayPhase } from '../game/world/DayNightSystem'
 import { docked } from '../game/sanctuary/Barter'
 import { IslandRenderer } from './IslandRenderer'
+import { titleUp } from './LevelSign'
 import { ISLE_GONE, SkyRenderer } from './sky/SkyRenderer'
 import { HeliRenderer } from './vehicles/HeliRenderer'
 import { JeepCrew } from './vehicles/JeepCrew'
@@ -121,6 +122,10 @@ const EDGE_FADE = 14
 const NOTICE_Y = 28
 /** Segundos que se ve el aviso de descanso. */
 const NOTICE_TIME = 14
+/** (L5·71) Dónde cuelga el reloj, en parte del ancho: a la derecha del equipo; en el Safari y en la travesía, lejos de su vehículo. */
+const CLOCK_AT = 0.42
+const CLOCK_TOUR = 0.64
+const CLOCK_SAIL = 0.86
 /** Milisegundos por fotograma para pintar la isla a la que se llega (a la vista está la escena anterior). */
 const ARRIVAL_MS = 26
 /** Texto de un aviso y su ancho, medido una sola vez. */
@@ -416,13 +421,13 @@ export class Renderer {
   }
 
   /** (L5·71) El reloj colgado del cielo: se aparta cuando un cartel o un aviso ocupan su sitio, y con la fachada a la vista. */
-  private hangClock(ctx: CanvasRenderingContext2D, w: GameWorld, width: number, mount: ClockMount, free = true): void {
+  private hangClock(ctx: CanvasRenderingContext2D, w: GameWorld, width: number, mount: ClockMount, free = true, at = CLOCK_AT): void {
     if (this.clean) return
     const busy = this.waveBanner > 0 || this.bossBanner > 0 || w.eyeBreak.active || w.breakCare.tip !== null
     this.sign.step(w.time, w.settings.sceneClock && free && !busy)
     const small = width < SMALL_SCENE
     const under = Math.ceil(Math.max(this.hudBottom, this.navBottom))
-    this.sign.draw(ctx, w, this.light, mount, Math.round(width * (small ? 0.5 : 0.42)), Math.max(SKY_FADE + (mount === 'blimp' ? 2 : 10), small ? under + 1 : 0))
+    this.sign.draw(ctx, w, this.light, mount, Math.round(width * (small ? 0.5 : at)), Math.max(SKY_FADE + (mount === 'blimp' ? 2 : 10), small ? under + 1 : 0))
   }
 
   /** Qué lo sostiene en la isla: un dirigible o, bajo el agua, dos cuerdas desde la superficie. */
@@ -525,7 +530,8 @@ export class Renderer {
           ctx.restore()
           this.light.set(phase, 1)
         }
-        this.hangClock(ctx, w, width, 'blimp')
+        this.sky.drawRows(ctx, w, width, scenery, bare)
+        this.hangClock(ctx, w, width, 'blimp', !(v.phase === 'work' && titleUp(v.here)))
         this.sky.drawFront(ctx, w, width, scenery, bare, this.clean)
       } else if (!w.mineVisit.below) this.drawSurface(ctx, w, width, w.view.px, dt)
       else {
@@ -541,12 +547,12 @@ export class Renderer {
           ctx.restore()
         }
         this.mine.draw(ctx, w, width, scenery, this.clean)
-        this.hangClock(ctx, w, width, 'rope')
+        this.hangClock(ctx, w, width, 'rope', !(w.mineVisit.phase === 'work' && titleUp(w.mineVisit.here)))
       }
     } else if (w.tourShown) {
       this.safari.draw(ctx, w, this.dolls, phase, this.bubbles.heart, this.sanct)
       if (weatherOn) this.weather.draw(ctx, w.weather.kind, w.time, width, scenery)
-      this.hangClock(ctx, w, width, Renderer.mountOf(w.tour.env === 'aquatic' && w.tour.phase !== 'drive'))
+      this.hangClock(ctx, w, width, Renderer.mountOf(w.tour.env === 'aquatic' && w.tour.phase !== 'drive'), true, CLOCK_TOUR)
       if (air && w.tour.env !== 'aquatic') this.weather.ambience(ctx, null, w.weather.kind, phase, w.time, width, scenery)
       const inc = w.visit.on ? null : w.park.incident
       if (inc) this.park.drawIncident(ctx, inc.x, w.time, inc.time)
@@ -778,7 +784,7 @@ export class Renderer {
   private drawVoyage(ctx: CanvasRenderingContext2D, w: GameWorld, width: number, phase: DayPhase, scenery: SceneryMode, dt: number): void {
     this.scape.warm(w.expedition.biome, phase)
     this.sea.draw(ctx, w, width, phase, w.settings.sceneryOpacity, scenery !== 'full')
-    this.hangClock(ctx, w, width, 'blimp')
+    this.hangClock(ctx, w, width, 'blimp', true, CLOCK_SAIL)
     this.fade.after(ctx)
     this.drawEdges(ctx, width)
     this.veil(ctx, width, GAME_HEIGHT, dt)
