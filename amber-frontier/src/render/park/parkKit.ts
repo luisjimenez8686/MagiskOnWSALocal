@@ -8,6 +8,7 @@ import { packed, Painter, ramp, rgb, tone, type RGB, type Ramp } from '../art/Pa
 import { rngOf } from '../backgrounds/bakeKit'
 import { motion } from '../Motion'
 import { hash } from '../sprites/dino/Raster'
+import { seatRamps, STYLE_LIGHTS, styledBench, styledDeck, styledRail, styledStreetLamp, styleNow } from './styleArt'
 
 /**
  * Tramos de paso del Santuario: nunca se pasa de un parque a otro de golpe. La entrada con el laboratorio y
@@ -61,7 +62,7 @@ export const INDOOR = ramp('#e8c890')
 /** Bombillas y pantallas. */
 export const BULB: RGB = rgb('#fff0b0')
 /** Colores que siguen encendidos de noche. */
-export const LIGHTS: ReadonlySet<number> = new Set([...LIT, ...INDOOR, BULB, rgb('#fffbe0')].map(packed))
+export const LIGHTS: ReadonlySet<number> = new Set([...[...LIT, ...INDOOR, BULB, rgb('#fffbe0')].map(packed), ...STYLE_LIGHTS])
 
 export const isLit = (ph: DayPhase): boolean => ph === 'night' || ph === 'dusk'
 
@@ -130,6 +131,7 @@ export function banner(p: Painter, x: number, base: number, h: number, r: Ramp, 
 
 /** Farola alta del primer plano (2,7 m) con cesta de flores. */
 export function streetLamp(p: Painter, x: number, base: number, on: boolean, seed: number): void {
+  if (styleNow() !== 'timber') return styledStreetLamp(p, x, base, on, seed)
   post(p, x, base - 92, base, 4, DARK_STEEL, { cap: true, bands: 30 })
   p.begin()
   p.rect(x - 5, base - 4, 11, 4, tone(DARK_STEEL, 0.1))
@@ -155,6 +157,7 @@ export function streetLamp(p: Painter, x: number, base: number, on: boolean, see
 
 /** Banco de listones del primer plano (1,6 m). */
 export function bench(p: Painter, x: number, base: number): void {
+  if (styleNow() !== 'timber') return styledBench(p, x, base)
   for (const dx of [2, 50]) {
     p.begin()
     p.rect(x + dx, base - 16, 4, 16, tone(DARK_STEEL, 0.1))
@@ -191,12 +194,13 @@ export function topiary(p: Painter, x: number, base: number, h: number, seed: nu
 
 /** Banco y papelera del paseo (16 px por persona). */
 export function smallBench(p: Painter, x: number): void {
+  const [seat, legs] = seatRamps()
   p.begin()
-  p.rect(x, FEET - 8, 15, 1, tone(PINE, 0.6))
-  p.rect(x, FEET - 6, 15, 1, tone(PINE, 0.2))
-  p.rect(x - 1, FEET - 4, 17, 1, tone(PINE, 0.7))
-  p.rect(x + 1, FEET - 3, 1, 3, tone(DARK_STEEL, 0))
-  p.rect(x + 13, FEET - 3, 1, 3, tone(DARK_STEEL, 0))
+  p.rect(x, FEET - 8, 15, 1, tone(seat, 0.6))
+  p.rect(x, FEET - 6, 15, 1, tone(seat, 0.2))
+  p.rect(x - 1, FEET - 4, 17, 1, tone(seat, 0.7))
+  p.rect(x + 1, FEET - 3, 1, 3, tone(legs, 0))
+  p.rect(x + 13, FEET - 3, 1, 3, tone(legs, 0))
   p.end({ ink: 0.5, shadow: 0.1 })
 }
 
@@ -228,6 +232,7 @@ export const edged = (w: number): Painter => new Painter(w + EDGE * 2, GAME_HEIG
 
 /** Paseo entarimado por el que camina el público, con su bordillo de piedra. */
 export function deck(p: Painter, x0: number, x1: number, y: number): void {
+  if (styleNow() !== 'timber') return styledDeck(p, x0, x1, y)
   p.begin()
   p.area(x0, y, x1, y + 4, (x, yy) => {
     const k = Math.floor(x / 9)
@@ -240,6 +245,7 @@ export function deck(p: Painter, x0: number, x1: number, y: number): void {
 
 /** Baranda de troncos con cuerda y farolas bajas. */
 export function promenadeRail(p: Painter, x0: number, x1: number, y: number, lit: boolean): void {
+  if (styleNow() !== 'timber') return styledRail(p, x0, x1, y, lit)
   for (let x = x0 + 4; x < x1; x += 22) {
     post(p, x, y - 1, y + 10, 3, PINE, { kind: 'wood', end: { ink: 0.6, shadow: 0 } })
     p.rect(x - 1, y - 2, 3, 1, tone(PINE, 0.8))

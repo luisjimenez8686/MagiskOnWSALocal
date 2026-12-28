@@ -1,4 +1,5 @@
 import { GAME_HEIGHT, GROUND_Y, PARK_MAP } from '../../game/config'
+import { viewSpot } from '../../game/park/ParkMap'
 import { AMBER, awning, ball, board, DARK_STEEL, dome, lamp, OAK, pane, PINE, post, rail, roof, wall, WHITE } from '../art/build'
 import { fernBush } from '../art/flora'
 import { clump, mass, spread, tuft } from '../art/nature'
@@ -13,6 +14,7 @@ import { emblem } from '../Crest'
 import {
   AQUA, backTrees, banner, bench, BRONZE, BULB, CORAL, CREAM, deck, EDGE, edged, FEET, FERN, FLAG, flowerBed, FOAM, INDOOR, isLit, LEAF, LEAF_D, LIGHTS, OCEAN, paving, PINK, promenadeRail, PURPLE, RED, RESERVE, SAND, SHINGLE, signpost, SKYWARD, smallBench, STONE, streetLamp, TEAL, TERRA, topiary, TURF, VERDIGRIS, WARM, WATER, YEL,
 } from './parkKit'
+import { type Floor, floorOf, fountainRamp, pergolaRamps, statueRamp } from './styleArt'
 import { LAB_ART_W, labSteps } from './LabHouse'
 import { visitorCenter } from './VisitorArt'
 import { MINERAL_COLOR, MINERAL_IDS } from '../../game/world/Minerals'
@@ -23,10 +25,16 @@ import { infoPanel, landDivider } from './LandArt'
 import { bellSheet, pedestalGlow, pedestals, pedestalSpots } from './PedestalArt'
 import { PlotBuilder, statue, type PlotSpec } from './PlotArt'
 import { shade } from './people'
+import { EXHIBIT_H, exhibitBanner, favoriteWindow, TRIPOD, VIEW_HALF, viewStand, viewTripod } from './ViewArt'
 
 /** Suelo de los pedestales, y ancho de la lámina de la campana. */
 const PEDESTAL_Y = 129
 const BELL_SHEET = 44
+/** Cuánto oscurece la noche a lo que tiene focos propios. */
+const FLOODLIT = 0.36
+/** Suelos de siempre de la entrada y de la plaza. */
+const COURT: Floor = { slab: FLAG, joint: FLAG, mosaic: TERRA }
+const SQUARE: Floor = { slab: TERRA, joint: ramp('#a06a50'), mosaic: CREAM }
 
 // ------------------------------------------------------------------ entrada
 
@@ -72,6 +80,13 @@ export function* entranceSteps(s: PlotSpec, out: PlotBuilder): Generator<void, v
   }
   smallBench(back, L + 22)
   gradeLit(back, s.phase, LIGHTS)
+  // (L5·44) La lona de la exposición de la semana, sobre las dos alas del Museo y con sus focos.
+  if (s.museum.length > 0 && s.exhibit) {
+    const lit = new Painter(w, GAME_HEIGHT)
+    for (const k of [0, 1] as const) lit.paste(exhibitBanner(s.exhibit, on, k === 1), x + 4 + (k ? 312 : 28), FEET + 1 - 55 - EXHIBIT_H)
+    gradeLit(lit, s.phase, LIGHTS, FLOODLIT)
+    back.over(lit)
+  }
   if (on && s.minerals !== 0) back.paste(mineralLightsArt(s.minerals), wing, FEET + 1 - MINERAL_WING_H)
   if (on) for (const g of glow) back.glow(g, FEET - 14, 74, 34, WARM, 0.32)
   if (on) for (const d of [-22, 22]) back.life.push(motion('glow', gate + d, FEET - 33, 26, 24, '#ffb45a', { s: 11 + d, z: 0 }))
@@ -83,7 +98,8 @@ export function* entranceSteps(s: PlotSpec, out: PlotBuilder): Generator<void, v
   yield
   // Suelo de losas con el laboratorio en primer plano.
   const fore = new Painter(w, GAME_HEIGHT)
-  paving(fore, 0, w, FLAG, { seed, mosaic: TERRA, cx: gate })
+  const floor = floorOf(COURT)
+  paving(fore, 0, w, floor.slab, { seed, mosaic: floor.mosaic, joint: floor.joint, cx: gate })
   flowerBed(fore, L + 22, L + 84, GROUND_Y + 1, seed + 5, [PINK, YEL])
   bench(fore, L + 132, GROUND_Y + 5)
   flagpole(fore, L + 54)
@@ -252,20 +268,32 @@ export function* plazaSteps(s: PlotSpec, out: PlotBuilder): Generator<void, void
     stalls.push(cx - 70 - STALL_W / 2)
   }
   if (s.shop > 0) {
-    back.paste(stallArt('shop', s.shop, on), cx + 70, FEET + 1 - STALL_H)
+    back.paste(stallArt('shop', s.shop, on, s.showcase), cx + 70, FEET + 1 - STALL_H)
     stalls.push(cx + 70 + STALL_W / 2)
   }
   for (const x of [cx - 32, cx + 18]) smallBench(back, x)
-  if (s.decor & 1) {
+  // (L5·43) Con el Mirador, el tiranosaurio de ámbar es el suyo.
+  const view = s.viewpoint ? viewSpot(w, s.cafe > 0, s.shop > 0, honour) : 0
+  if (!s.viewpoint && (s.decor & 1)) {
     paintStatue(back, honour ? Math.round((in1 + out1) / 2) : (s.shop > 0 ? cx + 78 + STALL_W : cx + 78) + 26, FEET, 0.4)
   }
   gradeLit(back, s.phase, LIGHTS)
+  // De noche el Mirador y el escaparate siguen con sus focos: se ven casi a todo color.
+  if (s.viewpoint || (on && s.shop > 0 && s.showcase)) {
+    const lit = new Painter(w, GAME_HEIGHT)
+    if (s.viewpoint) viewStand(lit, view, FEET, on)
+    if (on && s.shop > 0 && s.showcase) favoriteWindow(lit, s.showcase, cx + 81, FEET - 24, 36, 16, on)
+    gradeLit(lit, s.phase, LIGHTS, FLOODLIT)
+    back.over(lit)
+  }
   if (on) for (const x of [...stalls, cx]) back.glow(x, FEET - 18, 40, 24, WARM, 0.42)
   if (s.cafe > 0) back.life.push(motion('smoke', cx - 70 - STALL_W + 13, FEET - 47, 5, 14, '#d8d4d0', { c2: '#a8a4ac', s: 8, z: 0 }), motion('smoke', cx - 70 - STALL_W + 42, FEET - 53, 5, 12, '#ffffff', { c2: '#e4ecf4', s: 2, z: 0 }))
   out.still(back, 0)
   yield
   const fore = new Painter(w, GAME_HEIGHT)
-  paving(fore, 0, w, TERRA, { seed, mosaic: CREAM, joint: ramp('#a06a50'), cx })
+  const floor = floorOf(SQUARE)
+  paving(fore, 0, w, floor.slab, { seed, mosaic: floor.mosaic, joint: floor.joint, cx })
+  if (s.viewpoint) viewTripod(fore, view + TRIPOD.dx, FEET + TRIPOD.dy)
   fountain(fore, cx, on)
   const hung = honour ? pedestals(fore, spots, s.honour, PEDESTAL_Y, on, seed).bell : -1
   gradeLit(fore, s.phase, LIGHTS)
@@ -285,17 +313,20 @@ export function* plazaSteps(s: PlotSpec, out: PlotBuilder): Generator<void, void
   yield
   const front = edged(w)
   const B = GAME_HEIGHT - 4
-  streetLamp(front, EDGE + cx - 104, B, on, seed + 1)
-  streetLamp(front, EDGE + cx + 104, B, on, seed + 2)
+  // Ninguna farola delante del Mirador: la que caiga ahí se corre a su lado.
+  const lampAt = (x: number, k: number): void => streetLamp(front, EDGE + (s.viewpoint && Math.abs(x - view) < VIEW_HALF ? view + (x < view ? -VIEW_HALF : VIEW_HALF) : x), B, on, seed + k)
+  lampAt(cx - 104, 1)
+  // Con tienda, en la esquina de la casa: ni el escaparate ni la puerta quedan tapados.
+  lampAt(cx + (s.shop > 0 ? 157 : 104), 2)
   const sign = s.shop > 0 ? (honour ? Math.min(216, in1 - cx - 46) : 216) : 92
   signpost(front, EDGE + cx + sign, B + 1)
-  if (!honour || s.cafe > 0) bench(front, EDGE + cx - 92 - 74, B - 1)
+  if ((!honour || s.cafe > 0) && !(s.viewpoint && Math.abs(view - cx + 138) < VIEW_HALF + 28)) bench(front, EDGE + cx - 92 - 74, B - 1)
   topiary(front, EDGE + 40, B, 48, seed + 5, true)
   if (w > 520) {
     // Con pedestales, las farolas de fuera quedan entre los dos de cada lado y el seto deja el sitio libre.
-    streetLamp(front, EDGE + (honour ? Math.round((out0 + in0) / 2) : cx - 250), B, on, seed + 3)
-    streetLamp(front, EDGE + (honour ? Math.round((in1 + out1) / 2) : cx + 264), B, on, seed + 4)
-    if (!honour || s.shop > 0) topiary(front, EDGE + cx + Math.min(168, sign - 40), B, 42, seed + 6)
+    lampAt(honour ? Math.round((out0 + in0) / 2) : cx - 250, 3)
+    lampAt(honour ? Math.round((in1 + out1) / 2) : cx + 264, 4)
+    if (!honour && s.shop === 0) topiary(front, EDGE + cx + sign - 40, B, 42, seed + 6)
   }
   banner(front, EDGE + w - 24, B, 100, s.next === 'tunnel' ? OCEAN : SKYWARD, s.next === 'tunnel' ? 'wave' : 'wing')
   clump(front, EDGE + w - 10, GAME_HEIGHT, 14, 8, LEAF, seed + 9, { leaf: 3, ragged: 0.8, dots: YEL, dotAmount: 0.2 })
@@ -381,11 +412,12 @@ function carousel(p: Painter, x: number, B: number, on: boolean): void {
 }
 
 function pergola(p: Painter, x0: number, x1: number, on: boolean): void {
-  for (let x = x0; x <= x1; x += (x1 - x0) / 4) post(p, x, FEET - 33, FEET, 3, CREAM, { cap: true, bands: 12 })
+  const [posts, beams] = pergolaRamps(CREAM, PINE)
+  for (let x = x0; x <= x1; x += (x1 - x0) / 4) post(p, x, FEET - 33, FEET, 3, posts, { cap: true, bands: 12 })
   p.begin()
-  p.rect(x0 - 6, FEET - 37, x1 - x0 + 13, 4, tone(PINE, 0.1))
-  p.rect(x0 - 6, FEET - 37, x1 - x0 + 13, 1, tone(PINE, 0.7))
-  for (let x = x0 - 4; x < x1 + 5; x += 6) p.rect(x, FEET - 40, 2, 3, tone(PINE, 0.35))
+  p.rect(x0 - 6, FEET - 37, x1 - x0 + 13, 4, tone(beams, 0.1))
+  p.rect(x0 - 6, FEET - 37, x1 - x0 + 13, 1, tone(beams, 0.7))
+  for (let x = x0 - 4; x < x1 + 5; x += 6) p.rect(x, FEET - 40, 2, 3, tone(beams, 0.35))
   p.end({ ink: 0.55, shadow: 0.35 })
   for (let k = 0; k < 11; k++) {
     const x = x0 - 2 + (k * (x1 - x0 + 4)) / 10
@@ -397,6 +429,7 @@ function pergola(p: Painter, x0: number, x1: number, on: boolean): void {
 
 /** Fuente: vaso de piedra de 4 m, agua viva y un braquiosaurio de bronce con su cría sobre el pedestal. */
 function fountain(p: Painter, cx: number, on: boolean): void {
+  const stone = fountainRamp(STONE)
   const cy = 127
   const rx = 76
   const ry = 9
@@ -405,10 +438,10 @@ function fountain(p: Painter, cx: number, on: boolean): void {
     const u = (x - cx) / (rx + 3)
     const top = cy + Math.sqrt(Math.max(0, 1 - u * u)) * ry
     const rim = Math.hypot((x - cx) / (rx + 3), (y - cy) / (ry + 1.6))
-    if (rim <= 1) return tone(STONE, 0.72 - rim * 0.1 + (Math.floor((x - cx + 200) / 13) % 2 ? -0.12 : 0))
+    if (rim <= 1) return tone(stone, 0.72 - rim * 0.1 + (Math.floor((x - cx + 200) / 13) % 2 ? -0.12 : 0))
     if (Math.abs(u) > 1 || y < top || y > top + 9) return null
     const k = y - top
-    return tone(STONE, (k < 1.4 ? 0.5 : -0.05) - u * 0.4 + (Math.floor(Math.asin(clamp(u, -1, 1)) * 11) !== Math.floor(Math.asin(clamp((x + 1 - cx) / (rx + 3), -1, 1)) * 11) ? -0.5 : 0) + p.relief(x, y, 5, 7) * 0.6)
+    return tone(stone, (k < 1.4 ? 0.5 : -0.05) - u * 0.4 + (Math.floor(Math.asin(clamp(u, -1, 1)) * 11) !== Math.floor(Math.asin(clamp((x + 1 - cx) / (rx + 3), -1, 1)) * 11) ? -0.5 : 0) + p.relief(x, y, 5, 7) * 0.6)
   })
   p.end({ ink: 0.6, shadow: 0.35 })
   p.area(cx - rx, cy - ry, cx + rx + 1, cy + ry, (x, y) => {
@@ -424,10 +457,10 @@ function fountain(p: Painter, cx: number, on: boolean): void {
     const hw = v < 0.16 ? 32 : v > 0.82 ? 31 : 27
     if (Math.abs(x - cx) > hw) return null
     const f = Math.floor((x - cx + 27) / 14)
-    return tone(STONE, (v < 0.05 ? 0.85 : v < 0.16 ? 0.4 : 0.1) - (f - 1.5) * 0.18 + ((x - cx + 27) % 14 === 0 ? -0.5 : 0) + p.relief(x, y, 5, 3) * 0.5)
+    return tone(stone, (v < 0.05 ? 0.85 : v < 0.16 ? 0.4 : 0.1) - (f - 1.5) * 0.18 + ((x - cx + 27) % 14 === 0 ? -0.5 : 0) + p.relief(x, y, 5, 3) * 0.5)
   })
   p.end({ ink: 0.6, shadow: 0.4 })
   for (const dx of [-19, 0, 19]) ball(p, cx + dx, cy - 9, 3.2, 3.2, AMBER, { gloss: 0.8, end: { ink: 0.55, shadow: 0.3 } })
-  statue(p, dinoPortrait('brachiosaurus'), cx - 3, cy - 18, BRONZE)
+  statue(p, dinoPortrait('brachiosaurus'), cx - 3, cy - 18, statueRamp(BRONZE))
   if (on) for (const dx of [-48, 48]) p.rect(cx + dx - 2, cy - 3, 5, 2, FOAM)
 }

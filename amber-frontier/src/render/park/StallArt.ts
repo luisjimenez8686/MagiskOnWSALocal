@@ -1,10 +1,12 @@
 import type { StallId } from '../../game/park/Sanctuary'
+import type { SpeciesId } from '../../game/speciesCatalog'
 import { AMBER, awning, ball, barrel, board, crate, DARK_STEEL, GLASS, LIT, OAK, pane, PINE, poly, post, roof, STEEL, wall, WHITE } from '../art/build'
 import { clump } from '../art/nature'
 import { Painter, ramp, tone, type Ramp } from '../art/Painter'
 import { emblem } from '../Crest'
 import { BONE, BULB, CREAM, FERN, GREEN, INDOOR, LEAF, PINK, RED, SHINGLE, STONE, TEAL } from './parkKit'
 import { fan, lookOf } from './people'
+import { favoriteWindow } from './ViewArt'
 
 /**
  * Puestos de la plaza (16 px por persona), de catorce metros: la cafetería con su barra, su horno y su
@@ -15,11 +17,11 @@ export const STALL_H = 66
 
 const PLUSH = ramp('#6ab87a', 0.9, '#1c4a4a', '#e4ffd8')
 
-export function stallArt(kind: StallId, level: number, on = false): HTMLCanvasElement {
+export function stallArt(kind: StallId, level: number, on = false, favorite: SpeciesId | null = null): HTMLCanvasElement {
   const p = new Painter(STALL_W, STALL_H)
   const B = STALL_H - 1
   if (kind === 'cafe') cafe(p, B, level, on)
-  else shop(p, B, level, on)
+  else shop(p, B, level, on, favorite)
   // Guirnalda de bombillas entre postes, desde el nivel 3.
   if (level >= 3) {
     for (const x of [3, 124]) post(p, x, B - 34, B, 1, DARK_STEEL)
@@ -123,21 +125,14 @@ function cafe(p: Painter, B: number, level: number, on: boolean): void {
   if (on) p.rect(8, B - 38, 70, 1, tone(LIT, 0.3))
 }
 
-function shop(p: Painter, B: number, level: number, on: boolean): void {
+function shop(p: Painter, B: number, level: number, on: boolean, favorite: SpeciesId | null): void {
   // Casita de tablas verdes con escaparate en esquina.
   wall(p, 6, B - 32, 84, B, 'siding', GREEN, { size: 4, eave: 4, seed: 5 })
   wall(p, 5, B - 5, 85, B, 'stone', STONE, { size: 4, seed: 6 })
   pane(p, 10, B - 25, 38, 18, { lit: on, frame: CREAM, cols: 2 })
-  // Tras el cristal: ámbares, amonites, cráneo y camisetas.
-  for (const x of [14, 19]) ball(p, x, B - 10, 2, 2.2, AMBER, { gloss: 0.9, end: { ink: 0.5, shadow: 0 } })
-  ball(p, 25, B - 11, 3, 3, BONE, { tex: (_, __, dx, dy) => (Math.floor(Math.atan2(dy, dx) * 2 + Math.hypot(dx, dy) * 3) % 2 ? -0.35 : 0.2), end: { ink: 0.5, shadow: 0 } })
-  poly(p, [[32, B - 8], [32, B - 13], [38, B - 15], [44, B - 11], [44, B - 8]], BONE)
-  p.rect(35, B - 12, 2, 2, [40, 28, 40])
-  for (const [x, r] of [[13, RED], [22, TEAL], [32, AMBER], [41, PINK]] as const) {
-    p.rect(x, B - 23, 5, 6, tone(r, 0.2))
-    p.rect(x - 1, B - 23, 7, 2, tone(r, 0.5))
-    p.put(x + 2, B - 20, tone(CREAM, 0.7))
-  }
+  // Tras el cristal, tu Favorito; sin él, los recuerdos de siempre.
+  if (favorite) favoriteWindow(p, favorite, 11, B - 24, 36, 16, on)
+  else souvenirs(p, B)
   // Puerta abierta con el dependiente y ventanuco.
   p.begin()
   p.rect(53, B - 24, 15, 24, tone(OAK, -0.2))
@@ -172,6 +167,19 @@ function shop(p: Painter, B: number, level: number, on: boolean): void {
     p.rect(119, B - 16, 2, 2, [20, 18, 36])
   }
   if (level >= 5) finery(p, B, 4, 86, 44)
+}
+
+/** Ámbares, amonites, cráneo y camisetas del escaparate. */
+function souvenirs(p: Painter, B: number): void {
+  for (const x of [14, 19]) ball(p, x, B - 10, 2, 2.2, AMBER, { gloss: 0.9, end: { ink: 0.5, shadow: 0 } })
+  ball(p, 25, B - 11, 3, 3, BONE, { tex: (_, __, dx, dy) => (Math.floor(Math.atan2(dy, dx) * 2 + Math.hypot(dx, dy) * 3) % 2 ? -0.35 : 0.2), end: { ink: 0.5, shadow: 0 } })
+  poly(p, [[32, B - 8], [32, B - 13], [38, B - 15], [44, B - 11], [44, B - 8]], BONE)
+  p.rect(35, B - 12, 2, 2, [40, 28, 40])
+  for (const [x, r] of [[13, RED], [22, TEAL], [32, AMBER], [41, PINK]] as const) {
+    p.rect(x, B - 23, 5, 6, tone(r, 0.2))
+    p.rect(x - 1, B - 23, 7, 2, tone(r, 0.5))
+    p.put(x + 2, B - 20, tone(CREAM, 0.7))
+  }
 }
 
 /** Nivel 5: macetones floridos, cubierta con flores y el emblema dorado. */

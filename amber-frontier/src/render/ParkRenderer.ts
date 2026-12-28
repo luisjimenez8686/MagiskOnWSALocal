@@ -6,6 +6,7 @@ import type { PieceId } from '../game/park/Pedestals'
 import { pieceIndex } from './park/PedestalArt'
 import type { Plot, PlotKind } from '../game/park/ParkMap'
 import { FESTIVAL_IDS, type FestivalId } from '../game/park/Sanctuary'
+import { STYLE_IDS, type StyleId } from '../game/progression/Livery'
 import { SKELETON_IDS } from '../game/sanctuary/Lab'
 import { AMPHIBIOUS, SPECIES, SPECIES_IDS, type SpeciesId } from '../game/speciesCatalog'
 import type { DayPhase } from '../game/world/DayNightSystem'
@@ -17,6 +18,8 @@ import { BEACON_X, BEACON_Y, LAB_EGG_X, LAB_SHELF_X, PANTRY_X } from './park/Lab
 import { ParkSignals } from './park/PantryArt'
 import { crestRev } from './Crest'
 import { plotSteps } from './park/plots'
+import { useStyle } from './park/styleArt'
+import { cladeNumber } from './park/ViewArt'
 import { DOME_LAMP_H, DOME_LAMP_W } from './SanctuaryArt'
 import type { SanctuaryRenderer } from './SanctuaryRenderer'
 import { hash } from './sprites/dino/Raster'
@@ -36,6 +39,8 @@ export interface ParkExtras {
   /** (L4·71 y 72) Tecnologías investigadas y Barco de Suministros en el muelle. */
   tech: number
   docked: boolean
+  /** (L5·49) Estilo de las barandas, las farolas, los bancos y la plaza. */
+  style: StyleId
 }
 
 const NO_PIECES: readonly (PieceId | null)[] = []
@@ -172,7 +177,7 @@ export class ParkRenderer {
     const s = this.park?.state
     const x = this.ext
     if (!s || !x) return 1
-    let n = PHASES.indexOf(this.phase) + 1 + crestRev * 8
+    let n = PHASES.indexOf(this.phase) + 1 + STYLE_IDS.indexOf(x.style) * 8 + crestRev * 32
     const e = c.key ? s.enclosures[c.key] : undefined
     if (c.key && (c.kind === 'land' || c.kind === 'aviary' || c.kind === 'lagoon')) {
       const d = this.park?.districtOf(c.key) ?? null
@@ -203,10 +208,12 @@ export class ParkRenderer {
         n = mix(n, s.level)
         n = mix(n, x.museumMask)
         n = mix(n, this.park?.minerals ?? 0)
+        n = mix(n, x.museumMask !== 0 ? cladeNumber(this.park?.exhibit ?? null) : 0)
         n = mix(n, (x.decor & 2) + this.fence(c.next) * 4)
         break
       case 'plaza':
-        n = mix(n, s.cafe * 8 + s.shop)
+        n = mix(n, s.cafe * 8 + s.shop + (s.viewpoint ? 64 : 0))
+        n = mix(n, this.park?.showcase ? SPECIES_IDS.indexOf(this.park.showcase) + 1 : 0)
         if (this.park?.honoured) for (const id of this.park.honour) n = mix(n, pieceIndex(id))
         n = mix(n, (x.decor & 1) + this.fence(c.prev) * 4 + (c.next?.kind === 'tunnel' ? 2 : 0))
         break
@@ -264,6 +271,8 @@ export class ParkRenderer {
 
   private step(c: Cell): void {
     const want = this.want(c)
+    // Todo lo que se hornea en este paso lleva el estilo elegido.
+    useStyle(this.ext?.style ?? 'timber')
     if (!c.job || c.jobSig !== want || !c.out) {
       c.out = new PlotBuilder()
       c.jobSig = want
@@ -319,6 +328,7 @@ export class ParkRenderer {
       tech: x?.tech ?? 0, docked: x?.docked ?? false,
       district, districtName: district && c.key && this.park?.isDistrictHead(c.key) ? t(`district.${district}`) : null,
       mate: c.mate, meadowName: c.mate ? t('park.meadow') : null,
+      viewpoint: s?.viewpoint ?? false, exhibit: this.park?.exhibit ?? null, showcase: this.park?.showcase ?? null,
     }
   }
 

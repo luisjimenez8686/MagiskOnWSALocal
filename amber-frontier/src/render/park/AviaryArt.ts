@@ -10,6 +10,7 @@ import { gradePhase } from '../backgrounds/biomeKit'
 import { motion } from '../Motion'
 import { hash } from '../sprites/dino/Raster'
 import type { PlotBuilder } from './PlotArt'
+import { pileRamp, styledDeck, styledRail, styleNow } from './styleArt'
 
 /**
  * Gran Aviario: un palacio de hierro blanco y cristal, tan alto como la franja, con su propio paisaje dentro
@@ -317,6 +318,7 @@ export function* aviarySteps(w: number, phase: DayPhase, seed: number, out: Plot
 function walkway(p: Painter, w: number, lit: boolean): void {
   const y = WALK
   for (let x = 14; x < w; x += 30) cable(p, x, y, x + 6, y - 46, 0, [96, 84, 76], 0.7)
+  if (styleNow() !== 'timber') return styledDeck(p, 0, w, y)
   p.begin()
   p.area(0, y, w, y + 4, (x, yy) => (yy === y ? tone(PINE, 0.7) : tone(PINE, (x % 6 === 0 ? -0.85 : 0) - (yy - y) * 0.18)))
   p.end({ ink: 0.55, shadow: 0.25 })
@@ -326,6 +328,10 @@ function walkway(p: Painter, w: number, lit: boolean): void {
 /** Barandilla de cuerda por delante del público, con sus pilotes. */
 function walkRail(p: Painter, w: number): void {
   const y = WALK
+  if (styleNow() !== 'timber') {
+    for (let x = 11; x < w; x += 44) post(p, x, y + 3, FLOOR + 4, 2, pileRamp(BARK), { end: { ink: 0.6, shadow: 0 } })
+    return styledRail(p, 0, w, y - 8, false, false)
+  }
   for (let x = 11; x < w; x += 44) post(p, x, y - 8, FLOOR + 4, 2, BARK, { kind: 'wood', end: { ink: 0.6, shadow: 0 } })
   for (let x = 11; x < w - 4; x += 44) for (const o of [-7, -4]) cable(p, x + 1, y + o, Math.min(w, x + 44), y + o, 1.6, [226, 200, 146])
 }

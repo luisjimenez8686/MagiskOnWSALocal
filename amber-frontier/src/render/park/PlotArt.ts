@@ -2,6 +2,7 @@ import type { FestivalId } from '../../game/park/Sanctuary'
 import type { PieceId } from '../../game/park/Pedestals'
 import type { DistrictId } from '../../game/park/Habitat'
 import type { PlotKind } from '../../game/park/ParkMap'
+import type { CladeId } from '../../game/progression/Cladogram'
 import type { HabitatId } from '../../game/ParkSystem'
 import type { SkeletonId } from '../../game/sanctuary/Lab'
 import type { Diet, SpeciesId } from '../../game/speciesCatalog'
@@ -66,6 +67,10 @@ export interface PlotSpec {
   /** (L5·37) Pradera Mixta: con quién lo comparte y el nombre de su rótulo. */
   readonly mate: SpeciesId | null
   readonly meadowName: string | null
+  /** (L5·43–45) Mirador Fotográfico, rama que expone el Museo esta semana y Favorito en el escaparate de la tienda. */
+  readonly viewpoint: boolean
+  readonly exhibit: CladeId | null
+  readonly showcase: SpeciesId | null
 }
 
 /** Recoge las láminas de un tramo según se terminan. */

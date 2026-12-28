@@ -1,6 +1,6 @@
 import { GAME_HEIGHT, GROUND_Y } from '../../game/config'
 import type { DayPhase } from '../../game/world/DayNightSystem'
-import { AMBER, awning, cable, CONCRETE, DARK_STEEL, LIT, OAK, PINE, post, rail, STEEL, truss, WHITE } from '../art/build'
+import { AMBER, awning, cable, CONCRETE, DARK_STEEL, LIT, OAK, PINE, post, STEEL, truss, WHITE } from '../art/build'
 import { anemone, brainCoral, branchCoral, cycad, fanCoral, fernBush, kelp, treeFern, tubes } from '../art/flora'
 import { arch, waterfall } from '../art/geo'
 import { clump, limb, mass, rock, spread } from '../art/nature'
@@ -10,6 +10,7 @@ import { rngOf } from '../backgrounds/bakeKit'
 import { hash } from '../sprites/dino/Raster'
 import { motion } from '../Motion'
 import { fan, lookOf } from './people'
+import { pileRamp, smallRail, styledDeck, styleNow } from './styleArt'
 import type { PlotBuilder } from './PlotArt'
 
 /**
@@ -208,7 +209,7 @@ function overhead(p: Painter, s: OceanSpec, lit: boolean): void {
   p.begin()
   p.area(10, foot, w - 10, foot + 3, (x, y) => (y === foot ? tone(WHITE, 0.7) : tone(STAND, (x % 16 === 0 ? -0.7 : -0.15) - (y - foot) * 0.2)))
   p.end({ ink: 0.55, shadow: 0 })
-  rail(p, 12, w - 12, foot - 5, 5, STEEL, 9, { ink: 0.35, shadow: 0 })
+  smallRail(p, 12, w - 12, foot - 5, 5, STEEL, 9)
   for (let x = 58; x < w - 30; x += 148) {
     p.begin()
     p.area(x - 3, foot - 7, x + 4, foot, (px, py) => {
@@ -477,11 +478,14 @@ function coveBack(s: OceanSpec): { cliff: Painter; palms: Painter } {
 function coveDeck(p: Painter, s: OceanSpec, lit: boolean): void {
   const foot = s.surface - 3
   const [a, b] = coveSpan(s)
-  for (let x = a + 6; x < b; x += 22) post(p, x, foot, s.surface + 9, 3, BARK, { kind: 'wood', end: { ink: 0.55, shadow: 0 } })
-  p.begin()
-  p.area(a, foot, b, foot + 3, (x, y) => (y === foot ? tone(PINE, 0.7) : tone(PINE, (x % 8 === 0 ? -0.8 : -0.1) - (y - foot) * 0.15)))
-  p.end({ ink: 0.55, shadow: 0.2 })
-  rail(p, a + 1, b - 3, foot, 6, OAK, 11, { ink: 0.35, shadow: 0 })
+  for (let x = a + 6; x < b; x += 22) post(p, x, foot, s.surface + 9, 3, pileRamp(BARK), { ...(styleNow() === 'timber' ? { kind: 'wood' as const } : {}), end: { ink: 0.55, shadow: 0 } })
+  if (styleNow() !== 'timber') styledDeck(p, a, b, foot)
+  else {
+    p.begin()
+    p.area(a, foot, b, foot + 3, (x, y) => (y === foot ? tone(PINE, 0.7) : tone(PINE, (x % 8 === 0 ? -0.8 : -0.1) - (y - foot) * 0.15)))
+    p.end({ ink: 0.55, shadow: 0.2 })
+  }
+  smallRail(p, a + 1, b - 3, foot, 6, OAK, 11)
   for (let x = a + 26; x < b - 12; x += 62) {
     post(p, x, foot - 19, foot, 1, WHITE, { end: { ink: 0.5, shadow: 0 } })
     awning(p, x - 9, x + 10, foot - 22, 4, (x >> 1) % 2 ? TEAL : ORANGE, WHITE, { stripe: 4, flare: 2, end: { ink: 0.45, shadow: 0.1 } })

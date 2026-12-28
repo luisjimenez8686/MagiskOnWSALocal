@@ -208,7 +208,7 @@ export class Renderer {
   private readonly sanct = new SanctuaryRenderer()
   private readonly park = new ParkRenderer(this.sanct)
   private readonly parkHow = { still: false, ground: false, sync: false }
-  private readonly parkExt: ParkExtras = { museumMask: 0, festival: null, dome: false, harsh: false, decor: 0, tech: 0, docked: true }
+  private readonly parkExt: ParkExtras = { museumMask: 0, festival: null, dome: false, harsh: false, decor: 0, tech: 0, docked: true, style: 'timber' }
   private readonly dolls = new SpecialistSheets(18)
   private readonly light = new SceneLight()
   private readonly turns = new Turns()
@@ -470,6 +470,7 @@ export class Renderer {
       ext.decor = w.endgame.shop.decor
       ext.tech = w.techMask
       ext.docked = docked(w.works.barter)
+      ext.style = w.livery.style
       const how = this.parkHow
       how.still = w.lowPower
       how.ground = scenery0 !== 'full'
