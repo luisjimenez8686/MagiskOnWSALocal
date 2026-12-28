@@ -51,6 +51,7 @@ import { drawAlphaHalo, drawAlphaMotes, drawCrystalGlow, drawCrystalSparks } fro
 import { EnemyStrike, StrikeBursts } from './EnemyStrike'
 import { ProjectilePool } from './ProjectilePool'
 import { CareArt } from './CareArt'
+import { GestureArt } from './park/GestureArt'
 import { ammoniteArt, curiousGlint, digArt, FLY, flyStrip, moodArt, nestArt, seaNestArt, seaTrackArt, trackArt } from './TrailArt'
 import { SafariRenderer } from './SafariRenderer'
 import { OUTLINE } from './sprites/sheet'
@@ -258,6 +259,7 @@ export class Renderer {
   private readonly favBadge: HTMLCanvasElement = favBadge()
   /** (Extra·5) Lo que piden los animales y las escenas de cuidado. */
   private readonly care = new CareArt()
+  private readonly gestures = new GestureArt()
   /** (L2·21) Destello suave 16x16 de la ventana curiosa (Calma Perfecta). */
   private readonly curiousGlint: HTMLCanvasElement = curiousGlint()
   private readonly flash = new Silhouettes()
@@ -1605,6 +1607,7 @@ export class Renderer {
   private drawPark(ctx: CanvasRenderingContext2D, w: GameWorld): void {
     const wet = (w.weather.kind === 'rain' || w.weather.kind === 'storm') && !w.park.state.dome && w.settings.weatherEnabled && w.settings.viewMode !== 'focus'
     const view = this.walkerPose
+    this.gestures.begin()
     for (const wk of w.park.walkers) {
       if (!w.park.isLive(wk) || wk.out || wk.tucked >= 1) continue
       // (16)(17) Morfo y dimorfismo: variante recoloreada (caché LRU, horneada una vez).
@@ -1626,7 +1629,7 @@ export class Renderer {
       else if (act === 'butt' && wk.pose === 'roar') anim = 'idle'
       const feeding = act === 'graze' && wk.pose === 'eat'
       const atFeeder = feeding && w.park.enclosure(wk.species)?.enrich === true
-      if (atFeeder && sheet.rows['browse'] !== undefined) anim = 'browse'
+      if ((atFeeder || GestureArt.browsing(wk)) && sheet.rows['browse'] !== undefined) anim = 'browse'
       // (15) Etapa de crecimiento: cría, juvenil, adulto o Alfa.
       const k = growth(wk.stage, sheet.frameHeight) * (act === 'circle' ? circleDepth(wk) : 1)
       const h = Math.round(sheet.frameHeight * k)
@@ -1724,8 +1727,10 @@ export class Renderer {
         }
       }
       if (wk.care !== 'none') this.care.scene(ctx, wk, top, bottom, sheet.frameWidth * k, w.time)
+      if (wk.care === 'caress') this.gestures.add(wk, sheet, k, bottom)
     }
     if (w.park.state.nursery) this.field.drawNursery(ctx, w.park)
+    this.gestures.draw(ctx, this.light, w.time)
     for (const toy of w.park.care.toys) if (toy.walker) this.care.toy(ctx, toy, w.walkerCenterY(toy.walker) - DISTRICTS.bodyH[SPECIES[toy.walker.species].size] / 2, w.time)
   }
 
@@ -1759,7 +1764,7 @@ export class Renderer {
     for (const s of w.wishes) {
       const wk = s.walker
       if (!wk || wk.wish === 'none') continue
-      const img = this.care.wish(wk.wish, wk.species)
+      const img = this.care.wish(wk.wish, wk.species, wk.baby)
       const x = Math.round(s.x + cam)
       const y = Math.round(s.y + (s.side === 0 ? Math.abs(Math.sin(w.time * 2.6)) * -3 : 0))
       // Entra creciendo y, cuando ya le queda poco, parpadea.

@@ -1,6 +1,6 @@
 import { CARE } from '../game/config'
 import type { GameWorld } from '../game/GameWorld'
-import { bondLevel, bondRatio, lovedWish, MAX_BOND } from '../game/park/Care'
+import { bondLevel, bondRatio, gestureOf, lovedWish, MAX_BOND, type GestureId } from '../game/park/Care'
 import type { ParkWalker } from '../game/ParkSystem'
 import { SPECIES, type SpeciesId } from '../game/speciesCatalog'
 import { t } from '../i18n'
@@ -11,6 +11,12 @@ import { bar, button, el, section, setText, tip } from './dom'
 interface Block {
   readonly root: HTMLElement
   update(): void
+}
+
+/** El gesto que le gusta a una especie de adulta. */
+function touch(id: SpeciesId): Exclude<GestureId, 'cub'> {
+  const g = gestureOf(id)
+  return g === 'cub' ? 'scratch' : g
 }
 
 /** Cinco corazones, encendidos hasta `n`. */
@@ -30,7 +36,7 @@ export function bondRow(world: GameWorld, id: SpeciesId): Block {
   const line = el('div', 'tb-row tb-small')
   const h = hearts()
   const loves = lovedWish(id)
-  const like = el('span', 'tb-grow tb-muted', t(`ui.care.loves.${loves === 'gift' ? 'food' : loves}`))
+  const like = el('span', 'tb-grow tb-muted', loves === 'caress' ? t(`ui.care.adores.${touch(id)}`) : t(`ui.care.loves.${loves === 'gift' ? 'food' : loves}`))
   line.append(h.root, like)
   const progress = bar('#fb7185')
   root.append(line, progress.root)
@@ -68,8 +74,9 @@ export function careBlock(world: GameWorld): Block {
       if (w && (w !== who || !icon.firstChild)) icon.replaceChildren()
       who = w
       if (!w || w.wish === 'none') return
-      setText(text, t(`ui.care.asks.${w.wish}`, { name: world.park.nickname(w.species) ?? SPECIES[w.species].name }))
-      if (!icon.firstChild) icon.append(iconImg(iconOf(w.wish, w.species)))
+      const name = world.park.nickname(w.species) ?? SPECIES[w.species].name
+      setText(text, w.wish === 'caress' ? t(`ui.care.touch.${gestureOf(w.species, w.baby)}`, { name }) : t(`ui.care.asks.${w.wish}`, { name }))
+      if (!icon.firstChild) icon.append(iconImg(iconOf(w.wish, w.species, w.baby)))
     } }
   })
   root.append(el('div', 'tb-small tb-muted', t('ui.care.hint')), total, quiet, ...rows.map((r) => r.row))

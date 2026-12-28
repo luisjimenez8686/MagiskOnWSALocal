@@ -1,7 +1,7 @@
-import { CARE, DISTRICTS, GROUND_Y, PERSONA } from '../config'
+import { CARE, DISTRICTS, GESTURE, GROUND_Y, PERSONA } from '../config'
 import { eats, type Eats } from '../paleoFacts'
 import type { EnclosureState, ParkWalker } from '../ParkSystem'
-import { SPECIES, SPECIES_IDS, type SpeciesId } from '../speciesCatalog'
+import { PLAN_OF, SPECIES, SPECIES_IDS, type SpeciesId } from '../speciesCatalog'
 import { randRange, type Rng } from '../types'
 import type { PersonaId } from './Life'
 
@@ -13,6 +13,30 @@ export type FoodKind = 'fruit' | 'meat' | 'fish' | 'bug' | 'shell'
 
 const FOOD: Readonly<Record<Eats, FoodKind>> = { plants: 'fruit', mixed: 'fruit', meat: 'meat', fish: 'fish', insects: 'bug', shells: 'shell' }
 export const foodOf = (id: SpeciesId): FoodKind => FOOD[eats(id)]
+
+/**
+ * (L5·33) El gesto de cariño de cada familia: cepillar las placas de los acorazados, abrillantar los cuernos, izar follaje
+ * a los de cuello largo, rascar el lomo a los herbívoros de dos patas, jugar a tocar la diana con los carnívoros, barro
+ * tibio para los de sangre fría, una percha a su medida para los que vuelan y quitar percebes a los del agua. A las crías
+ * de tierra, un cepillo suave.
+ */
+export type GestureId = 'plates' | 'horns' | 'browse' | 'scratch' | 'target' | 'mud' | 'perch' | 'barnacles' | 'cub'
+export const GESTURE_IDS: readonly GestureId[] = ['plates', 'horns', 'browse', 'scratch', 'target', 'mud', 'perch', 'barnacles', 'cub']
+
+export function gestureOf(id: SpeciesId, baby = false): GestureId {
+  const { diet } = SPECIES[id]
+  if (diet === 'swimmer') return 'barnacles'
+  if (diet === 'flyer') return 'perch'
+  if (baby) return 'cub'
+  switch (PLAN_OF[id]) {
+    case 'thyreophoran': return 'plates'
+    case 'ceratopsian': return 'horns'
+    case 'sauropod': return 'browse'
+    case 'crocodilian':
+    case 'synapsid': return 'mud'
+    default: return diet === 'carnivore' ? 'target' : 'scratch'
+  }
+}
 
 export const MAX_BOND: number = CARE.levels.length
 
@@ -193,14 +217,16 @@ export class CareSystem {
     w.careT = 0
     host.partWays(w)
     w.goal = NaN
-    if (w.act !== 'perch') w.act = 'none'
-    w.timer = CARE.seconds[kind]
+    // En pleno salto, primero termina de caer al agua.
+    const up = w.act === 'leap'
+    if (w.act !== 'perch' && !up) w.act = 'none'
+    if (!up) w.timer = CARE.seconds[kind]
     const { diet } = SPECIES[w.species]
     // Mira hacia donde hay sitio: allí cae la comida o va la pelota.
     if (w.x + w.dir * reachOf(w) * 1.6 > w.maxX + reachOf(w) || w.x + w.dir * reachOf(w) * 1.6 < w.minX - reachOf(w)) w.dir = w.dir === 1 ? -1 : 1
-    w.pose = 'idle'
+    if (!up) w.pose = 'idle'
     if (kind === 'play') {
-      if (diet === 'swimmer' && !w.baby) host.leap(w)
+      if (diet === 'swimmer' && !w.baby && !up) host.leap(w)
       const t = this.toys.find((q) => q.walker === null)
       if (!t) return
       t.walker = w
@@ -209,15 +235,31 @@ export class CareSystem {
       t.vx = w.dir * CARE.kick * 0.4
       t.vy = 0
       t.spin = 0
+    } else if (kind === 'caress' && diet === 'flyer') {
+      // Le ofrecen una percha a su medida un poco más adelante. Quien ya descansaba la estrena donde está.
+      if (w.perchY >= 0) w.perchX = w.x
+      else {
+        const run = SPECIES[w.species].walkSpeed * GESTURE.offer + GESTURE.glide
+        if (w.x + w.dir * run > w.maxX || w.x + w.dir * run < w.minX) w.dir = w.x < (w.minX + w.maxX) / 2 ? 1 : -1
+        w.perchX = Math.max(w.minX, Math.min(w.maxX, w.x + w.dir * run))
+        w.act = 'none'
+        w.pose = 'walk'
+      }
     } else if (diet === 'flyer' && w.act !== 'perch') w.pose = 'walk'
   }
 
   private scene(w: ParkWalker, dt: number): void {
+    if (w.act === 'leap' && w.care !== 'play') return
     w.careT += dt
     const { diet } = SPECIES[w.species]
     if (w.careT >= CARE.seconds[w.care === 'none' ? 'food' : w.care]) {
       // Se sacude el agua del baño; en lo demás, vuelve a lo suyo.
       const wet = w.care === 'bath'
+      // Se llevan la percha: vuelve al aire.
+      if (w.care === 'caress' && diet === 'flyer') {
+        w.act = 'none'
+        w.pose = 'walk'
+      }
       w.care = 'none'
       w.careT = 0
       // Deja de correr tras la pelota: si no, al llegar se pondría a comer donde no hay nada.
@@ -231,6 +273,13 @@ export class CareSystem {
     }
     // Mientras dura la escena no decide otra cosa.
     if (w.care !== 'play' && w.act !== 'leap') w.timer = Math.max(w.timer, 0.3)
+    // Con la percha en alto, baja a posarse.
+    if (w.care === 'caress' && diet === 'flyer' && w.perchY < 0 && w.careT >= GESTURE.offer) {
+      w.act = 'perch'
+      w.pose = 'idle'
+      w.settle = 0
+      w.perchY = GESTURE.rest[SPECIES[w.species].size]
+    }
     if (w.care === 'food' && w.careT > CARE.toss && w.act === 'none') w.pose = diet === 'flyer' ? 'walk' : 'eat'
     if (w.care === 'gift' && diet !== 'flyer' && w.act === 'none') w.pose = w.careT < 1.2 ? 'roar' : 'idle'
   }

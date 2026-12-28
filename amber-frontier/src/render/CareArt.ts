@@ -1,5 +1,5 @@
-import { CARE, GROUND_Y } from '../game/config'
-import { CareSystem, foodOf, reachOf, type FoodKind, type Toy, type WishKind } from '../game/park/Care'
+import { CARE, GESTURE, GROUND_Y } from '../game/config'
+import { CareSystem, foodOf, gestureOf, reachOf, type FoodKind, type Toy, type WishKind } from '../game/park/Care'
 import type { ParkWalker } from '../game/ParkSystem'
 import { FEATHERED, SPECIES, type SpeciesDef, type SpeciesId } from '../game/speciesCatalog'
 import { ball, bar } from './art/build'
@@ -38,8 +38,8 @@ export class CareArt {
   private readonly tokens = new Map<string, HTMLCanvasElement>()
 
   /** Bocadillo con lo que pide `id`. */
-  wish(kind: WishKind, id: SpeciesId): HTMLCanvasElement {
-    const icon = iconOf(kind, id)
+  wish(kind: WishKind, id: SpeciesId, baby: boolean): HTMLCanvasElement {
+    const icon = iconOf(kind, id, baby)
     let img = this.wishes.get(icon)
     if (!img) this.wishes.set(icon, img = wishBalloon(icon))
     return img
@@ -96,8 +96,10 @@ export class CareArt {
       case 'caress': {
         const img = this.heartImg ??= heartArt()
         for (let i = 0; i < 4; i++) {
-          const p = (t * 0.55 + i * 0.27) % 1
-          if (t < i * 0.35 || t > CARE.seconds.caress - 0.2) continue
+          // (L5·33) Al final de su gesto: primero el trabajo, luego el cariño.
+          const on = t - GESTURE.hearts - i * 0.35
+          const p = (on * 0.55) % 1
+          if (on < 0 || t > CARE.seconds.caress - 0.2) continue
           ctx.globalAlpha = Math.min(1, p * 6, (1 - p) * 2.4)
           ctx.drawImage(img, Math.round(w.x + (i - 1.5) * Math.min(22, width * 0.2) + Math.sin(p * 7 + i) * 4 - 4), Math.round(top + 10 - p * 30))
         }
@@ -222,11 +224,11 @@ const RATION_KEY: Readonly<Record<FoodKind, readonly string[]>> = {
 }
 
 /** Icono de cada petición (la comida depende de lo que come). */
-export function iconOf(kind: WishKind, id: SpeciesId): IconId {
+export function iconOf(kind: WishKind, id: SpeciesId, baby = false): IconId {
   switch (kind) {
     case 'food': return foodOf(id)
     case 'play': return 'ball'
-    case 'caress': return 'heart'
+    case 'caress': return `care_${gestureOf(id, baby)}`
     case 'bath': return 'brush'
     case 'gift': return 'gift'
   }

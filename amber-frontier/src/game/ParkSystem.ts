@@ -2193,11 +2193,11 @@ export class ParkSystem implements SocialHost {
     this.showTurn = turn + 1
     const star = this.showPlot?.id ?? null
     let n = 0
-    for (const w of this.walkers) if (w.species === star && !w.baby) n++
+    for (const w of this.walkers) if (w.species === star && !w.baby && w.care === 'none') n++
     if (n === 0) return
     let k = turn % n
     for (const w of this.walkers) {
-      if (w.species !== star || w.baby || k-- > 0) continue
+      if (w.species !== star || w.baby || w.care !== 'none' || k-- > 0) continue
       if (w.act !== 'leap') {
         w.goal = NaN
         this.leap(w)
@@ -2341,7 +2341,8 @@ export class ParkSystem implements SocialHost {
   pokeWalker(w: ParkWalker): void {
     // En el Oceanario, un clic pide un salto.
     if (SPECIES[w.species].diet === 'swimmer' && !w.baby) {
-      if (w.act !== 'leap') this.leap(w)
+      // Con alguien buceando a su lado, el salto espera.
+      if (w.act !== 'leap' && w.care !== 'caress') this.leap(w)
       this.wow(w.x, true)
       return
     }

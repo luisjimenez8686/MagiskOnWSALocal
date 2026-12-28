@@ -5246,7 +5246,15 @@ if (section('Lista 5 · 8. Visita a otra Reserva por código')) {
   // El migratorio de la semana sí puede cruzarse con la propia expedición, que sigue andando mientras se mira.
   const passing = guest.expedition.mods.migrant
   check('un minuto de visita no da nada de lo que se ve allí', theirs.every((id) => !guest.park.enclosure(id) && (id === passing || (!e[id].seen && e[id].photos === 0 && guest.incubator.state.dna[id] === 0))) && theirs.some((id) => id !== passing))
-  check('y la propia Reserva sigue a su ritmo', Math.abs(guest.funds / twin.funds - 1) < 0.05 && guest.park.enclosure('triceratops').count === twin.park.enclosure('triceratops').count, `${guest.funds.toFixed(0)} y ${twin.funds.toFixed(0)}`)
+  // Con una sola semilla, un cofre antes o después ya son varios puntos: se comparan ocho partidas juntas.
+  let away = guest.funds, home = twin.funds
+  for (let k = 105; k < 112; k++) {
+    const a = park5(['triceratops', 'velociraptor'], k), b = park5(['triceratops', 'velociraptor'], k)
+    a.setMode('park'); b.setMode('park'); b.visitPark(code)
+    run5(a, 60); run5(b, 60)
+    home += a.funds; away += b.funds
+  }
+  check('y la propia Reserva sigue a su ritmo', Math.abs(away / home - 1) < 0.05 && guest.park.enclosure('triceratops').count === twin.park.enclosure('triceratops').count, `${away.toFixed(0)} y ${home.toFixed(0)}`)
   check('no se guarda', !saveText(guest).includes(code) && !reopen5(guest).visit.on)
   guest.setMode('expedition')
   check('salir a la expedición la termina', !guest.visit.on)
@@ -7476,6 +7484,68 @@ if (section('Lista 5 · 32. Saludos entre recintos vecinos')) {
   check('si atienden a uno, su vecino retoma su vida', b.act !== 'greet', `${a.act} · ${b.act}`)
 }
 
+if (section('Lista 5 · 33. Gestos de vínculo de cada familia')) {
+  const { SPECIES, SPECIES_IDS, PLAN_OF, GESTURE, CARE, GESTURE_IDS } = m
+  const g = (id, baby) => m.gestureOf(id, baby)
+  const all = (f, want, baby = false) => { const l = SPECIES_IDS.filter(f); return l.length > 0 && l.every((id) => g(id, baby) === want) }
+  check('a los tireóforos se les cepillan las placas', all((id) => PLAN_OF[id] === 'thyreophoran', 'plates'))
+  check('a los de cuello largo se les iza follaje alto', all((id) => PLAN_OF[id] === 'sauropod', 'browse'))
+  check('a los que vuelan se les ofrece una percha', all((id) => SPECIES[id].diet === 'flyer', 'perch') && all((id) => SPECIES[id].diet === 'flyer', 'perch', true))
+  check('a los del agua se les quitan los percebes', all((id) => SPECIES[id].diet === 'swimmer', 'barnacles') && all((id) => SPECIES[id].diet === 'swimmer', 'barnacles', true))
+  check('a los de cuernos se les abrillantan', all((id) => PLAN_OF[id] === 'ceratopsian', 'horns'))
+  check('con los carnívoros de dos patas, siempre a distancia', all((id) => SPECIES[id].diet === 'carnivore' && PLAN_OF[id] === 'biped', 'target'))
+  check('a las crías de tierra, un cepillo suave', all((id) => SPECIES[id].diet !== 'flyer' && SPECIES[id].diet !== 'swimmer', 'cub', true))
+  check('las 108 especies tienen su gesto y todos los gestos se usan', new Set(SPECIES_IDS.flatMap((id) => [g(id, false), g(id, true)])).size === GESTURE_IDS.length)
+  check('los tiempos de la escena van en orden', 0 < GESTURE.come && GESTURE.come < GESTURE.offer && GESTURE.offer < GESTURE.hearts && GESTURE.hearts < GESTURE.go && GESTURE.go + 1 < CARE.seconds.caress)
+  // Cada escena empieza, dura lo suyo, sube el vínculo una sola vez y termina.
+  for (const [id, seed] of [['stegosaurus', 91], ['trex', 92], ['pteranodon', 93], ['microraptor', 94], ['mosasaurus', 95]]) {
+    const w = park5([id], seed, 2)
+    w.settings = { ...w.settings, parkTour: false }
+    w.weather.enabled = false
+    w.setMode('park')
+    w.park.lookAt(id)
+    run5(w, 3, NOW, 0.05)
+    const k = w.park.walkers.find((q) => q.species === id)
+    k.act = 'none'; k.goal = NaN; k.perchY = -1; k.settle = 0; k.x = (k.minX + k.maxX) / 2
+    const before = w.park.enclosure(id).trust ?? 0
+    w.park.care.want(k, 'caress')
+    w.park.care.attend(k, w.park, true, [])
+    const x0 = k.x
+    let t = 0, moved = 0, sat = 0, aired = 0, last = k.x, jump = 0
+    while (k.care === 'caress' && t < 20) {
+      w.update(0.05, NOW + t * 1000)
+      t += 0.05
+      jump = Math.max(jump, Math.abs(k.x - last))
+      last = k.x
+      moved = Math.max(moved, Math.abs(k.x - x0))
+      if (k.perchY >= 0 && k.settle >= 1) sat++
+      if (k.act === 'leap') aired++
+    }
+    const fly = SPECIES[id].diet === 'flyer'
+    check(`${id}: la escena dura ${CARE.seconds.caress} s y acaba`, Math.abs(t - CARE.seconds.caress) < 0.3, t.toFixed(2))
+    check(`${id}: ${fly ? 'se posa en la percha' : 'se queda quieto mientras lo atienden'}`, fly ? sat > 40 && jump < 4 : moved < 2, `${sat} ${moved.toFixed(1)} ${jump.toFixed(1)}`)
+    if (SPECIES[id].diet === 'swimmer') check(`${id}: no salta con alguien buceando a su lado`, aired === 0)
+    if (fly) {
+      run5(w, 1.5, NOW + 20000, 0.05)
+      check(`${id}: al acabar vuelve al aire`, k.perchY < 0 || k.act === 'perch', `${k.act} ${k.perchY}`)
+    }
+    check(`${id}: el vínculo sube`, (w.park.enclosure(id).trust ?? 0) > before)
+  }
+  // Un salto a medias termina antes de que empiece la escena: nada de caer de golpe.
+  const w = park5(['mosasaurus'], 96, 1)
+  w.setMode('park')
+  w.park.lookAt('mosasaurus')
+  run5(w, 2, NOW, 0.05)
+  const k = w.park.walkers.find((q) => q.species === 'mosasaurus')
+  w.park.care.want(k, 'caress')
+  w.park.leap(k)
+  run5(w, 0.6, NOW + 2000, 0.05)
+  w.park.care.attend(k, w.park, true, [])
+  check('en pleno salto, la escena espera a que caiga al agua', k.act === 'leap' && k.care === 'caress' && k.careT === 0)
+  run5(w, 3, NOW + 3000, 0.05)
+  check('y entonces empieza', k.act !== 'leap' && k.careT > 0.4)
+}
+
 if (section('Lista 5 · 34. Aniversario del dinosaurio')) {
   const { monthsAfter, monthsBetween, feastDue, localDay, LIFE } = m
   const day = (s) => Date.parse(`${s}T00:00:00Z`) / 86_400_000
@@ -7652,7 +7722,7 @@ if (section('8. Textos con clave numérica o de catálogo (5 idiomas)')) {
     'desvíos del camino': [...m.FORK_PICKS.flatMap((p) => [`island.${p}`, `ui.fork.tip.${p}`, `ui.fork.pay.${p}`]), ...m.FORK_PREFS.map((p) => `ui.fork.pref.${p}`)],
     'por qué andaba de noche': m.NIGHT_REASONS.map((r) => `ui.album.nightWhy.${r}`),
     'notas del Cuaderno de Parajes': m.SKETCH_KINDS.map((k) => `sketch.note.${k}`),
-    'vínculo': [...upTo(m.MAX_BOND, (n) => `bond.perk${n}`), ...m.WISH_KINDS.flatMap((k) => [`ui.care.asks.${k}`, ...(k === 'gift' ? [] : [`ui.care.loves.${k}`])])],
+    'vínculo': [...upTo(m.MAX_BOND, (n) => `bond.perk${n}`), ...m.WISH_KINDS.filter((k) => k !== 'caress').flatMap((k) => [`ui.care.asks.${k}`, ...(k === 'gift' ? [] : [`ui.care.loves.${k}`])]), ...m.GESTURE_IDS.flatMap((g) => [`ui.care.touch.${g}`, ...(g === 'cub' ? [] : [`ui.care.adores.${g}`])])],
     'santuario avanzado': [...m.DISTRICT_IDS.map((k) => `district.${k}`), 'facility.nursery', 'facility.clinic', 'toast.nurseryBuilt', 'toast.clinicBuilt'],
     'tareas del día': m.DAILY_KINDS.map((k) => `daily.${k}`),
     'eventos de oleada': [...m.WAVE_EVENT_KINDS, 'fever', 'pair'].flatMap((k) => [`wave.${k}.name`, `wave.${k}.text`]),

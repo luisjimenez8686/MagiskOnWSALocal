@@ -740,7 +740,7 @@ export const CARE = {
   squadLevel: 5,
   squadMult: 1.25,
   /** Duración de cada escena (s) y vuelo de lo que se le lanza. */
-  seconds: { food: 4.6, play: 7, caress: 3.4, bath: 4.2, gift: 2.2 },
+  seconds: { food: 4.6, play: 7, caress: 8.4, bath: 4.2, gift: 2.2 },
   toss: 0.7,
   /** Espera (s) de las escenas del recinto mientras se atiende a uno. */
   holdScene: 2,
@@ -874,6 +874,23 @@ export const PARK_CAM = {
   fade: 0.9,
   /** Solo se mueven los animales a menos de tantas pantallas de la vista. */
   live: 0.4,
+} as const
+
+/**
+ * (L5·33) Gestos de vínculo de cada familia: lo que tarda en llegar quien cuida (s) y desde dónde (px), cuándo salen los
+ * corazones y cuándo se marcha. `rest`: altura (px) a la que ofrece la percha a los que vuelan, según su talla.
+ */
+export const GESTURE = {
+  come: 1.5,
+  walk: 46,
+  hearts: 5,
+  go: 6.9,
+  /** Con los que vuelan: cuándo está la percha en alto (s) y desde cuántos px bajan a ella. */
+  offer: 1.7,
+  glide: 40,
+  /** Cuánto baja (px) el suelo donde pisa respecto del de los animales: trabaja por delante. */
+  front: 5,
+  rest: { small: 58, medium: 64, large: 74, huge: 80 },
 } as const
 
 /** Vida dentro de cada recinto. */

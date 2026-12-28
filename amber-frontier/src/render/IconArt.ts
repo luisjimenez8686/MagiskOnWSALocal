@@ -3,6 +3,7 @@ import { createCanvas, ctx2d, px, type Ctx2D } from './sprites/pixelArt'
 import type { DroneMode, RelicId } from '../game/crew/FieldCrew'
 import type { DestinationKind } from '../game/ExpeditionSystem'
 import { isNewFind, type NewFindId } from '../game/progression/UniqueSystem'
+import { CARE_ICONS, isCareIcon, type CareIconId } from './careIcons'
 import { isMineIcon, MINE_ICONS, type MineIconId } from './mineIcons'
 import { isSkyIcon, SKY_ICONS, type SkyIconId } from './skyIcons'
 import { isWorkIcon, WORK_ICONS, type WorkIconId } from './workIcons'
@@ -39,6 +40,7 @@ export type IconId =
   | WorkIconId
   | MineIconId
   | SkyIconId
+  | CareIconId
 
 /** (L5·31–32) Dibujos de 12×12 para los bocadillos de los animales: amistad, rivalidad, recelo, curiosidad y foto. */
 export const SOCIAL_GLYPH = {
@@ -54,7 +56,7 @@ const O = '#1a1c2c'
 
 type FindIcon = `find_${NewFindId}`
 
-const DRAW: Readonly<Record<Exclude<IconId, FindIcon | WorkIconId | MineIconId | SkyIconId>, (ctx: Ctx2D) => void>> = {
+const DRAW: Readonly<Record<Exclude<IconId, FindIcon | WorkIconId | MineIconId | SkyIconId | CareIconId>, (ctx: Ctx2D) => void>> = {
   // ---- estaciones de campo (HUD y Mapa)
   station_excavation: (ctx) => {
     // Pico de excavación clavado en un bloque con un hueso asomando.
@@ -1710,6 +1712,7 @@ function drawIcon(id: IconId, ctx: Ctx2D): void {
   } else if (isWorkIcon(id)) WORK_ICONS[id](ctx)
   else if (isMineIcon(id)) MINE_ICONS[id](ctx)
   else if (isSkyIcon(id)) SKY_ICONS[id](ctx)
+  else if (isCareIcon(id)) CARE_ICONS[id](ctx)
   else DRAW[id](ctx)
 }
 
