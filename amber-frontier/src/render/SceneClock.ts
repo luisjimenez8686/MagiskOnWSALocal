@@ -1,12 +1,12 @@
 import { SKY_FADE } from '../game/config'
 import type { GameWorld } from '../game/GameWorld'
 import { AMBER, DARK_STEEL, OAK } from './art/build'
-import { clamp, Painter, ramp, rgb, tone } from './art/Painter'
+import { Painter, ramp, rgb, tone } from './art/Painter'
 import type { SceneLight } from './SceneLight'
 import { createCanvas, ctx2d } from './sprites/pixelArt'
 
-/** (L5·71) De qué cuelga el cartelito cuando no se ve el Laboratorio: de un globo o de dos cuerdas (la mina, bajo el agua). */
-export type ClockMount = 'balloon' | 'rope'
+/** (L5·71) De qué cuelga el cartelito cuando no se ve el Laboratorio: de un dirigible o de dos cuerdas (la mina, bajo el agua). */
+export type ClockMount = 'blimp' | 'rope'
 
 /** Cifras de 5×7 (la hora) y de 4×5 (la cuenta atrás), con los dos puntos y la pausa. */
 const BIG = [
@@ -27,10 +27,13 @@ const PAUSE = 11
 const W = 42
 const H = 13
 const H_TALL = 21
-const BALLOON_W = 22
-const BALLOON_H = 24
-/** Cuerdas del globo al cartel. */
-const ROPES = 7
+/** El dirigible: globo y, debajo, la barquilla. */
+const HULL_W = 72
+const HULL_H = 27
+const BLIMP_W = 82
+const BLIMP_H = 33
+/** Hélice, detrás de la barquilla. */
+const PROP_X = 35
 
 function glyphs(list: readonly string[], w: number, color: string): HTMLCanvasElement {
   const rows = list[0]?.split(' ').length ?? 0
@@ -71,24 +74,39 @@ function legs(): HTMLCanvasElement {
   return p.canvas()
 }
 
-const SILK = ramp('#f3e6c8', 0.9, '#8a6a70', '#ffffff')
+const SILK = ramp('#f0e2c4', 0.9, '#7d6272', '#ffffff')
 const SILK_B = ramp('#e2913a', 0.95, '#7a2c2a', '#ffe9a8')
 
-/** El globo: gajos crema y ámbar, faldón y argolla. */
-function balloon(): HTMLCanvasElement {
-  const p = new Painter(BALLOON_W + 2, BALLOON_H + 2)
-  const cx = BALLOON_W / 2 + 0.5
+/**
+ * El dirigible: globo alargado de lona crema con el morro, la cola y una franja ámbar, timones y una barquilla pequeña. Lleva
+ * el cartel en el costado, así que ocupa poco alto y vuela por encima de las cabezas.
+ */
+function blimp(): HTMLCanvasElement {
+  const p = new Painter(BLIMP_W, BLIMP_H)
+  const cx = BLIMP_W / 2 + 3
+  const cy = HULL_H / 2 + 0.5
   p.begin()
-  p.area(0, 0, BALLOON_W + 2, BALLOON_H, (x, y) => {
-    const v = (y - 10.5) / 10
-    // Redondo arriba y recogido hacia la boca.
-    const r = v < 0 ? 10.4 * Math.sqrt(Math.max(0, 1 - v * v)) : 10.4 * Math.sqrt(Math.max(0, 1 - (v * 0.82) ** 2)) * (1 - v * v * 0.42)
-    const u = (x - cx) / Math.max(0.5, r)
-    if (Math.abs(u) > 1 || y > 21) return null
-    const gore = Math.floor((Math.asin(clamp(u, -1, 1)) / Math.PI + 0.5) * 7)
-    return tone(gore % 2 ? SILK_B : SILK, 0.42 - (u + 0.35) * 0.55 - Math.max(0, v) * 0.45)
+  // Timones: uno arriba, otro abajo y el de costado, por delante del globo.
+  p.area(0, 0, 16, HULL_H + 2, (x, y) => {
+    const up = y < cy ? cy - y : y - cy
+    return up > 4 && up < 13 && x > 1 + (13 - up) * 0.5 - (up > 10 ? 1 : 0) && x < 15 - (up - 4) * 0.35 ? tone(SILK_B, (y < cy ? 0.25 : -0.3) - (15 - x) * 0.02) : null
   })
-  p.rect(cx - 3, 21, 6, 2, tone(DARK_STEEL, 0.1))
+  p.area(4, 0, BLIMP_W, HULL_H + 1, (x, y) => {
+    const u = (x + 0.5 - cx) / (HULL_W / 2)
+    // La cola se afina más que el morro.
+    const r = (HULL_H / 2) * Math.pow(Math.max(0, 1 - Math.pow(Math.abs(u), u < 0 ? 2 : 2.6)), 0.5)
+    const v = (y + 0.5 - cy) / Math.max(0.5, r)
+    if (Math.abs(u) > 1 || Math.abs(v) > 1) return null
+    const band = u > 0.86 || u < -0.8 || Math.abs((y + 0.5 - cy) / (HULL_H / 2)) < 0.09
+    // Costuras de los gajos, que siguen la curva.
+    const seam = Math.abs(((v * 2.5 + 10) % 1) - 0.5) > 0.44 ? -0.12 : 0
+    return tone(band ? SILK_B : SILK, 0.4 - (v + 0.35) * 0.62 + seam - Math.max(0, -u - 0.6) * 0.4)
+  })
+  p.area(3, cy - 2, 17, cy + 3, (x, y) => (x > 4 + Math.abs(y - cy) ? tone(SILK_B, 0.05 - (y - cy) * 0.12) : null))
+  // Barquilla con sus ventanillas.
+  p.rect(cx - 9, HULL_H, 19, 1, tone(DARK_STEEL, 0.1))
+  p.area(cx - 8, HULL_H + 1, cx + 9, BLIMP_H - 1, (x, y) => (y - HULL_H > 3 && (x < cx - 6 || x > cx + 7) ? null : tone(OAK, 0.25 - (y - HULL_H) * 0.16)))
+  for (let k = 0; k < 4; k++) p.rect(cx - 5 + k * 4, HULL_H + 2, 2, 1, tone(AMBER, 0.75))
   p.end({ ink: 0.65, shadow: 0.25 })
   return p.canvas()
 }
@@ -107,7 +125,7 @@ function pair(ctx: CanvasRenderingContext2D, img: HTMLCanvasElement, w: number, 
 export class SceneClock {
   private readonly small = board(H)
   private readonly tall = board(H_TALL)
-  private readonly bag = balloon()
+  private readonly ship = blimp()
   private readonly legs = legs()
   private readonly digits = glyphs(BIG, 5, '#ffd98a')
   private readonly left = glyphs(SMALL, 4, '#7fe6d6')
@@ -135,22 +153,21 @@ export class SceneClock {
     this.panel(ctx, w, light, x, y)
   }
 
-  /** `x` = centro del cartel, `y` = borde de arriba de lo que se dibuja (globo, cuerdas o cartel). */
+  /** `x` = centro del cartel, `y` = borde de arriba de lo que se dibuja (dirigible, cuerdas o cartel). */
   draw(ctx: CanvasRenderingContext2D, w: GameWorld, light: SceneLight, mount: ClockMount, x: number, y: number): void {
     if (this.a <= 0) return
     ctx.globalAlpha = this.a
-    if (mount === 'balloon') {
+    if (mount === 'blimp') {
       // Se mece despacio, sin salirse de su sitio.
       x += Math.round(Math.sin(w.time * 0.32) * 4)
       y += Math.round(Math.sin(w.time * 0.55) * 1.6)
-      ctx.drawImage(light.of(this.bag), x - BALLOON_W / 2 - 1, y)
-      ctx.fillStyle = this.rope
-      for (let k = 0; k <= ROPES; k++) {
-        const s = Math.round((k / ROPES) * (W / 2 - 6))
-        ctx.fillRect(x - 3 - s, y + BALLOON_H - 1 + k, 1, 1)
-        ctx.fillRect(x + 2 + s, y + BALLOON_H - 1 + k, 1, 1)
-      }
-      y += BALLOON_H + ROPES - 1
+      const left = x - BLIMP_W / 2 - 3
+      ctx.drawImage(light.of(this.ship), left, y)
+      // La hélice de la barquilla.
+      const spin = (w.time * 9) % 2 < 1
+      ctx.fillStyle = 'rgba(214, 222, 232, 0.75)'
+      ctx.fillRect(left + PROP_X, y + BLIMP_H - (spin ? 7 : 5), 1, spin ? 6 : 2)
+      y += Math.round((HULL_H - (w.pomodoro.state === 'idle' ? H : H_TALL)) / 2) - 1
     } else if (mount === 'rope') {
       ctx.fillStyle = this.rope
       ctx.fillRect(x - W / 2 + 6, SKY_FADE, 1, y + 1 - SKY_FADE)

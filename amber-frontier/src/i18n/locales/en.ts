@@ -4271,7 +4271,7 @@ export const en: Dictionary = {
   "hover.spot": "A clearing around it",
   "ui.set.hoverNote": "Only where there is nothing to click. The clearing lets you see what is behind the cursor without dimming the rest.",
   "ui.set.clock": "Clock in the scene",
-  "ui.set.clockNote": "A little sign with the time on the Lab's front or hanging from a balloon. With a Pomodoro running, the time left as well.",
+  "ui.set.clockNote": "A little sign with the time: on the Lab's front or on the side of an airship. With a Pomodoro running, the time left as well.",
   "ui.set.softNight": "Office night (9 PM – 6 AM)",
   "ui.set.softNightNote": "At night it lowers the brightness and softens lightning, camera flashes and headlights.",
   "ui.set.batteryNote": "When unplugged: 15 FPS, no particles, lighter storms and music with fewer voices. Back on mains power, everything returns.",

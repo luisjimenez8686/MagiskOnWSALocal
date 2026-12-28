@@ -3,7 +3,7 @@ import type { GameWorld } from '../game/GameWorld'
 import type { ParkWalker } from '../game/ParkSystem'
 import { SPECIES } from '../game/speciesCatalog'
 import { ground, tuft } from './art/nature'
-import { clamp, Painter, ramp, rgb, tone } from './art/Painter'
+import { bayer, clamp, Painter, ramp, rgb, tone } from './art/Painter'
 import { FieldArt } from './FieldArt'
 import type { SceneLight } from './SceneLight'
 import { variantSheet } from './sprites/DinoVariants'
@@ -29,6 +29,9 @@ const GRASS = ramp('#5f9a3f', 0.95, '#1f4438', '#dcef8e')
 const EARTH = ramp('#7a5a3c', 0.85, '#38283a', '#d8b88a')
 const PEBBLE = ramp('#a39c94', 0.8)
 const SEA = ramp('#2f8fb0', 0.9, '#123a63', '#c8f6ff')
+const SAND = ramp('#c9a873', 0.8, '#4a5a78', '#f2e2b4')
+const KELP = ramp('#3f8f62', 0.95, '#123f4a', '#b4e08a')
+const CORAL = ramp('#d8727a', 0.9, '#5a2c58', '#ffc9b0')
 
 /** Prado: hierba con tréboles y alguna flor sobre un dedo de tierra. */
 function meadow(): HTMLCanvasElement {
@@ -53,7 +56,15 @@ function sea(): HTMLCanvasElement {
   for (let y = 0; y < p.h; y++) for (let x = 0; x < TILE; x++) {
     const v = y / p.h
     const ray = Math.sin(((x + y * 0.7) / TILE) * Math.PI * 2 * 11) * 0.5 + Math.sin(((x + y * 0.5) / TILE) * Math.PI * 2 * 27) * 0.5
-    p.put(x, y, tone(SEA, 0.42 - v * 0.95 + Math.max(0, ray) * 0.22 * (1 - v)), 0.62 + v * 0.3)
+    p.put(x, y, tone(SEA, 0.42 - v * 0.95 + Math.max(0, ray) * 0.22 * (1 - v) + (bayer(x, y) - 0.5) * 0.2), 0.62 + v * 0.3)
+  }
+  // El fondo: arena con ondas, algas y algún coral.
+  const bed = p.h - MINI_STRIP.soil
+  ground(p, (x) => bed + Math.sin((x / TILE) * Math.PI * 2 * 9) * 1.2, p.h, SAND, { stones: PEBBLE, stoneAmount: 0.06, seed: 5 })
+  for (let i = 0; i < 30; i++) {
+    const x = Math.round(noiseHash(i, 15) * TILE)
+    if (i % 4 === 0) tuft(p, x, bed + 2, 7 + noiseHash(i, 17) * 4, 5, CORAL, i + 9, { spread: 1.1 })
+    else tuft(p, x, bed + 2, 9 + noiseHash(i, 17) * 14, 4, KELP, i + 9, { spread: 0.45 })
   }
   return p.canvas()
 }
@@ -137,6 +148,7 @@ export class MiniStrip {
       const off = Math.round((time * 7) % TILE)
       for (let x = 0; x < width; x += TILE) ctx.drawImage(deep, x, SEA_Y)
       this.animal(ctx, w, wk, light, 'sea')
+      this.bubbles(ctx, time, width)
       for (let x = -off; x < width; x += TILE) ctx.drawImage(waves, x, SEA_Y - 3)
     } else {
       const land = light.of((this.land ??= meadow()))
@@ -152,6 +164,21 @@ export class MiniStrip {
     ctx.drawImage(this.edge, 0, 0, FADE, 1, 0, 0, FADE, MINI_H)
     ctx.restore()
     ctx.globalCompositeOperation = 'source-over'
+  }
+
+  /** Burbujas que suben sueltas desde el fondo. */
+  private bubbles(ctx: CanvasRenderingContext2D, time: number, width: number): void {
+    ctx.fillStyle = '#d8fbff'
+    const n = Math.ceil(width / 170)
+    for (let i = 0; i < n; i++) {
+      const t = time * 0.16 + i * 0.37
+      const k = t % 1
+      const x = ((i * 389 + Math.floor(t) * 211) % width) + Math.sin(time * 1.7 + i) * 2
+      ctx.globalAlpha = Math.min(1, k * 6, (1 - k) * 6) * 0.7
+      const r = i % 3 === 0 ? 3 : 2
+      ctx.fillRect(Math.round(x), Math.round(FEET - k * (FEET - SEA_Y - 4)), r, r)
+    }
+    ctx.globalAlpha = 1
   }
 
   private shadow(ctx: CanvasRenderingContext2D, x: number, r: number, a: number): void {

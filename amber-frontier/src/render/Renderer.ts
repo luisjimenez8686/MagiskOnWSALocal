@@ -422,12 +422,12 @@ export class Renderer {
     this.sign.step(w.time, w.settings.sceneClock && free && !busy)
     const small = width < SMALL_SCENE
     const under = Math.ceil(Math.max(this.hudBottom, this.navBottom))
-    this.sign.draw(ctx, w, this.light, mount, Math.round(width * (small ? 0.5 : 0.42)), Math.max(SKY_FADE + (mount === 'balloon' ? 2 : 10), small ? under + 1 : 0))
+    this.sign.draw(ctx, w, this.light, mount, Math.round(width * (small ? 0.5 : 0.42)), Math.max(SKY_FADE + (mount === 'blimp' ? 2 : 10), small ? under + 1 : 0))
   }
 
-  /** Qué lo sostiene en la isla: un globo o, bajo el agua, dos cuerdas desde la superficie. */
+  /** Qué lo sostiene en la isla: un dirigible o, bajo el agua, dos cuerdas desde la superficie. */
   private static mountOf(sea: boolean): ClockMount {
-    return sea ? 'rope' : 'balloon'
+    return sea ? 'rope' : 'blimp'
   }
 
   draw(ctx: CanvasRenderingContext2D, w: GameWorld): void {
@@ -525,7 +525,7 @@ export class Renderer {
           ctx.restore()
           this.light.set(phase, 1)
         }
-        this.hangClock(ctx, w, width, 'balloon')
+        this.hangClock(ctx, w, width, 'blimp')
         this.sky.drawFront(ctx, w, width, scenery, bare, this.clean)
       } else if (!w.mineVisit.below) this.drawSurface(ctx, w, width, w.view.px, dt)
       else {
@@ -597,7 +597,7 @@ export class Renderer {
         const near = LAB_CLOCK_X + CLOCK_W > cam && LAB_CLOCK_X - CLOCK_W < cam + width && !how.ground
         if (near && s.sceneClock && !this.clean) this.sign.wall(ctx, w, this.light, LAB_CLOCK_X, LAB_CLOCK_Y)
         ctx.translate(cam, 0)
-        this.hangClock(ctx, w, width, 'balloon', !(near && LAB_CLOCK_X - CLOCK_W / 2 >= cam && LAB_CLOCK_X + CLOCK_W / 2 <= cam + width))
+        this.hangClock(ctx, w, width, 'blimp', !(near && LAB_CLOCK_X - CLOCK_W / 2 >= cam && LAB_CLOCK_X + CLOCK_W / 2 <= cam + width))
         ctx.translate(-cam, 0)
       }
       this.meals.draw(ctx, w.park, w.time)
@@ -763,7 +763,7 @@ export class Renderer {
     const back = w.scenePhase
     if (this.backPhase !== back && this.bg.settled && (w.mode === 'expedition' ? this.scape.warm(w.expedition.biome, back) : this.bg.warm('park', phase, parkScene(w.park.state.level, w.park.state.clinic)))) this.backPhase = back
     this.base.draw(ctx, w, this.vehicles, s.sceneryOpacity, scenery !== 'full')
-    this.hangClock(ctx, w, width, 'balloon', this.restSeen > NOTICE_TIME)
+    this.hangClock(ctx, w, width, 'blimp', this.restSeen > NOTICE_TIME)
     this.fade.after(ctx)
     this.drawEdges(ctx, width)
     this.veil(ctx, width, GAME_HEIGHT, dt)
@@ -778,7 +778,7 @@ export class Renderer {
   private drawVoyage(ctx: CanvasRenderingContext2D, w: GameWorld, width: number, phase: DayPhase, scenery: SceneryMode, dt: number): void {
     this.scape.warm(w.expedition.biome, phase)
     this.sea.draw(ctx, w, width, phase, w.settings.sceneryOpacity, scenery !== 'full')
-    this.hangClock(ctx, w, width, 'balloon')
+    this.hangClock(ctx, w, width, 'blimp')
     this.fade.after(ctx)
     this.drawEdges(ctx, width)
     this.veil(ctx, width, GAME_HEIGHT, dt)

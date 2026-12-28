@@ -4271,7 +4271,7 @@ export const fr: Dictionary = {
   "hover.spot": "Une éclaircie autour",
   "ui.set.hoverNote": "Seulement là où il n'y a rien à cliquer. L'éclaircie laisse voir ce qu'il y a derrière le curseur sans éteindre le reste.",
   "ui.set.clock": "Horloge dans la scène",
-  "ui.set.clockNote": "Une petite pancarte avec l'heure sur la façade du Labo ou suspendue à un ballon. Pendant un Pomodoro, le temps restant aussi.",
+  "ui.set.clockNote": "Une petite pancarte avec l'heure : sur la façade du Labo ou au flanc d'un dirigeable. Pendant un Pomodoro, le temps restant aussi.",
   "ui.set.softNight": "Nuit de bureau (21 h – 6 h)",
   "ui.set.softNightNote": "La nuit, baisse la luminosité et adoucit éclairs, flashs d'appareil photo et phares.",
   "ui.set.batteryNote": "Débranché : 15 FPS, sans particules, orages plus légers et musique avec moins de voix. De retour sur secteur, tout revient.",

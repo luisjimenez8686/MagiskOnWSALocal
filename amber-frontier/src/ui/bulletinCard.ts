@@ -35,7 +35,7 @@ export function bulletinCard(r: FocusReport, close: () => void): HTMLElement {
   const main = el('div', 'week-main')
   const text = el('div', 'tb-grow tb-col')
   const total = el('div', 'week-total')
-  total.append(el('span', 'week-hours', formatMinutes(r.seconds)), document.createTextNode(` ${t('ui.week.focus')}`))
+  total.append(el('span', 'week-hours', formatMinutes(r.seconds)), document.createTextNode(t('ui.week.focus')))
   text.append(total)
   // Se compara solo para bien: si fue menos, se dice cuánto fue y ya está.
   if (r.before >= 60) text.append(el('div', r.seconds > r.before ? 'tb-small tb-good' : 'tb-small tb-muted', r.seconds > r.before ? t('ui.week.more', { t: formatMinutes(r.seconds - r.before) }) : t('ui.week.less', { t: formatMinutes(r.before) })))

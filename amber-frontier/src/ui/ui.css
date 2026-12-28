@@ -1292,7 +1292,8 @@ html.photo .doctor-card { display: none; }
 .hud-pop .tb-row { flex-wrap: nowrap; justify-content: flex-start; }
 .hud-pop .tb-row > .tb-small { white-space: nowrap; margin-right: 2px; }
 .hud-chain { min-width: 26px; justify-content: center; font-variant-numeric: tabular-nums; }
-html.snug .hud-pop-box > .tb-row { flex-wrap: wrap; }
+html.snug .hud-pop { width: max-content; }
+html.snug .hud-pop-box > .tb-row { flex-wrap: wrap; max-width: 196px; }
 
 /* ---- (L5·73) Boletín de los lunes ---- */
 .week-card { display: flex; flex-direction: column; gap: 5px; background: var(--slate-2); border: 1px solid var(--gold-line); border-radius: 4px; padding: 6px 8px; margin-bottom: 6px; }
@@ -1301,7 +1302,7 @@ html.snug .hud-pop-box > .tb-row { flex-wrap: wrap; }
 .week-close:hover { border-color: var(--amber); color: var(--amber); }
 .week-main { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; align-items: end; }
 .week-main > .tb-grow { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
-.week-total { font-size: 10px; color: var(--ink); }
+.week-total { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 5px; font-size: 10px; color: var(--ink); }
 .week-hours { font-size: 17px; line-height: 1.05; font-weight: bold; color: var(--amber); font-variant-numeric: tabular-nums; }
 .week-best, .week-stat { display: inline-flex; align-items: center; gap: 4px; }
 .week-stat { white-space: nowrap; }
