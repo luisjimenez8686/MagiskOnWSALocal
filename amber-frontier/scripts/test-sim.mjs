@@ -9039,6 +9039,13 @@ if (section('Lista 5 · 72. Focos encadenados y 77. Pausa y atajos')) {
 }
 
 if (section('Lista 5 · 73. Boletín semanal de enfoque')) {
+  // Racha, resumen y boletín cuentan el mismo día: el del reloj de la partida, nunca otro.
+  const clock = newWorld(73)
+  clock.update(0.1, NOW)
+  clock.noteRescue()
+  const at = m.dateKey(new Date(NOW))
+  check('un rescate cuenta para el día del reloj de la partida', clock.streak.state.lastCompletedDate === at || clock.streak.state.todayDate === at, `${clock.streak.state.lastCompletedDate} / ${clock.streak.state.todayDate}`)
+  check('y el resumen lo apunta ese mismo día', clock.dayLog.days.some((d) => d.day === at && d.rescued === 1), JSON.stringify(clock.dayLog.days))
   const day = (d, h = 10) => new Date(2026, 5, d, h)      // 1, 8, 15 y 22 de junio de 2026 son lunes.
   const focus = [
     { day: '2026-05-27', secs: [1200, 0, 0, 0] },
@@ -9131,6 +9138,7 @@ if (section('Lista 5 · 74. Horario tranquilo')) {
 if (section('Lista 5 · 76. Cinta mínima y 78. Claro del cursor')) {
   const { MiniWalk, MINI_STRIP, STRIP_HEIGHTS } = m
   check('48 px, la primera de la lista y nunca la de serie', STRIP_HEIGHTS.mini === 48 && m.STRIP_SIZES[0] === 'mini' && m.DEFAULT_STRIP !== 'mini')
+  check('la guía del principio, que la cinta oculta, no encoge la Tableta', /html\.snug:not\(\.mini\):has\(\.coach[^{]*\{ height: 178px/.test(readFileSync(path.join(root, 'src/ui/ui.css'), 'utf8')))
   check('recuerda a qué tamaño volver', m.parseSettings({ strip: 'mini', stripBack: 'huge' }).stripBack === 'huge' && ['mini', 'xl', null].every((x) => m.parseSettings({ stripBack: x }).stripBack === m.DEFAULT_STRIP))
   // El paseo: siempre dentro, sin saltos, sin patinar y con vida propia (una hora de cada uno).
   const STEPS = 72000, full = STEPS * 0.05 * 14

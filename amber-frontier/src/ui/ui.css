@@ -751,7 +751,7 @@ html.snug .isle-nav.trip:not(.mine-nav) > .level-dial, html.snug .isle-nav.away:
 .coach.hidden { display: none; }
 /* En una ventana pequeña no cabe al lado de la Tableta: va donde ella y, si está abierta, encima, con la Tableta más baja. */
 html.snug .coach { left: 8px; }
-html.snug:has(.coach:not(.hidden)) .tablet:not([hidden]):not(.tb-dialog) { height: 178px; }
+html.snug:not(.mini):has(.coach:not(.hidden)) .tablet:not([hidden]):not(.tb-dialog) { height: 178px; }
 html.snug:has(.tablet:not([hidden])) .coach { width: 360px; bottom: calc((var(--strip, 140px) + 4px) / var(--ui-scale, 1) + 184px); }
 html.snug.edge-top:has(.tablet:not([hidden])) .coach { bottom: auto; top: calc((var(--strip, 140px) + 4px) / var(--ui-scale, 1) + 184px); }
 .coach-step { color: var(--info); font-weight: bold; }
