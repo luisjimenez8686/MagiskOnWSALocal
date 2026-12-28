@@ -7,6 +7,7 @@ import { FLYER_ALTITUDE, SWIM_ALTITUDE, type GameWorld } from '../game/GameWorld
 import { cubGap } from '../game/RescuePair'
 import type { DayPhase } from '../game/world/DayNightSystem'
 import { docked } from '../game/sanctuary/Barter'
+import { drawFlake } from './FlakeArt'
 import { IslandRenderer } from './IslandRenderer'
 import { titleUp } from './LevelSign'
 import { ISLE_GONE, SkyRenderer } from './sky/SkyRenderer'
@@ -1964,6 +1965,10 @@ export class Renderer {
   private drawParticles(ctx: CanvasRenderingContext2D, w: GameWorld): void {
     const off = w.mode === 'expedition' ? w.view.px : 0
     for (const p of w.particles.particles) {
+      if (p.look !== 'dot') {
+        drawFlake(ctx, p, (p.x | 0) - off)
+        continue
+      }
       ctx.globalAlpha = Math.max(0, 1 - p.age / p.life)
       ctx.fillStyle = p.color
       ctx.fillRect((p.x | 0) - off, p.y | 0, p.size, p.size)

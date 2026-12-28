@@ -3357,8 +3357,9 @@ export class GameWorld {
 
   /** (L5·86) Cómo viaja ahora el equipo de un piso a otro, si se está viendo. */
   get riding(): 'down' | 'up' | 'heli' | null {
-    if (this.mineShown && this.mineVisit.phase === 'ride') return this.mineVisit.sinking ? 'down' : 'up'
-    return this.skyShown && this.skyVisit.phase === 'ride' ? 'heli' : null
+    if (this.mode !== 'expedition' || this.hidden || this.resting) return null
+    if (this.mineVisit.phase === 'ride') return this.mineVisit.sinking ? 'down' : 'up'
+    return this.skyVisit.phase === 'ride' ? 'heli' : null
   }
 
   /**
@@ -3369,7 +3370,10 @@ export class GameWorld {
     if (this.hidden || isCalm(this.settings) || this.settings.strip === 'mini' || this.visit.on || this.time - this.cheered < CELEBRATE.gap) return false
     this.cheered = this.time
     const off = this.mode === 'expedition' ? this.view.px : 0
-    this.particles.petals(x + off, 62, CELEBRATE.spread, what === 'species' ? PETALS : AMBER_DROPS, this.lowPower || this.softLight ? CELEBRATE.few : CELEBRATE.petals)
+    // La Tableta está en una punta de la barra: la lluvia se arrima hacia dentro para que caiga entera en la escena.
+    const at = Math.max(CELEBRATE.spread, Math.min(this.width - CELEBRATE.spread, x)) + off
+    const species = what === 'species'
+    this.particles.petals(at, 62, CELEBRATE.spread, species ? PETALS : AMBER_DROPS, this.lowPower || this.softLight ? CELEBRATE.few : CELEBRATE.petals, species ? 'petal' : 'amber')
     return true
   }
 
@@ -8679,8 +8683,8 @@ const CLOCK_SLACK = 5 * 60_000
 const AMBER_CHIPS: readonly string[] = ['#f59e0b', '#fde68a', '#fffbeb']
 const BONE_CHIPS: readonly string[] = ['#e7e0cf', '#c9bfa6', '#b98a5a']
 /** (L5·87) Una especie nueva: pétalos de magnolia y alguna chispa dorada. Un esqueleto entero: gotas de ámbar. */
-const PETALS: readonly string[] = ['#fbcfe8', '#fdf2f8', '#f9a8d4', '#fde68a']
-const AMBER_DROPS: readonly string[] = ['#fbbf24', '#f59e0b', '#fde68a', '#b45309']
+const PETALS: readonly string[] = ['#f9a8d4', '#fbe3ef', '#f472b6', '#fbcfe8']
+const AMBER_DROPS: readonly string[] = ['#f59e0b', '#fbbf24', '#d97706', '#f8b13c']
 const WOOD_DUST: readonly string[] = ['#d8a86a', '#a8713e']
 const EMBERS: readonly string[] = ['#fde047', '#fb923c', '#fff7cc']
 const CAVE_COLOR = { crystal: '#c4b5fd', fungi: '#86efac', spring: '#7dd3fc', ember: '#fdba74', lake: '#5eead4', amber: '#fbbf24' } as const

@@ -81,6 +81,7 @@ const MODULES = [
   'src/game/text', 'src/game/paleoFlora', 'src/game/paleoTime', 'src/game/DailyQuizSystem', 'src/game/continents', 'src/game/SafariStrip', 'src/game/sanctuary/pieceGuide',
   'src/game/crew/SquadLife', 'src/game/crew/PetStroll', 'src/render/people/emotes', 'src/ui/livePortrait', 'src/render/people/kits',
   'shared/csv', 'src/game/PomodoroSystem', 'src/game/FocusReportSystem', 'src/game/wellbeing/QuietHours', 'src/game/wellbeing/focusRows', 'src/game/MiniWalk', 'src/render/softLight', 'src/render/LevelSign', 'src/ui/quietBlock',
+  'src/audio/Limiter', 'src/audio/places', 'src/audio/effects', 'src/audio/SoundSystem', 'src/audio/AmbientSoundscape', 'src/game/audio/FarVoices', 'src/game/park/ParkChoir', 'src/ui/NowPlaying',
 ]
 if (isMainThread) {
   const { build } = await import('vite')
@@ -9244,9 +9245,279 @@ if (section('Lista 5 · 80. Con batería: música y paisaje más ligeros')) {
   check('un lugar tranquilo se queda como está', (() => { const q = m.bedsFor('mine', 'clear', false); return on(m.lightBeds(q)) === Math.min(2, on(q)) })())
 }
 
+const calm9 = (scene, o = {}) => {
+  const bars = []
+  // Muchas vueltas distintas: una sola puede salir más o menos poblada por azar.
+  for (let seed = 1; seed <= (o.seeds ?? 14); seed++) {
+    const c = new m.Composer(rngOf(seed), scene)
+    for (let k = 0; k < 120; k++) bars.push(c.next('calm', o.night === true, 0.4, 0, o.air ?? m.PLAIN_AIR))
+  }
+  const seconds = bars.reduce((n, b) => n + b.beats * b.beatSeconds, 0)
+  const notes = bars.flatMap((b) => b.notes)
+  return { bars, notes, seconds, beat: bars[0].beatSeconds, count: (v) => notes.filter((x) => x.voice === v).length }
+}
+const energy9 = (x) => x.reduce((n, v) => n + v * v, 0)
+/** Parte de la energía que va en los agudos: la de los saltos entre muestras. */
+const bright9 = (x) => { let d = 0; for (let i = 1; i < x.length; i++) d += (x[i] - x[i - 1]) ** 2; return d / energy9(x) }
+const peak9 = (x) => x.reduce((n, v) => Math.max(n, Math.abs(v)), 0)
+
+if (section('Lista 5 · 81. «Solo naturaleza»: calla la música y queda el lugar')) {
+  const mu = new m.MusicSystem(rngOf(1))
+  mu.play()
+  const loud = mu.targetGain
+  mu.applyPrefs({ ...m.DEFAULT_SETTINGS, natureOnly: true })
+  check('de serie apagado; al ponerlo, los instrumentos callan sin parar la gramola', m.DEFAULT_SETTINGS.natureOnly === false && loud > 0 && mu.targetGain === 0 && mu.playing)
+  mu.applyPrefs({ ...m.DEFAULT_SETTINGS })
+  check('y al quitarlo vuelven como estaban', mu.targetGain === loud)
+  let bad = ''
+  for (const biome of m.PLAYABLE_BIOMES ?? m.BIOME_IDS) {
+    const w = newWorld(401)
+    w.expedition.state.opened = [...m.BIOME_IDS]
+    w.expedition.setBiome(biome, 99)
+    w.setMode('expedition')
+    const far = w.farVoices()
+    if (far.length < 1 || far.length > m.FAR_FAMILIES || new Set(far).size !== far.length || far.includes('fish')) bad = `${biome}: ${far}`
+    if (m.isSea(biome) !== far.includes('marine')) bad = `${biome}: ${far} (mar)`
+  }
+  check('en cada isla llaman a lo lejos los suyos: de una a tres voces, y las del mar solo en el mar', bad === '', bad)
+  const p = park5(['brachiosaurus', 'velociraptor', 'mosasaurus'], 402)
+  p.setMode('park')
+  check('en el Parque, los que viven en él y respiran aire', p.farVoices().join() === 'sauropod,raptor', p.farVoices().join())
+  check('vacío, nadie', (() => { const w = newWorld(403); w.setMode('park'); return w.farVoices().length === 0 })())
+  const calls = m.farCallers(['sauropod', 'theropod'], 'clear'), storm = m.farCallers(['sauropod', 'theropod'], 'storm')
+  check('uno cada medio minuto largo, y con tormenta aún menos', 1 / calls.reduce((n, c) => n + 1 / c.every, 0) >= 30 && storm.every((c, i) => c.every > calls[i].every && Number.isFinite(c.every)))
+  const near = m.bakeVoice('theropod', 0), away = m.bakeFar('theropod', 0)
+  check('la voz lejana es más oscura, más floja y se alarga con el eco', bright9(away) < bright9(near) * 0.7 && Math.sqrt(energy9(away) / away.length) < 0.031 && away.length > near.length && away.every(Number.isFinite), `${bright9(away)} ${bright9(near)}`)
+  check('se guarda, y un valor raro no lo enciende', (() => { const w = newWorld(404); w.settings = { ...w.settings, natureOnly: true }; return reopen5(w).settings.natureOnly === true && [7, 'x', null, {}].every((v) => reopen5(w, (o) => { o.settings.natureOnly = v }).settings.natureOnly === false) })())
+}
+
+if (section('Lista 5 · 82. La música del Parque según la noche, la lluvia y la fiesta')) {
+  let h = 2166136261
+  for (const sc of m.MUSIC_SCENES) for (const night of [false, true]) {
+    if (night && m.ARRANGED.has(sc)) continue
+    const c = new m.Composer(rngOf(9), sc)
+    for (let i = 0; i < 90; i++) {
+      const b = c.next('calm', night)
+      h = fnv(h, JSON.stringify([b.beats, +b.beatSeconds.toFixed(6), b.notes.map((n) => [n.voice, n.midi, +n.beat.toFixed(4), +n.length.toFixed(4), +n.velocity.toFixed(4)])]))
+    }
+  }
+  check('sin lluvia ni fiesta, las 20 piezas suenan nota por nota como antes', h >>> 0 === 2164939026, String(h >>> 0))
+  for (const scene of [...m.ARRANGED]) {
+    const plain = calm9(scene), rain = calm9(scene, { air: { rain: true, fest: 0 } }), night = calm9(scene, { night: true }), fest = calm9(scene, { air: { rain: false, fest: 1 } }), wet = calm9(scene, { night: true, air: { rain: true, fest: 1 } })
+    const per = (r, k) => r.count(k) / r.bars.length
+    // La misma noche sin arreglar, para comparar.
+    m.ARRANGED.delete(scene)
+    const dark = calm9(scene, { night: true })
+    m.ARRANGED.add(scene)
+    const dry = (r) => r.notes.length - r.count('kalimba')
+    const comp = scene === 'sanctuary' ? 'piano' : 'harp'
+    check(`${scene}: con lluvia va algo más despacio, nunca se arrastra`, rain.beat > plain.beat * 1.015 && rain.beat < plain.beat * 1.06 && wet.beat < plain.beat * 1.2, `${plain.beat} ${rain.beat} ${wet.beat}`)
+    check(`${scene}: y con menos dedos en el acompañamiento`, per(rain, comp) < per(plain, comp) && per(night, comp) < per(dark, comp) && night.beat > dark.beat, `${per(plain, comp)} ${per(rain, comp)} · ${per(dark, comp)} ${per(night, comp)}`)
+    check(`${scene}: caen gotas de kalimba solo cuando llueve`, per(rain, 'kalimba') > per(plain, 'kalimba') + 0.3 && per(rain, 'kalimba') < per(plain, 'kalimba') + 1.6, `${per(plain, 'kalimba')} ${per(rain, 'kalimba')}`)
+    check(`${scene}: en fiesta va más viva y con más notas, y bajo la lluvia se recoge`, fest.beat < plain.beat && fest.notes.length / fest.bars.length > plain.notes.length / plain.bars.length * 1.04 && dry(wet) < dry(fest), `${plain.notes.length} ${fest.notes.length} ${dry(wet)}`)
+    const all = [rain, night, fest, wet].flatMap((r) => r.notes)
+    check(`${scene}: siempre en calma: sin tambores ni metales, y todo en su registro`, all.every((n) => n.velocity > 0 && n.velocity <= 1 && n.midi >= 28 && n.midi <= 103 && Math.abs(n.shift) < 0.5 && !['drum', 'snare', 'conga', 'cymbal', 'horn', 'stacc'].includes(n.voice)), JSON.stringify(all.find((n) => !(n.velocity > 0 && n.velocity <= 1 && n.midi >= 28 && n.midi <= 103))))
+  }
+  const other = calm9('jungle'), same = calm9('jungle', { air: { rain: true, fest: 1 } })
+  check('las piezas de las islas no cambian', JSON.stringify(other.bars) === JSON.stringify(same.bars))
+}
+
+if (section('Lista 5 · 83. La acústica de cada piso')) {
+  for (const place of m.SOUND_PLACES.filter((x) => x !== 'open')) {
+    const [l, r] = m.placeEcho(place, 32000)
+    check(`${place}: eco limpio, de la misma fuerza a los dos lados y distinto en cada uno`, [l, r].every((x) => x.every(Number.isFinite) && Math.abs(energy9(x) - 1) < 0.01) && l.some((v, i) => Math.abs(v - r[i]) > 1e-3) && l.length < 32000 * 1.8)
+    check(`${place}: se apaga del todo`, energy9(l.subarray(Math.floor(l.length * 0.9))) < 0.01 && Math.abs(l[l.length - 1]) < 1e-3)
+  }
+  const tail = (p) => { const [x] = m.placeEcho(p, 32000); let e = 0, k = 0; while (e < 0.9) e += x[k] ** 2, k++; return k / 32000 }
+  check('la mina resuena más que el agua', tail('mine') > tail('sea') * 1.5, `${tail('mine')} ${tail('sea')}`)
+  const T = m.PLACE_TONE
+  check('al aire libre no se toca nada', T.open.echo === 0 && T.open.low >= 18000 && T.open.high <= 20)
+  check('bajo el agua se pierden los agudos; en el cielo, el retumbe', T.sea.low < 1200 && T.sky.low >= 18000 && T.sky.high > 80 && T.mine.echo > T.sky.echo && T.mine.low > T.sea.low * 3)
+}
+
+if (section('Lista 5 · 84. Los coros del Parque')) {
+  const listen = (ids, phase, rain, seconds = 420, edit = () => {}) => {
+    const w = park5(ids, 411, 2)
+    w.settings = { ...w.settings, weatherEnabled: rain, parkTour: false }
+    w.setMode('park')
+    edit(w)
+    const heard = []
+    let now = NOW, poses = 0, notes = 0
+    for (let i = 0; i < seconds * 10; i++) {
+      w.dayNight.setOverride(phase)
+      if (rain) { w.weather.kind = 'rain'; w.weather.timer = 99 }
+      w.update(0.1, now += 100)
+      for (const e of w.events.drain()) if (e.type === 'choir') {
+        heard.push({ at: i / 10, ...e })
+        if (w.park.walkers.some((x) => x.pose === 'roar' && x.bubble === 'note')) notes++
+        if (w.park.walkers.some((x) => x.pose === 'roar')) poses++
+      }
+    }
+    return { heard, parts: heard.map((e) => e.part), poses, notes, w }
+  }
+  const HADRO = ['parasaurolophus', 'edmontosaurus'].filter((id) => m.SPECIES[id]), WET = [...m.AMPHIBIOUS].slice(0, 2)
+  check('hay a quién oír', HADRO.length === 2 && HADRO.every(m.trumpets) && WET.length === 2)
+  const dusk = listen(HADRO, 'dusk', false)
+  check('al atardecer, dos trompetean por turnos y acaban a dúo', dusk.parts.length >= 8 && dusk.parts.length % 4 < 4 && dusk.parts.slice(0, 4).join() === 'duskCall,duskAnswer,duskCall,duskAnswer', dusk.parts.join())
+  check('levantan la cabeza al cantar', dusk.poses === dusk.heard.length && dusk.notes > 0, `${dusk.poses}/${dusk.heard.length}`)
+  const starts = dusk.heard.filter((e, i) => i % 4 === 0).map((e) => e.at)
+  check('sin agobiar: más de un minuto entre un coro y el siguiente', starts.length >= 2 && starts.every((t, i) => i === 0 || t - starts[i - 1] > 60), starts.join())
+  check('cada voz, por su lado de la pantalla y sin salirse', dusk.heard.every((e) => Math.abs(e.pan) <= m.PARK_CHOIR.pan))
+  const rain = listen([...HADRO, ...WET], 'day', true)
+  check('con lluvia contestan los anfibios, dos frases cortas', rain.parts.length >= 4 && rain.parts.every((p) => p.startsWith('rain')) && rain.parts.slice(0, 2).join() === 'rainCall,rainAnswer', rain.parts.join())
+  check('de día y sin lluvia, nadie', listen([...HADRO, ...WET], 'day', false, 200).parts.length === 0)
+  check('un solo hadrosaurio no canta a dúo', (() => { const r = listen([], 'dusk', false, 120, (w) => w.park.addDino(HADRO[0], false)); return r.parts.length === 0 })())
+  check('desde la expedición no se oyen', listen(HADRO, 'dusk', false, 120, (w) => w.setMode('expedition')).parts.length === 0)
+  check('siempre al volumen de oficina', m.CHOIR.gain <= 0.35 && m.CHOIR.lowpass <= 1500 && m.CHOIR_PARTS.every((p) => { const x = m.bakeChoir(p); return x.every(Number.isFinite) && peak9(x) < 0.4 }))
+}
+
+if (section('Lista 5 · 85. Favoritas de la gramola, por turnos')) {
+  const mu = new m.MusicSystem(rngOf(2))
+  mu.play()
+  const favs = ['jungle', 'lagoon', 'mist']
+  const prefs = (o) => mu.applyPrefs({ ...m.DEFAULT_SETTINGS, ...o })
+  prefs({ musicPiece: 'favorites', musicFavs: favs })
+  check('empieza por la primera marcada, en su cara tranquila', mu.choose('calm', false) === 'jungle' && mu.moodFor({ park: false, boss: true, peaceful: false, focus: false }, 0) === 'calm')
+  const lap = [mu.choose('calm', false)]
+  for (let k = 0; k < 3; k++) { const up = mu.upNext; mu.turnFavourite(); lap.push(mu.choose('calm', true)); if (up !== lap.at(-1)) lap.push('?') }
+  check('pasan todas, en orden, y vuelve a empezar', lap.join() === 'jungle,lagoon,mist,jungle', lap.join())
+  mu.turnFavourite(-1)
+  check('hacia atrás, también', mu.choose('calm', false) === 'mist')
+  prefs({ musicPiece: 'auto', musicFavs: favs })
+  mu.scene = 'lagoon'
+  mu.choose('calm', false)
+  prefs({ musicPiece: 'favorites', musicFavs: favs })
+  check('si ya suena una de ellas, sigue sin cortarse', mu.choose('calm', false) === 'lagoon')
+  prefs({ musicPiece: 'favorites', musicFavs: ['jungle', 'mist'] })
+  check('al desmarcar la que suena, pasa a otra', favs.includes(mu.choose('calm', false)) && mu.choose('calm', false) !== 'lagoon')
+  prefs({ musicPiece: 'favorites', musicFavs: ['mist'] })
+  check('con una sola no hay turno: se repite', mu.upNext === null && mu.choose('calm', false) === 'mist')
+  prefs({ musicPiece: 'favorites', musicFavs: [] })
+  mu.scene = 'dunes'
+  check('sin ninguna, manda el lugar', mu.upNext === null && mu.choose('calm', false) === 'dunes' && mu.favourite === null)
+  let bad = ''
+  for (const id of m.MUSIC_SCENES) {
+    const c = new m.Composer(rngOf(5), id)
+    let bars = 0, seconds = 0, last = null
+    if (c.turned) bad = `${id}: acabada antes de empezar`
+    do { last = c.next('calm', false); bars++; seconds += last.beats * last.beatSeconds } while (!c.turned && bars < 400)
+    if (!c.turned || last.notes.length > 0 || seconds < 60 || seconds > 420) bad = `${id}: ${bars} compases, ${seconds.toFixed(0)} s, ${last.notes.length} notas al final`
+  }
+  check('el relevo llega con la vuelta entera, tras el silencio y en la barra del compás', bad === '', bad)
+  check('la lista se limpia al abrir: sin repetidas ni inventadas, en el orden de la gramola', m.parseFavs(['mist', 'x', 'jungle', 'mist', 4, null]).join() === m.MUSIC_SCENES.filter((s) => s === 'mist' || s === 'jungle').join() && JUNK.every((v) => m.parseFavs(v).length === 0))
+  check('y se guarda', (() => { const w = newWorld(421); w.settings = { ...w.settings, musicPiece: 'favorites', musicFavs: ['jungle', 'mist'] }; const s = reopen5(w).settings; return s.musicPiece === 'favorites' && s.musicFavs.join() === 'jungle,mist' })())
+}
+
+if (section('Lista 5 · 86. El ascensor y el helicóptero se oyen')) {
+  for (const [name, order, key, first] of [['mina', 'orderMine', 'mineVisit', 'down'], ['cielo', 'orderSky', 'skyVisit', 'heli']]) {
+    const w = newWorld(431)
+    w.skipOnboarding()
+    w.settings = { ...w.settings, weatherEnabled: false }
+    w.setMode('expedition')
+    let now = NOW, bad = ''
+    const seen = []
+    for (let i = 0; i < 9000 && !(seen.length >= 4 || (seen.includes(first) && w[key].phase === 'off')); i++) {
+      if (i % 20 === 0 && !seen.length) w[order]()
+      if (i > 0 && w[key].phase === 'work' && seen.at(-1) === null) w[key].leave?.()
+      w.update(0.1, now += 100)
+      if (!w.resting && (w.riding !== null) !== (w[key].phase === 'ride')) bad = `${w.riding} en ${w[key].phase}`
+      if (seen.at(-1) !== w.riding) seen.push(w.riding)
+    }
+    check(`${name}: suena mientras dura el viaje, y solo entonces`, bad === '' && seen.includes(first), `${bad} ${seen.join()}`)
+    if (name === 'mina') check('mina: baja soltando cable', seen.find((x) => x !== null) === 'down', seen.join())
+  }
+  check('en el Parque no viaja nadie', (() => { const w = newWorld(432); w.setMode('park'); return w.riding === null })())
+  for (const k of m.RIDES) {
+    const x = m.bakeRide(k)
+    let step = 0
+    for (let i = 1; i < x.length; i++) step = Math.max(step, Math.abs(x[i] - x[i - 1]))
+    check(`${k}: suave y sin salto al repetirse`, x.every(Number.isFinite) && peak9(x) < 0.2 && Math.abs(x[0] - x[x.length - 1]) <= step, `${peak9(x)} ${Math.abs(x[0] - x[x.length - 1])} ${step}`)
+  }
+}
+
+if (section('Lista 5 · 87. Micro-celebración al descubrir algo')) {
+  const w = park5([], 441)
+  w.setMode('expedition')
+  w.events.drain()
+  const kinds = () => w.events.drain().filter((e) => e.type === 'unlock').map((e) => e.what).join()
+  w.keepPhoto('triceratops', 10, 'roar', 3, 100, false, 0)
+  const once = kinds()
+  w.keepPhoto('triceratops', 10, 'roar', 3, 100, false, 0)
+  check('avisa la primera vez que se ve una especie, y ninguna más', once === 'species' && kinds() === '')
+  let done = ''
+  for (let k = 0; k < 400 && done === ''; k++) { const d = w.lab.dropPiece('fern_valley', null); if (d) w.gainPiece(d, 100, false); done = kinds() }
+  check('y al completar un esqueleto', done === 'skeleton', done)
+  const p = w.particles
+  p.particles.length = 0
+  p.groundY = 124
+  const before = p.particles.length
+  check('caen pétalos de verdad, dentro del cupo', w.celebrate('species', 40) && p.particles.length - before === m.CELEBRATE.petals && p.particles.length <= m.LIMITS.particles && p.particles.every((q) => q.sway > 0 && q.vy > 0))
+  check('no se encadenan', !w.celebrate('skeleton', 40))
+  let low = true, rested = 0
+  for (let i = 0; i < 90; i++) { p.update(0.1); rested = Math.max(rested, p.particles.filter((q) => q.sway === 0).length); if (p.particles.some((q) => q.y > 124 || !Number.isFinite(q.x))) low = false }
+  check('llegan al suelo, se posan y se van solos', low && rested > 0 && p.particles.length === 0, String(rested))
+  check('el cupo de 60 no se pasa nunca', (() => { for (let i = 0; i < 9; i++) p.petals(50, 50, 40, ['#fff'], 20); const n = p.particles.length; p.particles.length = 0; return n === m.LIMITS.particles })())
+  w.time += 60
+  const s = w.settings
+  const never = [{ meeting: true }, { peaceful: true }, { strip: 'mini' }].filter((o) => { w.settings = { ...s, ...o }; return w.celebrate('species', 40) })
+  w.settings = s
+  check('en una reunión, en calma y en la cinta mínima, nada', never.length === 0 && p.particles.length === 0, JSON.stringify(never))
+  w.lowPower = true
+  check('con batería, la mitad', w.celebrate('species', 40) && p.particles.length === m.CELEBRATE.few)
+}
+
+if (section('Lista 5 · 88. Tres sonidos para la Tableta')) {
+  check('clásico de serie, y las tres opciones se guardan', m.DEFAULT_SETTINGS.uiSound === 'classic' && m.UI_SOUNDS.every((id) => { const w = newWorld(451); w.settings = { ...w.settings, uiSound: id }; return reopen5(w).settings.uiSound === id }))
+  check('un valor raro vuelve al clásico', JUNK.every((v) => { const w = newWorld(452); return reopen5(w, (o) => { o.settings.uiSound = v }).settings.uiSound === 'classic' }))
+  let bad = ''
+  for (const k of m.TABLET_SOUNDS) {
+    const wood = m.bakeWood(k), old = m.bakeEffect(k)
+    if (!wood.every(Number.isFinite) || peak9(wood) > 0.4 || wood.length === 0) bad = `${k}: roto`
+    if (energy9(wood) / wood.length > energy9(old) / old.length) bad = `${k}: más fuerte que el clásico`
+    if (bright9(wood) > bright9(old)) bad = `${k}: más agudo (${bright9(wood).toFixed(3)} / ${bright9(old).toFixed(3)})`
+  }
+  check('la madera es más floja y más cálida que el clásico en todos', bad === '', bad)
+  check('las voces, las campanas y las alarmas no dependen de esto', ['roar', 'warn', 'bellField', 'eyeDone', 'shutter'].every((k) => !m.isTabletSound(k)) && ['click', 'tab'].every(m.isTabletSound))
+}
+
+if (section('Lista 5 · 89. «Sonando ahora»')) {
+  const d = m.DEFAULT_SETTINGS
+  check('puesto de serie; se quita y se guarda', d.musicLabel === true && (() => { const w = newWorld(461); w.settings = { ...w.settings, musicLabel: false }; return reopen5(w).settings.musicLabel === false })())
+  check('solo cuando no estorba', m.labelFits(d) && [{ musicLabel: false }, { meeting: true }, { peaceful: true }, { viewMode: 'focus' }, { strip: 'mini' }].every((o) => !m.labelFits({ ...d, ...o })))
+  check('tres segundos, y nunca dos seguidos', m.LABEL_MS === 3000 && m.LABEL_GAP_MS > m.LABEL_MS * 2)
+}
+
+if (section('Lista 5 · 90. El limitador maestro')) {
+  const loose = files('src/audio').filter((f) => !f.endsWith('Limiter.ts') && /\.destination\b/.test(readFileSync(f, 'utf8')))
+  check('nada sale al altavoz sin pasar por él', loose.length === 0 && /connect\(ctx\.destination\)/.test(readFileSync(path.join(root, 'src/audio/Limiter.ts'), 'utf8')), loose.join())
+  const outside = files('src').filter((f) => !f.includes(`${path.sep}audio${path.sep}`) && /new AudioContext|\.createGain\(/.test(readFileSync(f, 'utf8')))
+  check('ni hay otro audio fuera de esa carpeta', outside.length === 0, outside.join())
+  const rng = rngOf(3)
+  let worst = 0, least = 1
+  for (let i = 0; i < 500; i++) {
+    const top = m.shareOut({ music: rng() * 1.5, fx: rng() * 0.6, nature: rng() * 0.5 })
+    const sum = top.music + top.fx + top.nature
+    worst = Math.max(worst, sum); least = Math.min(least, sum, top.music, top.fx, top.nature)
+  }
+  check('los techos suman siempre menos que el tope', worst <= m.CEILING + 1e-9 && m.CEILING < 1 && least >= 0, String(worst))
+  check('en silencio no se guarda sitio a nadie', Object.values(m.shareOut({ music: 0, fx: 0, nature: 0 })).every((v) => v === 0) && near4(m.shareOut({ music: 0.4, fx: 0, nature: 0 }).music, m.CEILING))
+  const def = m.shareOut({ music: 0.5 * m.PEAK.music, fx: 0.5 * m.PEAK.fx, nature: 0.35 * m.PEAK.nature })
+  check('con los volúmenes de fábrica cabe entera la música en calma', def.music >= 0.5 * 0.86 && def.fx >= 0.3 && def.nature >= 0.17, JSON.stringify(def))
+  const curve = m.softCeiling()
+  check('la curva no pasa de 1 ni se dobla', peak9(curve) <= 1 && curve.every((v, i) => i === 0 || v >= curve[i - 1]) && Math.abs(curve[Math.floor(curve.length * 0.75)] - 0.5) < 0.01)
+  const sh = new m.Shares()
+  sh.update({ music: 0.5, fx: 0.3, nature: 0.2 }, 0.2)
+  const soon = sh.update({ music: 0, fx: 0.3, nature: 0.2 }, 0.2)
+  let late = soon
+  for (let i = 0; i < 60; i++) late = sh.update({ music: 0, fx: 0.3, nature: 0.2 }, 0.2)
+  check('lo que se apaga conserva su sitio mientras se funde, y luego lo cede', soon.music > 0.4 && late.music === 0 && late.fx > soon.fx)
+  check('y lo que vuelve lo recupera al momento', near4(sh.update({ music: 0.5, fx: 0.3, nature: 0.2 }, 0.2).music, 0.5 * m.CEILING))
+}
+
 if (section('8. Textos con clave numérica o de catálogo (5 idiomas)')) {
   const upTo = (n, f) => Array.from({ length: n }, (_, i) => f(i + 1))
   const families = {
+    'sonidos de la Tableta': m.UI_SOUNDS.map((k) => `uisound.${k}`),
     'escritorio': [...m.STRIP_SIZES.map((k) => `strip.${k}`), ...m.HOVER_DIMS.map((k) => `hover.${k}`), ...m.QUIET_MODES.map((k) => `quiet.${k}`), ...m.FOCUS_TAGS.map((k) => `focus.${k}`)],
     'niveles del parque': upTo(m.PARK.maxParkLevel, (n) => `parkLevel.${n}`),
     'capítulos de la Crónica': upTo(m.CHAPTERS, (n) => [`chronicle.ch${n}.title`, `chronicle.ch${n}.text`, ...(n > 1 ? [`chronicle.req.${n}`] : [])]).flat(),

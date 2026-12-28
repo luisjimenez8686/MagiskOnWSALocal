@@ -3,7 +3,7 @@ import './ui/ui.css'
 import { toCsv } from '../shared/csv'
 import { STEAM_OFFLINE, STRIP_HEIGHTS, stripHeight, type ExtraKeyStatus, type PresenceReport, type TrayPref, type WindowPrefs } from '../shared/ipc'
 import { AmbientSoundscape } from './audio/AmbientSoundscape'
-import { Shares } from './audio/Limiter'
+import { PEAK, Shares } from './audio/Limiter'
 import type { SoundPlace } from './audio/places'
 import type { StudyLevels } from './game/audio/StudyMix'
 import { MusicPlayer } from './audio/MusicPlayer'
@@ -195,7 +195,8 @@ function soundFor(e: FxEvent): SoundName | null {
     // (L5·10) Con la campana en la plaza, una contención se celebra con su toque.
     case 'emergency': return e.stage === 'resolved' && world.honour.slots.includes('bell') ? 'bellField' : EMERGENCY_SOUND[e.stage]
     case 'station': return stationSound(e)
-    case 'mine': return MINE_SOUND[e.what]
+    // Al bajar suenan las poleas (L5·86); el mecanismo que sube es otro.
+    case 'mine': return e.what === 'lift' && world.riding === 'down' ? null : MINE_SOUND[e.what]
     case 'sky': return SKY_SOUND[e.what]
     // Bajo el agua no hay mordisco: es la jaula la que recibe el golpe.
     case 'stalk': return e.what === 'hit' && isSea(world.expedition.biome) ? 'ram' : (STALK_SOUND[e.what] ?? null)
@@ -884,9 +885,9 @@ function tickAudio(): void {
   // (L5·90) El techo se reparte según lo que pueda sonar. Sin efectos, la campana del Pomodoro la pone la música: se le guarda sitio.
   const quiet = isQuiet(s)
   const dim = s.ducked ? DUCK.level : 1
-  outputs.music = quiet || s.musicMuted || (s.natureOnly && s.volume > 0) ? 0 : s.musicVolume * dim
-  outputs.fx = quiet ? 0 : s.volume * dim
-  outputs.nature = quiet ? 0 : Math.max(s.ambientOn || s.natureOnly ? s.ambientVolume : 0, ...studyLevels(s)) * dim
+  outputs.music = quiet || s.musicMuted || (s.natureOnly && s.volume > 0) ? 0 : s.musicVolume * dim * (fight ? PEAK.battle : PEAK.music)
+  outputs.fx = quiet ? 0 : s.volume * dim * PEAK.fx
+  outputs.nature = quiet ? 0 : Math.max(s.ambientOn || s.natureOnly ? s.ambientVolume : 0, ...studyLevels(s)) * dim * PEAK.nature
   const tops = shares.update(outputs, Math.min(1, now - audioAt))
   audioAt = now
   musicPlayer.ceiling = tops.music

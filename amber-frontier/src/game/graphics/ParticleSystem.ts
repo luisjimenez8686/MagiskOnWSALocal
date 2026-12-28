@@ -15,7 +15,10 @@ export interface Particle {
   bounce: number
   /** Vaivén de lo que cae planeando (px/s a cada lado). */
   sway: number
+  look: ParticleLook
 }
+/** Un cuadradito, un pétalo que gira al caer o una gota de ámbar. */
+export type ParticleLook = 'dot' | 'petal' | 'amber'
 
 /**
  * Partículas cuadradas pixeladas con física simple. Pool fijo: nunca más de LIMITS.particles vivas
@@ -28,12 +31,13 @@ export class ParticleSystem {
 
   constructor(private readonly rng: Rng) {}
 
-  private spawn(p: Omit<Particle, 'age' | 'sway'>, sway = 0): void {
+  private spawn(p: Omit<Particle, 'age' | 'sway' | 'look'>, sway = 0, look: ParticleLook = 'dot'): void {
     if (this.particles.length >= LIMITS.particles) return
     const obj = this.pool.pop() ?? ({} as Particle)
     Object.assign(obj, p)
     obj.age = 0
     obj.sway = sway
+    obj.look = look
     this.particles.push(obj)
   }
 
@@ -96,20 +100,25 @@ export class ParticleSystem {
   }
 
   /** (L5·87) Pétalos (o ámbar) que caen planeando, sin prisa, y se posan: cada uno sale un poco más arriba que el anterior. */
-  petals(x: number, y: number, spread: number, colors: readonly string[], count: number): void {
+  petals(x: number, y: number, spread: number, colors: readonly string[], count: number, look: ParticleLook = 'petal'): void {
     const rng = this.rng
+    const amber = look === 'amber'
     for (let i = 0; i < count; i++) {
+      const top = y - randRange(rng, 0, 34)
+      const vy = amber ? randRange(rng, 24, 34) : randRange(rng, 17, 26)
+      const size = amber ? 4 : 3
       this.spawn({
         x: x + randRange(rng, -spread, spread),
-        y: y - randRange(rng, 0, 34),
+        y: top,
         vx: randRange(rng, -3, 5),
-        vy: randRange(rng, 15, 24),
-        size: randInt(rng, 2, 3),
+        vy,
+        size,
         color: colors[i % colors.length] ?? '#ffffff',
-        life: randRange(rng, 3, 4.6),
+        // Lo justo para llegar al suelo y quedarse posado un momento.
+        life: Math.max(1, (this.groundY - size - top) / vy) + randRange(rng, 0.7, 1.5),
         gravity: 0,
         bounce: 0,
-      }, randRange(rng, 9, 17))
+      }, amber ? randRange(rng, 2, 5) : randRange(rng, 9, 17), look)
     }
   }
 

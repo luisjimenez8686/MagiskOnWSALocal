@@ -10,19 +10,22 @@
 export type Output = 'music' | 'fx' | 'nature'
 export const OUTPUTS: readonly Output[] = ['music', 'fx', 'nature']
 
-/** Pico más alto que da cada salida con su volumen al máximo, medido con el juego sonando y con algo de margen. */
-export const PEAK: Readonly<Record<Output, number>> = { music: 0.98, fx: 0.9, nature: 0.5 }
+/**
+ * Pico que puede dar cada salida con su volumen al máximo (medido con el juego sonando): la música en calma, la de una contención,
+ * los efectos y el paisaje.
+ */
+export const PEAK = { music: 0.9, battle: 1.5, fx: 0.6, nature: 0.5 } as const
 /** Lo que suman todas a la vez, como mucho: un pelo por debajo del tope digital. */
 export const CEILING = 0.97
 
 /**
- * Techo de cada salida según su volumen (0–1): se reparten el tope en proporción a los picos que pueden dar. Con los volúmenes de
- * fábrica a todas les sobra sitio y el limitador no se nota; a la que está en silencio no se le guarda ninguno.
+ * Techo de cada salida según el pico que puede dar ahora (`PEAK` × su volumen): se reparten el tope en proporción. Con los volúmenes
+ * de fábrica la música en calma casi no nota el limitador; a la que está en silencio no se le guarda sitio.
  */
-export function shareOut(levels: Readonly<Record<Output, number>>): Record<Output, number> {
+export function shareOut(needs: Readonly<Record<Output, number>>): Record<Output, number> {
   const out: Record<Output, number> = { music: 0, fx: 0, nature: 0 }
   let sum = 0
-  for (const o of OUTPUTS) sum += out[o] = PEAK[o] * Math.min(1, Math.max(0, levels[o]))
+  for (const o of OUTPUTS) sum += out[o] = Math.max(0, needs[o])
   if (sum > 0) for (const o of OUTPUTS) out[o] *= CEILING / sum
   return out
 }
@@ -37,14 +40,14 @@ const YIELD = 5
 export class Shares {
   private readonly held: Record<Output, number> = { music: 0, fx: 0, nature: 0 }
 
-  update(levels: Readonly<Record<Output, number>>, dt: number): Record<Output, number> {
-    for (const o of OUTPUTS) this.held[o] = Math.max(Math.min(1, levels[o]), this.held[o] - dt / YIELD)
+  update(needs: Readonly<Record<Output, number>>, dt: number): Record<Output, number> {
+    for (const o of OUTPUTS) this.held[o] = Math.max(needs[o], this.held[o] - dt / YIELD)
     return shareOut(this.held)
   }
 }
 
-/** El compresor: entra 5 dB antes del techo, sin codo, aprieta deprisa y suelta despacio (no bombea). */
-export const COMP = { threshold: -5, knee: 0, ratio: 12, attack: 0.004, release: 0.22 } as const
+/** El compresor: entra 2,5 dB antes del techo, sin codo, aprieta deprisa y suelta despacio (no bombea). */
+export const COMP = { threshold: -2.5, knee: 0, ratio: 12, attack: 0.004, release: 0.22 } as const
 
 /**
  * Lo que el compresor de Web Audio sube por su cuenta (la «compensación» de la norma: la inversa de lo que baja un sonido a tope,
