@@ -25,7 +25,7 @@ import { ScapeScene } from './scape/ScapeScene'
 import { parkScene, WILD_SCENE } from './backgrounds/biomeKit'
 import { BIOMES, isSea } from '../game/world/biomes'
 import { RECIPES } from './backgrounds/biomes'
-import { FieldArt } from './FieldArt'
+import { FieldArt, openLevel } from './FieldArt'
 import { FieldVehicles, JEEP_REAR_WHEEL, type Passengers, RIDER, RIDERS } from './FieldVehicles'
 import { GroundTraces } from './GroundTraces'
 import { ParkRenderer, type ParkExtras } from './ParkRenderer'
@@ -53,6 +53,8 @@ import { EnemyStrike, StrikeBursts } from './EnemyStrike'
 import { ProjectilePool } from './ProjectilePool'
 import { CareArt } from './CareArt'
 import { CribArt } from './park/CribArt'
+import { FairArt } from './park/FairArt'
+import { MealArt } from './park/MealArt'
 import { GestureArt } from './park/GestureArt'
 import { ammoniteArt, curiousGlint, digArt, FLY, flyStrip, moodArt, nestArt, seaNestArt, seaTrackArt, trackArt } from './TrailArt'
 import { SafariRenderer } from './SafariRenderer'
@@ -266,6 +268,8 @@ export class Renderer {
   private readonly care = new CareArt()
   private readonly gestures = new GestureArt()
   private readonly crib = new CribArt(this.light, this.dolls)
+  private readonly meals = new MealArt(this.light)
+  private readonly fair = new FairArt(this.light)
   /** (L2·21) Destello suave 16x16 de la ventana curiosa (Calma Perfecta). */
   private readonly curiousGlint: HTMLCanvasElement = curiousGlint()
   private readonly flash = new Silhouettes()
@@ -482,9 +486,13 @@ export class Renderer {
       if (!how.ground) {
         if (w.park.speciesCount > 0) this.field.drawStrollers(ctx, w.park, w.lowPower ? 0 : w.time)
         this.field.drawVisitors(ctx, w.park)
+        this.field.drawTour(ctx, w.park.guide)
         this.field.drawInspectors(ctx, w.inspection)
       }
+      const fair = how.ground ? 0 : openLevel(w.park)
+      this.fair.garlands(ctx, cam, width, w.lowPower ? 0 : w.time, fair)
       this.park.layer(ctx, 1)
+      if (w.park.state.viewpoint && !how.ground) this.field.drawFlash(ctx, w.park)
       if (w.park.state.clinic && !how.ground) this.field.drawPennants(ctx, w.park, w.time)
       if (!how.ground) this.field.drawFeasts(ctx, w.park, w.time)
       this.park.drawDome(ctx)
@@ -494,6 +502,7 @@ export class Renderer {
         this.weather.draw(ctx, w.weather.kind, w.time, width, scenery)
         ctx.translate(-cam, 0)
       }
+      this.meals.draw(ctx, w.park, w.time)
       this.drawPark(ctx, w)
       this.drawBreakTeam(ctx, w)
       this.alarm.draw(ctx, w, false, this.clean)
@@ -503,6 +512,7 @@ export class Renderer {
       this.alarm.draw(ctx, w, true, this.clean)
       ctx.translate(cam, 0)
       if (air) this.weather.ambience(ctx, null, w.weather.kind, phase, w.time, width, scenery)
+      if (air && !w.lowPower) this.fair.confetti(ctx, width, w.time, fair)
       this.park.drawFade(ctx, w.park)
     }
     if (this.crack > 0 && w.mode === 'park' && !w.visit.on) this.drawEggCrack(ctx, w.parkX(LAB_EGG_X), GROUND_Y - 30)

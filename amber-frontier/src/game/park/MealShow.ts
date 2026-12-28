@@ -4,8 +4,8 @@ import { AMPHIBIOUS, SPECIES, type SpeciesId } from '../speciesCatalog'
 import type { Rng } from '../types'
 import type { Plot } from './ParkMap'
 
-/** Cómo llega la comida: la grúa del pescado en el Oceanario, el reparto especial en tierra y la bandeja izada en el Aviario. */
-export type MealKind = 'crane' | 'cart' | 'tray'
+/** Cómo llega la comida: la grúa del pescado en el Oceanario, la entrega especial del dron de carga en tierra y la bandeja del Aviario. */
+export type MealKind = 'crane' | 'drone' | 'tray'
 
 export interface MealState {
   /** Segundos activos hasta la próxima (0 = lista: empieza en cuanto se mire el Parque). */
@@ -23,7 +23,7 @@ export class MealShow {
   /** Segundos que quedan (0 = no hay). */
   left = 0
   plot: Plot | null = null
-  kind: MealKind = 'cart'
+  kind: MealKind = 'drone'
   /** Dónde se sirve (px del parque). */
   x = 0
   /** Propinas que ha dejado esta función. */
@@ -118,7 +118,7 @@ export class MealShow {
     if (id === null) return
     const w = p.right - p.left
     const diet = SPECIES[id].diet
-    this.kind = diet === 'swimmer' ? 'crane' : diet === 'flyer' ? 'tray' : 'cart'
+    this.kind = diet === 'swimmer' ? 'crane' : diet === 'flyer' ? 'tray' : 'drone'
     this.x = Math.round(p.left + w * (this.kind === 'crane' ? MEAL.at.lagoon : this.kind === 'tray' ? MEAL.at.aviary : AMPHIBIOUS.has(id) ? MEAL.at.land * MEAL.at.shore : MEAL.at.land))
   }
 
@@ -140,7 +140,7 @@ export class MealShow {
   /** Llama a comer a quien ande a lo suyo, y a cada bocado el público lo celebra. */
   private call(dt: number, park: ParkSystem): void {
     if (this.left <= MEAL.leave) return
-    const land = this.kind === 'cart'
+    const land = this.kind === 'drone'
     if (!this.served && !land) return
     this.beat -= dt
     if (this.beat > 0) return

@@ -1,19 +1,21 @@
-import { DISTRICTS, GROUND_Y, INSPECTION, NURSERY, TURNING } from '../game/config'
+import { DISTRICTS, GROUND_Y, GUIDE, INSPECTION, NURSERY, OPEN_DAYS, TURNING, VIEWPOINT } from '../game/config'
 import type { ClueKind, ClueSpot, ExpeditionState } from '../game/ExpeditionSystem'
 import type { ParkSystem, VisitorProfile } from '../game/ParkSystem'
+import type { GuidedTour } from '../game/park/GuidedTour'
 import type { InspectionSystem } from '../game/park/Inspection'
 import { NurserySystem } from '../game/park/Nursery'
 import type { Plot } from '../game/park/ParkMap'
 import type { WorldEvent } from '../game/sanctuary/WorldEventSystem'
 import type { SpeciesId } from '../game/speciesCatalog'
 import { hayBallArt } from './park/NurseryArt'
-import { FRONT, INSPECTOR_FROM, PROFILE_WALKERS, STAND, WALK_H, WALK_W, WALKERS, walkerStrip } from './park/walkers'
+import { TRIPOD } from './park/ViewArt'
+import { FRONT, GUIDE_WALKER, INSPECTOR_FROM, PROFILE_WALKERS, STAND, WALK_H, WALK_W, WALKERS, walkerStrip } from './park/walkers'
 import type { SceneLight } from './SceneLight'
 import { dinoSheets } from './sprites/HdDinosaurs'
 import { fill } from './sprites/hdDraw'
 import { createCanvas, ctx2d, px } from './sprites/pixelArt'
 import { OUTLINE } from './sprites/sheet'
-import { clueArt, digSign, feastArt, inspectNote, pennantArt, radarArt, reactionArt } from './TrailArt'
+import { clueArt, digSign, feastArt, guideNote, inspectNote, pennantArt, radarArt, reactionArt } from './TrailArt'
 import { Turns } from './turning'
 import { droneArt, rovArt } from './vehicles/SmallArt'
 
@@ -21,10 +23,20 @@ import { droneArt, rovArt } from './vehicles/SmallArt'
 const VISITOR_FEET = GROUND_Y - 22
 /** Paseantes de ambiente: uno de cada `every` px, en el `share` % de los sitios; `step` = px por fase del paso. */
 const STROLL = { every: 62, share: 78, step: 2.4 } as const
+/** (L5·41) Los paseantes de hasta `reach` px acuden a la Hora de Comida: se juntan a `close` de su distancia y tardan `secs`. */
+const CROWD = { reach: 400, close: 0.38, secs: 13 } as const
+/** (L5·50) Con las Puertas Abiertas se llenan los sitios vacíos y en el `more` % se suma alguien más: la mitad más de gente. */
+const MORE = 17
 /** Giros horneados de la bola de heno, fases del banderín y vida de una salpicadura (s). */
 const HAY_TURNS = 8
 const PENNANT_FRAMES = 4
 const SPLASH = 0.5
+
+/** (L5·50) Cuánto se notan las Puertas Abiertas (0–1): entra y se va poco a poco. */
+export function openLevel(park: ParkSystem): number {
+  const left = park.state.openDoors
+  return left <= 0 ? 0 : Math.min(1, left / OPEN_DAYS.fade, (OPEN_DAYS.seconds - left) / OPEN_DAYS.fade)
+}
 
 /**
  * Hallazgos del camino, radar de rarezas con la silueta revelada, dron perdido, Excavación Relámpago y la gente que
@@ -38,6 +50,7 @@ export class FieldArt {
   private readonly dish: HTMLCanvasElement = radarArt()
   private readonly walkers: HTMLCanvasElement[] = []
   private note: HTMLCanvasElement | null = null
+  private talk: HTMLCanvasElement | null = null
   private pennant: HTMLCanvasElement | null = null
   private feast: HTMLCanvasElement | null = null
   private hay: HTMLCanvasElement | null = null
@@ -132,28 +145,55 @@ export class FieldArt {
     const cam = park.camera.px
     const from = Math.max(3, Math.floor((cam - 60) / STROLL.every))
     const to = Math.min(Math.floor((park.worldWidth - 90) / STROLL.every), Math.ceil((cam + park.width + 60) / STROLL.every))
+    const fair = openLevel(park)
     for (let k = from; k <= to; k++) {
-      // Cada cual con su paso, su tramo y sus pausas (dos por vuelta).
       const r = ((k * 73856093) ^ 0x5bd1e995) >>> 0
-      if (r % 100 >= STROLL.share) continue
-      const reach = 34 + (r >>> 7) % 40
-      const lap = (reach * 4) / (9 + (r >>> 13) % 7)
-      const t = (((time / lap + (r % 97) / 97) % 1) + 1) % 1
-      const half = t < 0.5 ? t * 2 : t * 2 - 1
-      const go = Math.min(1, half / 0.72)
-      const dir = t < 0.5 ? 1 : -1
-      const x = Math.round(k * STROLL.every + (r >>> 3) % 50 + dir * (go * 2 - 1) * reach)
-      // El paso sale de lo andado; quieto mientras mira.
-      // Antes de volver sobre sus pasos se da la vuelta, de cara.
-      const f = go < 1 ? Math.floor((go * 2 * reach) / STROLL.step) & 3 : (1 - half) * lap * 0.5 < TURNING.small ? FRONT : STAND
-      this.walker(ctx, (r >>> 5) % WALKERS, f, x, dir)
+      if (r % 100 < STROLL.share) this.stroller(ctx, park, k * STROLL.every, r, time)
+      else if (fair > 0) {
+        ctx.globalAlpha = fair
+        this.stroller(ctx, park, k * STROLL.every, r, time)
+        ctx.globalAlpha = 1
+      }
+      if (fair <= 0) continue
+      const q = ((k * 19349663) ^ 0x2c1b3c6d) >>> 0
+      if (q % 100 >= MORE) continue
+      ctx.globalAlpha = fair
+      this.stroller(ctx, park, (k + 0.5) * STROLL.every, q, time)
+      ctx.globalAlpha = 1
     }
   }
 
-  /** Un paseante: `x` es su eje; las tiras miran a la derecha. */
-  private walker(ctx: CanvasRenderingContext2D, i: number, f: number, x: number, dir: 1 | -1): void {
+  /** Alguien que pasea: `r` decide quién es, su paso, su tramo y sus pausas (dos por vuelta). */
+  private stroller(ctx: CanvasRenderingContext2D, park: ParkSystem, at: number, r: number, time: number): void {
+    const reach = 34 + (r >>> 7) % 40
+    const lap = (reach * 4) / (9 + (r >>> 13) % 7)
+    const t = (((time / lap + (r % 97) / 97) % 1) + 1) % 1
+    const half = t < 0.5 ? t * 2 : t * 2 - 1
+    const go = Math.min(1, half / 0.72)
+    const dir = t < 0.5 ? 1 : -1
+    const home = at + (r >>> 3) % 50
+    const x = home + dir * (go * 2 - 1) * reach
+    const who = (r >>> 5) % WALKERS
+    const meal = park.meals
+    if (meal.on && Math.abs(home - meal.x) < CROWD.reach && meal.covers(meal.x + (home - meal.x) * CROWD.close)) {
+      // (L5·41) Deja el paseo y se acerca a mirar; antes de que acabe la comida, vuelve a lo suyo.
+      const u = Math.max(0, Math.min(1, meal.t / CROWD.secs, meal.left / CROWD.secs))
+      const e = u * u * (3 - 2 * u)
+      const way = meal.x + (home - meal.x) * CROWD.close - x
+      const toward = (way >= 0 ? 1 : -1) * (meal.t < meal.left ? 1 : -1)
+      if (e < 1) this.walker(ctx, who, e < 0.004 ? STAND : Math.floor((Math.abs(way) * e) / STROLL.step) & 3, x + way * e, toward >= 0 ? 1 : -1)
+      else this.walker(ctx, who, r % 3 === 0 ? STAND : FRONT, x + way, home < meal.x ? 1 : -1, meal.served && Math.sin(time * 2.1 + (r % 63)) > 0.86 ? 1 : 0)
+      return
+    }
+    // El paso sale de lo andado; quieto mientras mira. Antes de volver sobre sus pasos se da la vuelta, de cara.
+    const f = go < 1 ? Math.floor((go * 2 * reach) / STROLL.step) & 3 : (1 - half) * lap * 0.5 < TURNING.small ? FRONT : STAND
+    this.walker(ctx, who, f, x, dir)
+  }
+
+  /** Un paseante: `x` es su eje; las tiras miran a la derecha. `lift` = brinco (px). */
+  private walker(ctx: CanvasRenderingContext2D, i: number, f: number, x: number, dir: 1 | -1, lift = 0): void {
     const img = this.light.of(this.walkers[i] ??= walkerStrip(i))
-    const top = VISITOR_FEET - WALK_H + 2
+    const top = VISITOR_FEET - WALK_H + 2 - lift
     const left = Math.round(x) - WALK_W / 2
     if (dir === 1) {
       ctx.drawImage(img, f * WALK_W, 0, WALK_W, WALK_H, left, top, WALK_W, WALK_H)
@@ -171,12 +211,64 @@ export class FieldArt {
       const v = park.visitors[i]
       if (!v?.active) continue
       const set = PROFILE_WALKERS[v.profile]
-      this.walker(ctx, set[i % set.length] ?? set[0], v.react > 0 ? STAND : Math.floor((v.x * v.dir) / STROLL.step) & 3, v.x, v.dir)
-      if (v.react > 0) {
-        const r = (this.reactions[v.profile] ??= reactionArt(v.profile))
-        ctx.drawImage(r, Math.round(v.x - r.width / 2), VISITOR_FEET - 20 - r.height - Math.round((2.2 - v.react) * 3))
-      }
+      // (L5·41, 43) Posando, o ya en su sitio ante la Hora de Comida: de cara.
+      const settled = v.pose > 0 || Math.abs(v.post - v.x) < 0.5
+      this.walker(ctx, set[i % set.length] ?? set[0], v.react > 0 ? STAND : settled ? FRONT : Math.floor((v.x * v.dir) / STROLL.step) & 3, v.x, v.dir)
+      if (v.react > 0) this.reaction(ctx, v.profile, v.x, v.react)
     }
+  }
+
+  private reaction(ctx: CanvasRenderingContext2D, profile: VisitorProfile, x: number, left: number): void {
+    const r = (this.reactions[profile] ??= reactionArt(profile))
+    ctx.drawImage(r, Math.round(x - r.width / 2), VISITOR_FEET - 20 - r.height - Math.round((2.2 - left) * 3))
+  }
+
+  /** (L5·43) Los dos destellos de la cámara del Mirador mientras alguien posa; van por delante del trípode. */
+  drawFlash(ctx: CanvasRenderingContext2D, park: ParkSystem): void {
+    let t = -1
+    for (const v of park.visitors) if (v.active && v.pose > 0) t = VIEWPOINT.pose - v.pose
+    const since = t < 2.4 ? t - 1.3 : t - 2.4
+    if (since < 0 || since > 0.24) return
+    const k = 1 - since / 0.24
+    const x = park.viewX + TRIPOD.dx
+    const y = VISITOR_FEET + TRIPOD.dy - TRIPOD.lens - 3
+    ctx.globalAlpha = 0.3 * k
+    fill(ctx, x - 7, y - 4, 15, 9, '#fff6d8')
+    fill(ctx, x - 4, y - 7, 9, 15, '#fff6d8')
+    ctx.globalAlpha = k
+    fill(ctx, x - 6, y, 13, 1, '#ffffff')
+    fill(ctx, x, y - 6, 1, 13, '#ffffff')
+    fill(ctx, x - 2, y - 1, 5, 3, '#ffffff')
+    fill(ctx, x - 1, y - 2, 3, 5, '#ffffff')
+    ctx.globalAlpha = 1
+  }
+
+  /** (L5·42) La visita guiada: el guía con su banderín y, alrededor, el grupo que se asombra por turnos. */
+  drawTour(ctx: CanvasRenderingContext2D, tour: GuidedTour): void {
+    if (!tour.on) return
+    const talking = tour.talk > 0
+    for (let i = tour.size - 1; i >= 0; i--) {
+      const m = tour.crew[i]
+      if (!m) continue
+      const set = PROFILE_WALKERS[m.profile]
+      const spun = this.turns.progress(m, m.dir, m.phase, TURNING.small)
+      // Quien explica se vuelve a ratos hacia el recinto.
+      const rest = i === 0 && Math.sin(m.phase * 1.3) > 0.55 ? FRONT : STAND
+      const f = spun < 1 ? FRONT : talking || m.still ? rest : Math.floor((m.x * m.dir) / STROLL.step) & 3
+      this.walker(ctx, i === 0 ? GUIDE_WALKER : set[m.look % set.length] ?? set[0], f, m.x, m.dir)
+    }
+    if (!talking) return
+    for (let i = 1; i < tour.size; i++) {
+      const m = tour.crew[i]
+      if (m && m.react > 0) this.reaction(ctx, m.profile, m.x, m.react)
+    }
+    const guide = tour.crew[0]
+    if (!guide) return
+    const k = Math.max(0, Math.min(1, tour.talk * 4, (GUIDE.talk - tour.talk) * 4))
+    const img = (this.talk ??= guideNote())
+    ctx.globalAlpha = k
+    ctx.drawImage(img, Math.round(guide.x - img.width / 2), VISITOR_FEET - 27 - img.height + Math.round((1 - k) * 4))
+    ctx.globalAlpha = 1
   }
 
   /** (L4·65) Los tres Inspectores recorren el paseo; al pararse, anotan y se ve qué están puntuando. */

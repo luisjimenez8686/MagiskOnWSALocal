@@ -887,8 +887,8 @@ html.meeting .hud:hover { opacity: 1; }
 .tb-light { flex: none; width: 9px; height: 9px; border-radius: 50%; border: 1px solid var(--edge); background: var(--ok); }
 .tb-light.low { background: var(--gold); border-radius: 0; transform: rotate(45deg) scale(0.85); }
 .tb-light.out { background: var(--bad); border-radius: 0; }
-.tb-offer.tb-lot { flex-wrap: wrap; border-color: var(--gold-line); }
-.tb-lot-title { flex: 1 0 100%; color: var(--gold-soft); }
+.tb-offer.tb-lot { border-color: var(--gold-line); }
+.tb-lot-title { grid-column: 1 / -1; color: var(--gold-soft); }
 .tb-dot { width: 8px; height: 8px; flex: none; display: inline-block; border: 1px solid var(--edge); }
 .tb-dim { opacity: 0.25; filter: grayscale(1); }
 .tb-focus { display: flex; flex-direction: column; gap: 3px; }

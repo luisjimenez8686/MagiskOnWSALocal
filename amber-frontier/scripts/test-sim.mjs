@@ -7947,7 +7947,7 @@ if (section('Lista 5 · 41. Hora de Comida')) {
     w.dayNight.setOverride('day')
     return w
   }
-  const kinds = [['triceratops', 'cart'], ['mosasaurus', 'crane'], ['pteranodon', 'tray'], ['spinosaurus', 'cart']]
+  const kinds = [['triceratops', 'drone'], ['mosasaurus', 'crane'], ['pteranodon', 'tray'], ['spinosaurus', 'drone']]
   for (const [id, kind] of kinds) {
     const w = show([id])
     w.park.lookAt(id, 9999)
@@ -7977,7 +7977,7 @@ if (section('Lista 5 · 41. Hora de Comida')) {
     }
     check(`${id}: la primera llega a los ${MEAL.first} s y dura ${MEAL.seconds}`, first !== null && Math.abs(first - MEAL.first - MEAL.settle) < 6 && Math.abs(last - first - MEAL.seconds) < 1, `${first} → ${last}`)
     check(`${id}: se sirve dentro del recinto, y nadie se queda comiendo al recoger`, off === 0, String(off))
-    check(`${id}: los animales acuden`, kind === 'cart' ? most >= 2 : kind === 'crane' ? leaps > 0 || most > 0 : wheel > 0, `${most} comiendo, ${leaps} saltos, ${wheel} en el aire`)
+    check(`${id}: los animales acuden`, kind === 'drone' ? most >= 2 : kind === 'crane' ? leaps > 0 || most > 0 : wheel > 0, `${most} comiendo, ${leaps} saltos, ${wheel} en el aire`)
     check(`${id}: el público deja propina`, paid >= 1 && w.park.meals.tips > 0, `${paid} · ${w.park.meals.tips}`)
     check(`${id}: la siguiente, a los ${MEAL.every / 60} min`, w.park.state.meal.served === 1 && w.park.state.meal.wait > MEAL.every - 90 && w.park.state.meal.wait <= MEAL.every, String(w.park.state.meal.wait))
   }

@@ -409,6 +409,9 @@ export const moodArt = (kind: Exclude<BubbleId, 'none'>): HTMLCanvasElement => b
 /** (L4·65) Bocadillo de los Inspectores mientras anotan: la marca verde de «revisado». */
 export const inspectNote = (): HTMLCanvasElement => balloon({ rows: ['.....aa', '....aba', 'aa.aba.', 'abaaba.', 'abbba..', '.aba...', '..a....'], ink: { a: '#12543c', b: '#3fd08a' } })
 
+/** (L5·42) Bocadillo del guía mientras explica: una huella de tres dedos. */
+export const guideNote = (): HTMLCanvasElement => balloon({ rows: ['a..a..a', 'ab.b.ba', '.abbba.', '.abbba.', '..aba..', '..aba..', '...a...'], ink: { a: '#7a3f12', b: '#f0a53a' } })
+
 const HEALTH = ramp('#35a878', 1, '#12443e', '#c8ffdc')
 /** (L4·63) Banderín de recinto vacunado, en cuatro fases del viento: cruz blanca sobre verde. */
 export function pennantArt(): HTMLCanvasElement {

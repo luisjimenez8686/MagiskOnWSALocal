@@ -479,8 +479,31 @@ const INSPECTORS: readonly Draw[] = [
   },
 ]
 
-/** Tiras que van después de las del público: los tres Inspectores. */
+/**
+ * (L5·42) Guía del Santuario: polo turquesa, salacot claro, acreditación al cuello y un banderín ámbar en alto para que el
+ * grupo no se pierda. Quieto, señala con la otra mano lo que está contando.
+ */
+const guide: Draw = (p, f) => {
+  const y = person(p, AX, { shirt: TEAL, pants: KHAKI, skin: S3, hair: H1, style: 'hat', hat: CREAM, shoe: BROWN, h: 17 }, f, f === STAND ? 'up' : 'fore')
+  // Brazo del banderín: siempre arriba, por el lado de atrás.
+  const up = f === 1 || f === 3 ? 1 : 0
+  p.begin()
+  p.rect(AX - 4, BASE - 13 - up, 2, 3, tone(TEAL, 0.1))
+  p.rect(AX - 5, BASE - 15 - up, 2, 2, tone(S3, 0.3))
+  p.end({ ink: 0.45, shadow: 0 })
+  p.rect(AX - 5, BASE - 25 - up, 1, 11, tone(OAK, 0.4))
+  p.begin()
+  for (let i = 0; i < 6; i++) p.rect(AX - 6 - i, BASE - 25 - up + Math.floor(i / 2) + (f % 2 && i > 3 ? 1 : 0), 1, 6 - Math.floor(i / 2) * 2, tone(AMBER, 0.75 - i * 0.09))
+  p.end({ ink: 0.5, shadow: 0 })
+  // Cordón con la acreditación.
+  p.put(AX, BASE - 11 - up, tone(CREAM, 0.6))
+  p.rect(AX, BASE - 10 - up, 2, 2, tone(WHITE, 0.9))
+  if (f === STAND) p.put(AX + 6, y - 2, tone(S3, 0.5))
+}
+
+/** Tiras que van después de las del público: los tres Inspectores y el guía. */
 export const INSPECTOR_FROM = CAST.length
+export const GUIDE_WALKER = CAST.length + INSPECTORS.length
 export const WALKERS = CAST.length
 /** Paseantes que valen para cada perfil de visitante. */
 export const PROFILE_WALKERS = { family: [0, 1, 2, 3, 4, 5], photographer: [6, 7, 8], scientist: [9, 10, 11], vip: [12, 13, 14] } as const
@@ -488,7 +511,7 @@ export const PROFILE_WALKERS = { family: [0, 1, 2, 3, 4, 5], photographer: [6, 7
 /** Tira de seis fases de un paseante (se hornea la primera vez que asoma). */
 export function walkerStrip(i: number): HTMLCanvasElement {
   const strip = new Painter(WALK_W * (FRONT + 1), WALK_H)
-  const draw = i >= INSPECTOR_FROM ? INSPECTORS[(i - INSPECTOR_FROM) % INSPECTORS.length] : CAST[i]
+  const draw = i === GUIDE_WALKER ? guide : i >= INSPECTOR_FROM ? INSPECTORS[(i - INSPECTOR_FROM) % INSPECTORS.length] : CAST[i]
   for (let f = 0; f <= FRONT; f++) {
     const p = new Painter(WALK_W, WALK_H)
     draw?.(p, f)
