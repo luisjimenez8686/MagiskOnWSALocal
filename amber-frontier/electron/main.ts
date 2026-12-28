@@ -15,6 +15,7 @@ import { registerSaveStorage } from './saveStorage'
 import { initSteam, registerSteamIpc, steamService } from './steamService'
 import { displayLabel, loadDisplayPreference, setDisplayPreference, targetDisplay } from './displayPrefs'
 import { FullscreenWatch } from './fullscreenWatch'
+import { registerSystemInfo } from './systemInfo'
 import { AppTray } from './tray'
 import { createOverlayWindow, resetOverlayPosition, setWindowPrefs, windowPrefs, setWindowKeyboard } from './window'
 
@@ -218,6 +219,7 @@ function createApp(): void {
   })
 
   registerPowerWatch(() => overlay)
+  registerSystemInfo(() => overlay)
   stopPresence = registerPresence(() => overlay)
 
   tray = new AppTray({

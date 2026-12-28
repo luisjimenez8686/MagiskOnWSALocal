@@ -35,6 +35,8 @@ export interface SaveStore {
   readonly kind: 'file' | 'local'
   /** (L5·92) Ranura de la partida abierta (la fija `load`). */
   readonly slot: SaveSlot
+  /** (L5·98) Motivo del último guardado, si falló (null = se guardó bien). */
+  readonly failure: string | null
   load(): Promise<SaveLoadOutcome>
   /** Asíncrono y agrupado: como mucho una escritura en vuelo; las intermedias se descartan. */
   write(json: string): void
@@ -124,6 +126,7 @@ function browserImport(): Promise<SaveImportResult> {
 class FileSaveStore implements SaveStore {
   readonly kind = 'file'
   slot: SaveSlot = 1
+  failure: string | null = null
   private inFlight = false
   private pending: string | null = null
 
@@ -157,7 +160,8 @@ class FileSaveStore implements SaveStore {
         const json = this.pending
         this.pending = null
         const r = await this.bridge.writeSave(this.slot, json)
-        if (!r.ok) this.emergency(json, r.error)
+        if (r.ok) this.failure = null
+        else this.emergency(json, r.error)
       }
     } finally {
       this.inFlight = false
@@ -168,12 +172,14 @@ class FileSaveStore implements SaveStore {
     // Las escrituras asíncronas ya enviadas llegan antes al proceso principal (mismo canal IPC, en orden).
     this.pending = null
     const r = this.bridge.writeSaveSync(this.slot, json)
-    if (!r.ok) this.emergency(json, r.error)
+    if (r.ok) this.failure = null
+    else this.emergency(json, r.error)
     return r.ok
   }
 
   /** Si el disco falla, al menos la partida queda en localStorage hasta el siguiente guardado bueno. */
   private emergency(json: string, error: string | undefined): void {
+    this.failure = error ?? 'unknown'
     console.warn('[guardado] no se pudo escribir save.json:', error ?? 'desconocido')
     writeLocal(this.storage, slotKey(this.legacyKey, this.slot), json)
   }
@@ -217,6 +223,7 @@ class FileSaveStore implements SaveStore {
 class LocalSaveStore implements SaveStore {
   readonly kind = 'local'
   slot: SaveSlot = 1
+  failure: string | null = null
 
   constructor(
     private readonly storage: Storage,
@@ -230,11 +237,13 @@ class LocalSaveStore implements SaveStore {
   }
 
   write(json: string): void {
-    writeLocal(this.storage, slotKey(this.key, this.slot), json)
+    this.writeNow(json)
   }
 
   writeNow(json: string): boolean {
-    return writeLocal(this.storage, slotKey(this.key, this.slot), json)
+    const ok = writeLocal(this.storage, slotKey(this.key, this.slot), json)
+    this.failure = ok ? null : 'storage'
+    return ok
   }
 
   slots(): Promise<SlotText[]> {

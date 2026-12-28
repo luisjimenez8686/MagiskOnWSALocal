@@ -82,7 +82,7 @@ const MODULES = [
   'src/game/crew/SquadLife', 'src/game/crew/PetStroll', 'src/render/people/emotes', 'src/ui/livePortrait', 'src/render/people/kits',
   'shared/csv', 'src/game/PomodoroSystem', 'src/game/FocusReportSystem', 'src/game/wellbeing/QuietHours', 'src/game/wellbeing/focusRows', 'src/game/MiniWalk', 'src/render/softLight', 'src/render/LevelSign', 'src/ui/quietBlock',
   'src/audio/Limiter', 'src/audio/places', 'src/audio/effects', 'src/audio/SoundSystem', 'src/audio/AmbientSoundscape', 'src/game/audio/FarVoices', 'src/game/park/ParkChoir', 'src/ui/NowPlaying',
-  'electron/saveSlots', 'src/platform/SaveStore', 'src/platform/slotCarry', 'src/game/progression/Pioneer', 'src/game/world/curatedSeeds',
+  'electron/saveSlots', 'src/platform/SaveStore', 'src/platform/slotCarry', 'src/game/progression/Pioneer', 'src/game/world/curatedSeeds', 'src/ui/tabGuide', 'shared/scrub', 'src/platform/diagnostics', 'src/engine/FpsMeter',
 ]
 if (isMainThread) {
   const { build } = await import('vite')
@@ -9762,6 +9762,85 @@ if (section('Lista 5 · 96. Reducir movimiento y fuente limpia')) {
   const spun = [...css.matchAll(/([^{}\n]+)\{[^{}]*animation:[^{};]*infinite[^{}]*\}/g)].map((q) => q[1].trim()).filter((sel) => !css.includes(`html.still ${sel} { animation: none`))
   check('nada gira ni parpadea sin fin con menos movimiento', spun.length === 0, spun.join(' | '))
   check('la fuente limpia no es de ancho fijo', /html\.clean-font \{ --font: 'Segoe UI'[^}]*sans-serif;/.test(css))
+}
+
+if (section('Lista 5 · 97. Guía «?» de las pestañas')) {
+  const { TAB_GUIDES, TAB_IDS, hasGuide, guideOpen, setGuide, LOCALES, tIn } = m
+  const src = (f) => readFileSync(path.join(root, f), 'utf8')
+  const tabs = Object.keys(TAB_GUIDES)
+  check('Mapa, Parque y Laboratorio tienen guía', ['map', 'park', 'lab'].every((id) => tabs.includes(id) && hasGuide(id)) && tabs.every((id) => TAB_IDS.includes(id)) && !hasGuide('settings'))
+  check('cuatro líneas cada una', tabs.every((id) => TAB_GUIDES[id].length === 4 && new Set(TAB_GUIDES[id].map(([, k]) => k)).size === 4))
+  const long = LOCALES.flatMap((l) => tabs.flatMap((id) => TAB_GUIDES[id].filter(([, k]) => !tIn(l, k) || tIn(l, k).length > 125).map(([, k]) => `${l}:${k} ${tIn(l, k)?.length}`)))
+  check('en los 5 idiomas, y breves', LOCALES.length === 5 && long.length === 0, long.join())
+  check('de entrada, plegada', !guideOpen('map') && !guideOpen('lab'))
+  setGuide('map')
+  check('se despliega la de su pestaña y ninguna otra', guideOpen('map') && !guideOpen('park'))
+  setGuide('settings')
+  check('una pestaña sin guía no la abre', !guideOpen('settings') && !guideOpen('map'))
+  setGuide(null)
+  const tablet = src('src/ui/Tablet.ts')
+  check('el botón «?» se puede pulsar y se anuncia desplegado', /this\.guideBtn = button\('\?'/.test(tablet) && /guideBtn\.setAttribute\('aria-expanded'/.test(tablet) && /setAttribute\('data-interactive', ''\)/.test(src('src/ui/dom.ts')))
+  check('Escape la pliega antes que nada más', tablet.indexOf('if (guideOpen(this.current))') > 0 && tablet.indexOf('if (guideOpen(this.current))') < tablet.indexOf('if (!goHome()) return false'))
+}
+
+if (section('Lista 5 · 98. Diagnóstico anónimo')) {
+  const { scrub, errorLine, ErrorLog, diagnosticText, parseSystemInfo, FpsMeter, DIAGNOSTIC, SYSTEM_FAILURES, STEAM_OFFLINE, IpcChannel } = m
+  const src = (f) => readFileSync(path.join(root, f), 'utf8')
+  // Nombres inventados: ninguno puede aparecer, venga como venga la ruta.
+  const who = ['Lucia', 'Prado', 'lprado', 'Trufa']
+  const nasty = [
+    "ENOENT: no such file or directory, open 'C:\\Users\\Lucia Prado\\AppData\\Roaming\\Amber Frontier\\saves\\save.json'",
+    'EPERM: operation not permitted, rename C:\\Users\\lprado\\save.tmp -> C:\\Users\\lprado\\save.json',
+    'cannot open C:/Users/Lucia Prado/Music/Trufa.mp3',
+    'cannot open \\\\SERVIDOR\\Lucia Prado\\Trufa.ogg',
+    'cannot read /home/lprado/.config/Amber Frontier/slots.json',
+    'cannot read ~/Trufa/slots.json',
+    'Failed to load file:///C:/Users/Lucia%20Prado/AppData/Local/amber/index.html?x=lprado',
+    `Unexpected token 'L', ..."name":"Lucia","pet":"Trufa"... is not valid JSON`,
+    'Unexpected token in JSON: "Lucia Prado',
+    'contact lucia.lprado@example.com',
+    'user 76561198000000001 not found',
+    'nickname \u00abTrufa\u00bb is taken',
+    'nickname \u201cTrufa\u201d is taken',
+    'fetch https://example.com/lprado/Trufa failed',
+  ]
+  const leak = nasty.filter((x) => who.some((n) => scrub(x).toLowerCase().includes(n.toLowerCase())) || /\d{9}|@|Users|home|[a-z]:[\\/]/i.test(scrub(x)))
+  check('ni rutas, ni nombres, ni correos, ni números de cuenta', leak.length === 0, leak.map((x) => `${x} => ${scrub(x)}`).join(' | '))
+  check('queda lo que sirve para arreglarlo', scrub("Cannot read properties of undefined (reading 'park')") === 'Cannot read properties of undefined (reading <park>)' && scrub('w.update is not a function') === 'w.update is not a function' && scrub("It isn't a number and/or a string") === "It isn't a number and/or a string")
+  const err = new TypeError("Cannot read properties of null (reading 'width')")
+  err.stack = `TypeError: ${err.message}\n    at Renderer.render (file:///C:/Users/Lucia%20Prado/AppData/Local/Programs/amber/resources/app.asar/dist/assets/index-Bx12.js:14:20233)`
+  check('con el archivo del juego donde pasó, sin su carpeta', errorLine(err) === 'TypeError: Cannot read properties of null (reading <width>) (index-Bx12.js:14:20233)', errorLine(err))
+  check('aguanta lo que se le tire', [...JUNK, Symbol('x'), 5n, () => 1].every((v) => typeof errorLine(v) === 'string') && scrub('a'.repeat(5000)).length <= 140)
+  const log = new ErrorLog()
+  const oops = (n) => new Error(`fallo ${n}`)
+  for (let i = 0; i < 40; i++) log.add(oops(i % 4), NOW + i * 1000)
+  for (let i = 0; i < 40; i++) log.add(oops(4 + (i % 9)), NOW + 40_000 + i * 1000)
+  log.add(oops(3 + 9), NOW + 90_000)
+  check('los errores repetidos se cuentan y solo quedan los últimos', log.total === 81 && log.notes.length === DIAGNOSTIC.errors && log.notes[0].text.startsWith('Error: fallo 12') && log.notes[0].times === 2 && new Set(log.notes.map((n) => n.text)).size === DIAGNOSTIC.errors, JSON.stringify(log.notes))
+  // Fotogramas por segundo.
+  const fps = new FpsMeter(100, 1)
+  check('sin fotogramas no inventa', fps.mean === 0 && fps.slow === 0)
+  for (let i = 0; i < 250; i++) fps.frame(1000 + i * 40)
+  check('25 por segundo son 25', Math.abs(fps.mean - 25) < 0.01 && Math.abs(fps.slow - 40) < 0.01, `${fps.mean} ${fps.slow}`)
+  fps.frame(1000 + 249 * 40 + 600_000)
+  check('una pausa no es un fotograma lento', Math.abs(fps.mean - 25) < 0.01)
+  // El informe entero.
+  const system = parseSystemInfo({ os: 'Windows 10.0.22631', arch: 'x64', electron: '33.2.0', gpu: true, memory: 312.4, displays: 2, failures: ['GPU crashed'], user: 'Lucia', home: 'C:\\Users\\lprado' })
+  const text = diagnosticText({
+    version: '0.1.0', store: 'steam', demo: false, system, screen: { w: 1536, h: 864, ratio: 1.25 }, window: { w: 1536, h: 455 }, canvas: { w: 2460, h: 280 }, locale: 'es',
+    strip: 'large', anchor: 'full', edge: 'bottom', uiScale: 1, flags: ['still'], fps: { mean: 29.84, slow: 34.2, target: 30 }, battery: false,
+    steam: { on: true, cloud: true, failed: false }, save: { version: 9, slot: 2, failing: false }, minutes: 42, now: NOW + 120_000, errors: log,
+  })
+  check('versión, sistema, pantalla y escala, FPS, Steam y errores', ['Amber Frontier 0.1.0 (steam)', 'Windows 10.0.22631 x64', '1536x864 @1.25', '29.8 of 30', 'steam: on, cloud on', 'save: v9, slot 2, ok', `errors: ${log.total + 1} in 42 min`, 'main: GPU crashed'].every((x) => text.includes(x)), text)
+  check('nada de quien juega', !who.some((n) => text.includes(n)) && Object.keys(system).join() === 'os,arch,electron,gpu,memory,displays,failures')
+  check('cabe en un mensaje', text.length < 1900, `${text.length}`)
+  check('lo que llega torcido del sistema no rompe', JUNK.every((v) => { const s = parseSystemInfo(v); return s === null || (typeof s.os === 'string' && s.failures.length === 0) }) && parseSystemInfo({ failures: Array(50).fill('x') }).failures.length === SYSTEM_FAILURES)
+  check('fuera del escritorio también se copia', diagnosticText({ version: 'dev', store: 'none', demo: true, system: null, screen: { w: 1, h: 1, ratio: 1 }, window: { w: 1, h: 1 }, canvas: { w: 1, h: 1 }, locale: 'de', strip: 'mini', anchor: 'full', edge: 'top', uiScale: 1.5, flags: [], fps: { mean: 0, slow: 0, target: 30 }, battery: true, steam: { on: STEAM_OFFLINE.available, cloud: false, failed: false }, save: { version: 9, slot: 1, failing: true }, minutes: 0, now: NOW, errors: new ErrorLog() }).includes('system: web'))
+  const main = src('src/main.ts')
+  const body = main.slice(main.indexOf('async function diagnostic()'), main.indexOf('const loop = new GameLoop'))
+  check('no se le pasan nombre, tareas, música ni semilla', body.length > 300 && !/personaName|musicTracks|nickname|seed|pomodoroTask|crest|note/i.test(body))
+  const sys = src('electron/systemInfo.ts')
+  check('ni se piden al sistema', typeof IpcChannel.SystemInfo === 'string' && !/hostname|userInfo|homedir|getPath|environ|process\.env|networkInterfaces|getLocale/.test(sys))
 }
 
 if (section('8. Textos con clave numérica o de catálogo (5 idiomas)')) {

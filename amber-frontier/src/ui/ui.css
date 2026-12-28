@@ -567,6 +567,16 @@ html.snug .isle-nav.trip:not(.mine-nav) > .level-dial, html.snug .isle-nav.away:
 .tablet-title { flex: 1; }
 .tablet-mode { padding: 0 5px; font-size: 10px; font-weight: normal; }
 .tablet-mode > .pix-icon { width: 14px; height: 14px; }
+.tb-diag {
+  margin: 3px 0; padding: 4px 5px; font-family: var(--font); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; cursor: text;
+  background: var(--inset); border: 1px solid var(--line); border-radius: 3px;
+}
+.tablet-guide { padding: 0 6px; font-weight: bold; }
+.tablet-guide[hidden] { display: none; }
+.tb-guide { flex-direction: column; align-items: stretch; gap: 2px; }
+.tb-guide-steps { margin: 2px 0 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 3px; }
+.tb-guide-steps > li { display: flex; align-items: flex-start; gap: 5px; }
+.tb-guide-steps .pix-icon { width: 16px; height: 16px; flex: none; }
 .tablet-close { background: var(--slate-3); border: 1px solid var(--line-strong); border-radius: 3px; cursor: pointer; color: var(--ink); font: bold 13px var(--font); line-height: 1; padding: 1px 6px; }
 .tablet-tabs { display: flex; gap: 2px; padding: 2px 6px; border-bottom: 1px solid var(--edge); }
 .tablet-tab {

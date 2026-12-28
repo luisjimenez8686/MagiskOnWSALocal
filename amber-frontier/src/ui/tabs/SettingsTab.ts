@@ -3,7 +3,7 @@ import { getLocale, LOCALE_INFO, LOCALES, t } from '../../i18n'
 import { activeShotKey, meetingKeyLabel, POMO_KEYS, pomoKeyLabel, SHOT_KEYS, shotKeyLabel, STRIP_SIZES } from '../../../shared/ipc'
 import { ANCHORS, BREAK_TIPS, clampOpacity, HOVER_DIMS, MEETING_KEYS, POMO_CHAINS, POMO_BELLS, POMO_PRESETS, PROFILE_IDS, profileOf, UI_SCALES, UI_SOUNDS, UI_THEMES, type UiScale, type UiTheme } from '../../game/Settings'
 import { HUD_ACTIONS, pickQuick, type HudAction } from '../../game/HudQuick'
-import { button, choice, el, section, setText, slider, toggle, tip } from '../dom'
+import { button, choice, copyText, el, section, setLabel, setText, slider, toggle, tip } from '../dom'
 import { jukeboxBlock } from '../jukeboxBlock'
 import { quietBlock } from '../quietBlock'
 import { studyBlock } from '../studyBlock'
@@ -348,6 +348,21 @@ export const renderSettingsTab: TabRender = (root, ctx) => {
   const cloudLine = el('div', 'tb-small tb-muted')
   steam.append(steamLine, cloudLine, el('div', 'tb-small tb-muted', t('ui.set.steamAch', { n: world.achievements.unlocked.size, total: ACHIEVEMENT_IDS.length })))
   root.append(steam)
+
+  // (L5·98) Diagnóstico en un clic: se copia y se enseña tal cual, para que se vea qué lleva.
+  const support = section(t('ui.set.support'), 'wrench')
+  support.dataset['anchor'] = 'support'
+  const diagnosis = el('pre', 'tb-diag tb-small')
+  diagnosis.hidden = true
+  const copyDiag = button(t('ui.set.diag'), () => {
+    void actions.diagnostic().then(async (text) => {
+      diagnosis.textContent = text
+      diagnosis.hidden = false
+      setLabel(copyDiag, t((await copyText(text)) ? 'ui.set.diagCopied' : 'ui.set.diagFailed'))
+    })
+  }, 'scroll')
+  support.append(el('div', 'tb-small tb-muted', t('ui.set.diagNote')), copyDiag, diagnosis)
+  root.append(support)
 
   if (DEBUG_BUILD) {
     const debug = section(t('ui.set.debug'), 'alert')

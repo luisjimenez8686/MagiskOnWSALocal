@@ -77,7 +77,7 @@ export class SteamPlatform implements IPlatformBridge {
 
 declare const __AF_STORE__: string | undefined
 /** Tienda elegida al compilar (`AF_STORE=epic`); por defecto Steam. */
-const STORE: string = typeof __AF_STORE__ === 'string' ? __AF_STORE__ : 'steam'
+export const STORE: string = typeof __AF_STORE__ === 'string' ? __AF_STORE__ : 'steam'
 
 export function createPlatformBridge(api: AmberFrontierApi | undefined): IPlatformBridge {
   if (!api) return new OfflineBridge()

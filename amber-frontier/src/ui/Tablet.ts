@@ -14,6 +14,7 @@ import { KEEP_FOCUS } from './speciesTools'
 import { TAB_IDS, type TabId } from './tabIds'
 import type { TabContext, TabRender } from './types'
 import { bulletinCard } from './bulletinCard'
+import { guideCard, guideOpen, hasGuide, setGuide } from './tabGuide'
 import { forgetHome, goHome, revealAnchor } from './views'
 
 const TABS: Readonly<Record<TabId, { icon: IconId; render: TabRender; live: boolean }>> = {
@@ -42,6 +43,7 @@ export class Tablet {
   readonly root: HTMLDivElement
   private readonly title: HTMLSpanElement
   private readonly closeBtn: HTMLButtonElement
+  private readonly guideBtn: HTMLButtonElement
   private readonly tabBar: HTMLDivElement
   private readonly body: HTMLDivElement
   /** Parque ⇄ Expedición: siempre a mano, aunque no esté entre los accesos rápidos de la barra. */
@@ -69,7 +71,9 @@ export class Tablet {
     })
     this.closeBtn = close
     this.modeBtn = button('', () => ctx.world.toggleMode(), 'park', 'tablet-mode')
-    head.append(iconImg('tablet'), this.title, this.modeBtn, close)
+    // (L5·97) «?»: el ciclo de la pestaña en cuatro líneas, donde hay mucho que ver.
+    this.guideBtn = button('?', () => this.showGuide(!guideOpen(this.current)), undefined, 'tablet-guide')
+    head.append(iconImg('tablet'), this.title, this.guideBtn, this.modeBtn, close)
     this.tabBar = el('div', 'tablet-tabs')
     arrowNav(this.tabBar, (b) => b.click())
     this.body = el('div', 'tablet-body')
@@ -88,7 +92,10 @@ export class Tablet {
   }
 
   open(tab?: TabId): void {
-    if (tab) this.current = tab
+    if (tab && tab !== this.current) {
+      setGuide(null)
+      this.current = tab
+    }
     this.openState = true
     this.root.hidden = false
     this.build()
@@ -112,6 +119,7 @@ export class Tablet {
   select(tab: TabId, focus = false): void {
     if (tab !== this.current) {
       this.current = tab
+      setGuide(null)
       this.body.scrollTop = 0
       this.ctx.actions.uiSound('tab')
       this.markTabs()
@@ -132,9 +140,21 @@ export class Tablet {
       open.focus({ preventScroll: true })
       return true
     }
+    if (guideOpen(this.current)) {
+      this.showGuide(false)
+      return true
+    }
     if (!goHome()) return false
     this.ctx.actions.uiSound('tab')
     return true
+  }
+
+  /** (L5·97) Despliega o pliega la guía de la pestaña, arriba del todo. */
+  private showGuide(on: boolean): void {
+    setGuide(on ? this.current : null)
+    this.ctx.actions.uiSound('tab')
+    this.buildBody()
+    if (on) this.body.scrollTop = 0
   }
 
   /** (Extra·5) Abre una pestaña y la desplaza hasta una sección. */
@@ -143,6 +163,7 @@ export class Tablet {
       revealAnchor(anchor)
       if (tab === 'team') openEquipment()
     }
+    if (tab !== this.current) setGuide(null)
     this.current = tab
     this.body.scrollTop = 0
     if (this.openState) {
@@ -252,6 +273,7 @@ export class Tablet {
     this.title.textContent = t('ui.tablet.title')
     tip(this.closeBtn, t('ui.tablet.close'))
     this.tabBar.setAttribute('aria-label', t('ui.tablet.title'))
+    tip(this.guideBtn, t('ui.guide.tip'))
     this.modeShown = ''
     // Al cambiar de idioma el foco se queda en la misma pestaña.
     const held = this.tabBar.contains(document.activeElement)
@@ -280,6 +302,11 @@ export class Tablet {
     this.dirty = false
     forgetHome()
     this.body.replaceChildren()
+    const guide = guideOpen(this.current)
+    this.guideBtn.hidden = !hasGuide(this.current)
+    this.guideBtn.classList.toggle('active', guide)
+    this.guideBtn.setAttribute('aria-expanded', String(guide))
+    if (guide) this.body.append(guideCard(this.current))
     // (L5·73) El boletín de la semana espera arriba, en la pestaña que sea, hasta que se cierre.
     const { world, actions } = this.ctx
     if (world.bulletin.ready) {

@@ -2,6 +2,7 @@ import { app, clipboard, ClipboardItem, dialog, ipcMain, nativeImage, type Brows
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import { IpcChannel, isShotKind, MAX_IMAGE_DATA_URL } from '../shared/ipc'
+import { t } from '../src/i18n'
 
 const PNG_PREFIX = 'data:image/png;base64,'
 
@@ -81,9 +82,9 @@ export function registerCardExport(getWindow: () => BrowserWindow | null, stream
     // (L5·95) En directo no se abre una ventana del sistema, que enseñaría las carpetas: va a Imágenes sin preguntar.
     if (streaming()) return writeShot(img.toPNG(), safeName(name))
     const result = await dialog.showSaveDialog({
-      title: 'Guardar Tarjeta RPG',
+      title: t('save.dialogPng'),
       defaultPath: `${safeName(name)}.png`,
-      filters: [{ name: 'Imagen PNG', extensions: ['png'] }],
+      filters: [{ name: 'PNG', extensions: ['png'] }],
     })
     if (result.canceled || !result.filePath) return false
     try {

@@ -8,6 +8,7 @@ import {
   parseExtraKeys,
   parsePackFiles,
   parsePresence,
+  parseSystemInfo,
   sanitizeWindowPrefs,
   type TrayPref,
   STEAM_OFFLINE,
@@ -129,6 +130,7 @@ const api: AmberFrontierApi = {
     const r: unknown = await ipcRenderer.invoke(IpcChannel.SteamStatus)
     return isSteamStatus(r) ? { available: r.available, personaName: r.personaName, cloudEnabled: r.cloudEnabled, cloudSyncedAt: r.cloudSyncedAt, cloudFailed: r.cloudFailed } : STEAM_OFFLINE
   },
+  systemInfo: async () => parseSystemInfo(await ipcRenderer.invoke(IpcChannel.SystemInfo)),
   steamUnlockAchievement(apiName) {
     ipcRenderer.send(IpcChannel.SteamUnlockAchievement, String(apiName))
   },

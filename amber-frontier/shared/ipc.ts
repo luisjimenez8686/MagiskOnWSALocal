@@ -87,6 +87,8 @@ export const IpcChannel = {
   PresenceChanged: 'presence:changed',
   /** renderer → main (invoke): lo mismo, al arrancar. null si el sistema no lo dice. */
   PresenceGet: 'presence:get',
+  /** (L5·98) renderer → main (invoke): con qué corre el juego, para el diagnóstico (sin nombres ni carpetas). Devuelve SystemInfo. */
+  SystemInfo: 'app:system-info',
 } as const
 
 /** (F6·45/46) Ajustes de ventana que también se cambian desde la bandeja. Las esquinas son una ventana pequeña. */
@@ -340,6 +342,35 @@ export function isSteamStatus(v: unknown): v is SteamStatusInfo {
   )
 }
 
+/** (L5·98) Fallos del proceso principal que caben en el diagnóstico. */
+export const SYSTEM_FAILURES = 5
+
+/** (L5·98) Lo que el diagnóstico dice del equipo: versiones y números, nunca de quién es. */
+export interface SystemInfo {
+  os: string
+  arch: string
+  electron: string
+  /** ¿Dibuja la tarjeta gráfica? */
+  gpu: boolean
+  /** Memoria de todos los procesos del juego (MB). */
+  memory: number
+  displays: number
+  /** Fallos del proceso principal en esta sesión, ya limpios. */
+  failures: string[]
+}
+
+export function parseSystemInfo(v: unknown): SystemInfo | null {
+  if (typeof v !== 'object' || v === null) return null
+  const o = v as Record<string, unknown>
+  const word = (x: unknown): string => (typeof x === 'string' ? x.replace(/[^\w .-]/g, '').slice(0, 40) : '')
+  const count = (x: unknown): number => (typeof x === 'number' && Number.isFinite(x) && x > 0 ? Math.round(x) : 0)
+  const failures = Array.isArray(o['failures']) ? o['failures'].filter((f): f is string => typeof f === 'string') : []
+  return {
+    os: word(o['os']), arch: word(o['arch']), electron: word(o['electron']), gpu: o['gpu'] === true, memory: count(o['memory']), displays: count(o['displays']),
+    failures: failures.slice(-SYSTEM_FAILURES).map((f) => f.slice(0, 200)),
+  }
+}
+
 /** Tamaño máximo de un guardado (JSON) aceptado por IPC o al importar. */
 export const MAX_SAVE_BYTES = 8 * 1024 * 1024
 
@@ -482,6 +513,8 @@ export interface AmberFrontierApi {
   importSave(): Promise<SaveImportResult>
   /** Steamworks (sin Steam: STEAM_OFFLINE y los envíos no hacen nada). */
   steamStatus(): Promise<SteamStatusInfo>
+  /** (L5·98) Con qué corre el juego. */
+  systemInfo(): Promise<SystemInfo | null>
   steamUnlockAchievement(apiName: string): void
   steamSyncAchievements(apiNames: string[]): void
   steamSetRichPresence(presence: SteamRichPresence): void

@@ -2,6 +2,7 @@ import { dialog, ipcMain, type BrowserWindow } from 'electron'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import { IpcChannel, MAX_MUSIC_FILE_BYTES, MUSIC_EXTENSIONS } from '../shared/ipc'
+import { t } from '../src/i18n'
 
 function isAudioPath(p: unknown): p is string {
   if (typeof p !== 'string' || p.length === 0 || p.length > 1024 || !path.isAbsolute(p)) return false
@@ -19,7 +20,7 @@ export function registerMusicFiles(getWindow: () => BrowserWindow | null): void 
     const win = getWindow()
     if (!win || event.sender !== win.webContents) return []
     const result = await dialog.showOpenDialog(win, {
-      title: 'Añadir música',
+      title: t('save.dialogMusic'),
       properties: ['openFile', 'multiSelections'],
       filters: [{ name: 'Audio', extensions: [...MUSIC_EXTENSIONS] }],
     })

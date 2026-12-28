@@ -55,6 +55,8 @@ export interface UiActions {
   /** Guarda la partida ahora (algo que no debe volver a salir). */
   save(): void
   steamStatus(): SteamStatusInfo
+  /** (L5·98) Resumen técnico para soporte, sin datos personales. */
+  diagnostic(): Promise<string>
   /** ¿Corre dentro de Electron? (archivos, Steam, inicio con Windows). */
   readonly desktop: boolean
   /** (L5·92) Las tres partidas: lo que hay en cada una (la abierta, tal como está ahora), cuál está abierta, abrir otra y vaciar. */

@@ -8,12 +8,14 @@ import type { SoundPlace } from './audio/places'
 import type { StudyLevels } from './game/audio/StudyMix'
 import { MusicPlayer } from './audio/MusicPlayer'
 import { SoundSystem, type SoundName } from './audio/SoundSystem'
+import { FpsMeter } from './engine/FpsMeter'
 import { GameLoop } from './engine/GameLoop'
 import { MusicSystem, trackNameFromPath, type MusicTrack } from './game/audio/MusicSystem'
-import { BATTERY_FPS, DUCK, GAME_HEIGHT, HIDDEN_TICK_MS, MINI_STRIP, SAVE, SITE_PITCH, siteOf, TARGET_FPS } from './game/config'
+import { BATTERY_FPS, DIAGNOSTIC, DUCK, GAME_HEIGHT, HIDDEN_TICK_MS, MINI_STRIP, SAVE, SITE_PITCH, siteOf, TARGET_FPS } from './game/config'
 import type { GameEvent as FxEvent, VocalFamily } from './game/events/FxEvents'
 import { GameWorld } from './game/GameWorld'
 import { setRarityMarks } from './game/speciesCatalog'
+import { DEMO_MODE } from './game/demo'
 import { parseSaveText } from './game/SaveSystem'
 import { previewOf, saveVersionOf } from './game/SavePreview'
 import { isCalm, isQuiet, parseSettings, studyLevels, WINDOW_PROFILES, type PomoBell, type Settings } from './game/Settings'
@@ -23,8 +25,9 @@ import { ClickThroughController } from './input/ClickThroughController'
 import { PointerInput } from './input/PointerInput'
 import { createSaveStore } from './platform/SaveStore'
 import { leaveCarry, takeCarry } from './platform/slotCarry'
-import { DEBUG_BUILD } from './platform/build'
-import { createPlatformBridge, type PlatformSource } from './platform/PlatformBridge'
+import { APP_VERSION, DEBUG_BUILD } from './platform/build'
+import { diagnosticText, ErrorLog } from './platform/diagnostics'
+import { createPlatformBridge, STORE, type PlatformSource } from './platform/PlatformBridge'
 import { steamPresence } from './platform/steamPresence'
 import { steamStatValues } from './platform/steamStats'
 import { Renderer } from './render/Renderer'
@@ -68,6 +71,11 @@ const uiRoot = document.querySelector<HTMLDivElement>('#ui-root') ?? document.bo
 
 const bridge = window.amberFrontier
 const saveStore = createSaveStore(bridge, window.localStorage, SAVE.key)
+// (L5·98) Antes que nada: así el diagnóstico también cuenta lo que falle al arrancar.
+const errors = new ErrorLog()
+window.addEventListener('error', (e) => errors.add(e.error ?? e.message, Date.now()))
+window.addEventListener('unhandledrejection', (e) => errors.add(e.reason, Date.now()))
+const fps = new FpsMeter(DIAGNOSTIC.frames, DIAGNOSTIC.gap)
 const world = new GameWorld()
 const renderer = new Renderer()
 // Depuración local: `?debug` expone el mundo en la consola (no existe en la compilación normal).
@@ -461,6 +469,7 @@ const actions: UiActions = {
     done(true)
   },
   steamStatus: () => (bridge ? steam.status : STEAM_OFFLINE),
+  diagnostic,
   desktop: bridge !== undefined,
   reloadPacks,
   openPacks: () => {
@@ -804,6 +813,27 @@ function syncRest(): void {
   saveTimer = 0
   uiTimer = 1
 }
+/** (L5·98) Lo que se copia para soporte. Ni nombre de Steam, ni rutas, ni nada escrito a mano. */
+async function diagnostic(): Promise<string> {
+  const s = world.settings
+  const st = steam.status
+  const flags = Object.entries({ streamer: s.streamer, still: world.still, cleanFont: s.cleanFont, colorblind: s.colorblind, night: s.softNight, peaceful: s.peaceful, meeting: s.meeting, packs: world.packs.packs.length > 0 })
+  const system = (await bridge?.systemInfo().catch(() => null)) ?? null
+  return diagnosticText({
+    version: APP_VERSION, store: STORE, demo: DEMO_MODE, system,
+    screen: { w: window.screen.width, h: window.screen.height, ratio: window.devicePixelRatio },
+    window: { w: window.innerWidth, h: window.innerHeight },
+    canvas: { w: canvas.width, h: canvas.height },
+    locale: getLocale(), strip: s.strip, anchor: s.anchor, edge: s.edge, uiScale: s.uiScale,
+    flags: flags.filter(([, on]) => on).map(([id]) => id),
+    fps: { mean: fps.mean, slow: fps.slow, target: world.lowPower || world.resting ? BATTERY_FPS : TARGET_FPS },
+    battery: onBattery,
+    steam: { on: st.available, cloud: st.cloudEnabled, failed: st.cloudFailed },
+    save: { version: SAVE.version, slot: saveStore.slot, failing: saveStore.failure !== null },
+    minutes: Math.round(performance.now() / 60_000), now: Date.now(), errors,
+  })
+}
+
 const loop = new GameLoop({
   update: (dt) => {
     world.update(dt, Date.now())
@@ -846,6 +876,7 @@ const loop = new GameLoop({
   },
   // (L3·42) Con la cámara abierta la franja se queda congelada en el último fotograma.
   render: () => {
+    fps.frame(performance.now())
     if (photo.isOpen && !canvasCleared) return
     canvasCleared = false
     if (isMini()) {
