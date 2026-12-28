@@ -28,6 +28,10 @@ const settings: MainSettings = { muted: false, activityEnabled: true, openAtLogi
 let autoHidden = false
 /** (L5·77) Si los atajos del Pomodoro y de la postal están libres. */
 let extraKeys: ExtraKeyStatus = { pomo: true, shot: true }
+/** Lo mismo con los del Modo Reunión y «Atenuar al 20 %». */
+const keys = { meeting: true, duck: true }
+/** (L5·92) El renderer se ha recargado y aún no ha mandado sus ajustes. */
+let fresh = false
 const fullscreen = new FullscreenWatch((fs) => {
   if (!overlay || overlay.isDestroyed()) return
   if (fs && overlay.isVisible()) {
@@ -120,15 +124,28 @@ function registerIpc(): void {
     activity.setEnabled(settings.activityEnabled)
     // (L3·37) El atajo solo pide el cambio: lo aplica y guarda el renderer.
     const keyOk = setMeetingKey(settings.window.meetingKey, () => sendTrayPref({ kind: 'meeting', value: !windowPrefs().meeting }))
-    if (keyOk !== null) overlay.webContents.send(IpcChannel.MeetingKeyStatus, keyOk)
+    if (keyOk !== null) {
+      keys.meeting = keyOk
+      overlay.webContents.send(IpcChannel.MeetingKeyStatus, keyOk)
+    }
     const duckOk = setDuckKey(settings.window.duckKey, () => sendTrayPref({ kind: 'ducked', value: !windowPrefs().ducked }))
-    if (duckOk !== null) overlay.webContents.send(IpcChannel.DuckKeyStatus, duckOk)
+    if (duckOk !== null) {
+      keys.duck = duckOk
+      overlay.webContents.send(IpcChannel.DuckKeyStatus, duckOk)
+    }
     // (L5·77) En pausa no hay nada que iniciar ni que fotografiar.
     const pomoOk = setPomoKey(settings.window.pomoKey, () => sendKey(IpcChannel.PomodoroKey))
     const shotOk = setShotKey(settings.window.shotKey, () => sendKey(IpcChannel.ShotKey))
     if (pomoOk !== null || shotOk !== null) {
       extraKeys = { pomo: pomoOk ?? extraKeys.pomo, shot: shotOk ?? extraKeys.shot }
       overlay.webContents.send(IpcChannel.ExtraKeyStatus, extraKeys)
+    }
+    // (L5·92) Se abrió otra partida: el renderer es nuevo y no sabe qué atajos estaban ocupados.
+    if (fresh) {
+      fresh = false
+      if (!keys.meeting) overlay.webContents.send(IpcChannel.MeetingKeyStatus, false)
+      if (!keys.duck) overlay.webContents.send(IpcChannel.DuckKeyStatus, false)
+      if (!extraKeys.pomo || !extraKeys.shot) overlay.webContents.send(IpcChannel.ExtraKeyStatus, extraKeys)
     }
     if (loginChanged) applyOpenAtLogin(settings.openAtLogin)
     setLocale(settings.locale)
@@ -185,10 +202,14 @@ function createApp(): void {
   overlay = createOverlayWindow()
   loadRenderer(overlay)
 
+  overlay.webContents.on('did-start-loading', () => {
+    fresh = true
+  })
   overlay.webContents.on('did-finish-load', () => {
     // Si el renderer se recarga, el click-through vuelve al estado seguro por defecto.
     interactive = true
     setInteractive(false)
+    if (overlay) setWindowKeyboard(overlay, false)
     overlay?.webContents.send(IpcChannel.SetPaused, paused)
   })
 

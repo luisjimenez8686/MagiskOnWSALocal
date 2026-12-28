@@ -1,5 +1,5 @@
 import type { GameWorld } from '../game/GameWorld'
-import { frameGoal, frameUnlocked, PHOTO_FRAME_IDS, PHOTO_STICKERS, type PhotoFrameId, type PhotoSticker } from '../game/PhotoFrames'
+import { frameGoal, framesShown, frameUnlocked, PHOTO_STICKERS, type PhotoFrameId, type PhotoSticker } from '../game/PhotoFrames'
 import { isWingspan } from '../game/paleoFacts'
 import { periodName, SPECIES, SPECIES_IDS, PALEO } from '../game/speciesCatalog'
 import { getLocale, LOCALE_INFO, t, type TranslationKey } from '../i18n'
@@ -147,8 +147,8 @@ export class PhotoMode {
     const frameName = el('span', 'tb-grow tb-small')
     frameName.style.textAlign = 'center'
     const step = (d: number): void => {
-      const n = PHOTO_FRAME_IDS.length
-      shot.frame = PHOTO_FRAME_IDS[(PHOTO_FRAME_IDS.indexOf(shot.frame) + d + n) % n] ?? 'amber'
+      const all = framesShown(world.endgame.archive)
+      shot.frame = all[(all.indexOf(shot.frame) + d + all.length) % all.length] ?? 'amber'
       if (frameUnlocked(shot.frame, world.endgame.archive)) this.host.chooseFrame(shot.frame)
       refresh()
       draw()
@@ -194,7 +194,8 @@ export class PhotoMode {
     const refresh = (): void => {
       const ok = frameUnlocked(shot.frame, world.endgame.archive)
       const g = frameGoal(shot.frame, world.endgame.archive)
-      setText(frameName, `${t(`photo.frame.${shot.frame}`)} (${PHOTO_FRAME_IDS.indexOf(shot.frame) + 1}/${PHOTO_FRAME_IDS.length})`)
+      const all = framesShown(world.endgame.archive)
+      setText(frameName, `${t(`photo.frame.${shot.frame}`)} (${all.indexOf(shot.frame) + 1}/${all.length})`)
       setText(status, ok ? t('photo.drag') : t('photo.locked', { need: needOf(shot.frame, g.need), have: g.have, n: g.need }))
       setDisabled(save, !ok)
       if (copy) setDisabled(copy, !ok)

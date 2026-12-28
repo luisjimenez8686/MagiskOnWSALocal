@@ -1,7 +1,7 @@
 import './style.css'
 import './ui/ui.css'
 import { toCsv } from '../shared/csv'
-import { STEAM_OFFLINE, STRIP_HEIGHTS, stripHeight, type ExtraKeyStatus, type PresenceReport, type TrayPref, type WindowPrefs } from '../shared/ipc'
+import { STEAM_OFFLINE, STRIP_HEIGHTS, stripHeight, type ExtraKeyStatus, type PresenceReport, type SaveSlot, type TrayPref, type WindowPrefs } from '../shared/ipc'
 import { AmbientSoundscape } from './audio/AmbientSoundscape'
 import { PEAK, Shares } from './audio/Limiter'
 import type { SoundPlace } from './audio/places'
@@ -16,12 +16,13 @@ import { GameWorld } from './game/GameWorld'
 import { setRarityMarks } from './game/speciesCatalog'
 import { parseSaveText } from './game/SaveSystem'
 import { previewOf, saveVersionOf } from './game/SavePreview'
-import { isCalm, isQuiet, studyLevels, WINDOW_PROFILES, type PomoBell, type Settings } from './game/Settings'
+import { isCalm, isQuiet, parseSettings, studyLevels, WINDOW_PROFILES, type PomoBell, type Settings } from './game/Settings'
 import { focusRows } from './game/wellbeing/focusRows'
 import { getLocale, LOCALE_INFO, onLocaleChange, resolveLocale, setLocale, t } from './i18n'
 import { ClickThroughController } from './input/ClickThroughController'
 import { PointerInput } from './input/PointerInput'
 import { createSaveStore } from './platform/SaveStore'
+import { leaveCarry, takeCarry } from './platform/slotCarry'
 import { DEBUG_BUILD } from './platform/build'
 import { createPlatformBridge, type PlatformSource } from './platform/PlatformBridge'
 import { steamPresence } from './platform/steamPresence'
@@ -80,6 +81,14 @@ let trailer: { afterDraw(): void } | null = null
 const stored = TRAILER ? null : await saveStore.load()
 const loaded = stored ? parseSaveText(stored.text) : null
 if (loaded) world.load(loaded, Date.now())
+// Hay una partida que esta versión no sabe leer: antes de empezar otra se guarda una copia aparte.
+else if (stored && (stored.text !== null || stored.error !== undefined)) await saveStore.archive(saveStore.slot)
+// (L5·92) Una partida nueva empieza con los ajustes que había en la anterior.
+const carried = TRAILER ? null : takeCarry(window.sessionStorage)
+if (carried) {
+  if (!loaded) world.settings = parseSettings(carried.settings)
+  document.documentElement.classList.add('leaving')
+}
 setLocale(resolveLocale(world.settings.locale, navigator.language))
 document.documentElement.lang = LOCALE_INFO[getLocale()].htmlLang
 
@@ -275,6 +284,8 @@ function growStrip(): void {
 }
 
 let importing = false
+/** Lo que tarda en apagarse la escena antes de abrir otra partida (como en el CSS). */
+const SLOT_FADE_MS = 280
 async function importSave(): Promise<void> {
   if (importing) return
   const r = await saveStore.importSave()
@@ -303,6 +314,22 @@ async function importSave(): Promise<void> {
   world.toasts.push(t('toast.imported'), '', '#f59e0b', 4)
 }
 
+/** (L5·92) Abre otra de las tres partidas: guarda esta, se apaga la escena y la ventana arranca de nuevo con la elegida. */
+let switching = false
+async function openSlot(slot: SaveSlot): Promise<void> {
+  if (switching || importing || slot === saveStore.slot) return
+  switching = true
+  if (!saveStore.writeNow(saveText()) || !(await saveStore.select(slot))) {
+    switching = false
+    world.toasts.push(t('toast.slotFailed'), t('toast.slotFailedText'), '#f87171', 5)
+    return
+  }
+  leaveCarry(window.sessionStorage, { slot, settings: world.settings })
+  tablet.close()
+  document.documentElement.classList.add('leaving')
+  setTimeout(() => location.reload(), SLOT_FADE_MS)
+}
+
 async function savePngTo(url: string, name: string, toastKey: 'toast.cardSaved' | 'toast.postcardSaved' | 'toast.stripSaved' | null): Promise<boolean> {
   if (bridge) {
     const ok = await bridge.savePng(url, name)
@@ -329,6 +356,14 @@ const actions: UiActions = {
     })
   },
   importSave: () => void importSave(),
+  slots: async () => (await saveStore.slots()).map((s) => (s.slot === saveStore.slot ? { ...s, text: saveText(), broken: false } : s)),
+  slot: () => saveStore.slot,
+  openSlot: (slot) => void openSlot(slot),
+  clearSlot: async (slot) => {
+    if (slot === saveStore.slot) return
+    if (await saveStore.archive(slot)) world.toasts.push(t('toast.slotCleared', { n: slot }), t(bridge ? 'toast.slotClearedText' : 'toast.slotClearedWeb'), '#f59e0b', 6)
+    else world.toasts.push(t('toast.slotFailed'), t('toast.slotFailedText'), '#f87171', 5)
+  },
   exportCard: () => {
     const url = cardDataUrl()
     if (bridge) {
@@ -625,6 +660,7 @@ if (typeof bridge?.onMusicToggle === 'function') {
     music.toggle()
   })
 }
+if (carried) world.toasts.push(t('toast.slot', { n: saveStore.slot }), t(loaded ? 'toast.slotBack' : 'toast.slotNew'), '#f59e0b', 5)
 if (stored?.recovered && loaded) world.toasts.push(t('save.recoveredTitle'), t('save.recoveredText'), '#fb923c', 8)
 
 // ---------- Entrada y click-through ----------
@@ -996,6 +1032,7 @@ window.addEventListener('beforeunload', () => {
   if (!TRAILER) saveStore.writeNow(saveText())
 })
 applyRunState()
+if (carried) requestAnimationFrame(() => requestAnimationFrame(() => document.documentElement.classList.remove('leaving')))
 
 // (L3·50) Import dinámico dentro de DEV: la compilación de producción no contiene este módulo.
 if (import.meta.env.DEV && TRAILER) {

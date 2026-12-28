@@ -1369,3 +1369,15 @@ html.meeting .mini-bar { opacity: 0.4; transition: opacity 0.2s ease; }
 html.meeting .mini-bar:hover { opacity: 1; }
 html.photo .mini-bar { display: none !important; }
 @media (prefers-reduced-motion: reduce) { .mini-alert { animation: none; } }
+
+/* ---- (L5·92) Las tres partidas ---- */
+.tb-saved { align-items: center; min-height: 40px; }
+.tb-saved.open { border-color: var(--amber); }
+.tb-saved-crest { width: 30px; height: 30px; flex: none; display: grid; place-items: center; border: 1px dashed var(--line); border-radius: 3px; }
+.tb-saved-crest:has(canvas) { border-color: transparent; }
+.tb-saved-crest canvas { width: 30px; height: 30px; image-rendering: pixelated; display: block; }
+.tb-saved-side { display: flex; flex-direction: column; align-items: stretch; gap: 3px; flex: none; max-width: 112px; }
+.tb-saved-side .tb-btn { justify-content: center; white-space: normal; }
+/* (L5·93) El emblema de Pionero, en su propio botón y en la tarjeta de bienvenida. */
+.tb-crest-own { align-self: flex-start; gap: 6px; padding: 3px 8px 3px 3px; }
+.doctor-side canvas { width: 40px; height: 40px; image-rendering: pixelated; display: block; align-self: center; }

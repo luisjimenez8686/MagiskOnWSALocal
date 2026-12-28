@@ -1,0 +1,26 @@
+// z1.cjs <out> <idioma> — tres partidas en el navegador: crear, volver, vaciar; y el obsequio de Pionero
+const { chromium } = require('playwright'); const fs = require('fs')
+;(async () => { const [out, loc] = process.argv.slice(2); fs.mkdirSync(out, { recursive: true })
+  const b = await chromium.launch(); const cx = await b.newContext({ viewport: { width: 1280, height: 455 }, deviceScaleFactor: +(process.env.DPR || 1), locale: 'es-ES' }); cx.setDefaultTimeout(12000); const p = await cx.newPage(); const err = []; p.on('pageerror', e => err.length < 5 && err.push(String(e.stack).slice(0, 400)))
+  const ready = async () => { await p.waitForFunction(() => !!window.amberDebug && !!window.amberSetSettings); await p.waitForTimeout(900); await p.addStyleTag({ content: 'html,body{background:#1d4e89!important}' }) }
+  const info = () => p.evaluate(() => { const w = window.amberDebug; return { seed: w.expedition.campaign.seed, species: w.park.speciesCount, locale: w.settings.locale, funds: Math.round(w.funds), keys: Object.keys(localStorage), leaving: document.documentElement.className } })
+  const open = async (n) => { await p.click('.hud .hud-tablet'); await p.waitForTimeout(300); await p.evaluate(() => [...document.querySelectorAll('.tablet-tabs button, .tb-tabs button')][6]?.click()); await p.waitForTimeout(400); await p.evaluate(() => document.querySelector('[data-anchor=slots]').parentElement.scrollIntoView({ block: 'start' })); await p.waitForTimeout(200); await (await p.$('.tablet')).screenshot({ path: `${out}/${loc}-${n}.png` }) }
+  await p.goto('http://localhost:4300/?debug'); await ready()
+  await p.evaluate((l) => { window.amberSetSettings({ locale: l, strip: 'large', parkTour: false, weatherEnabled: false }); const w = window.amberDebug; w.skipOnboarding(); w.dayNight.setOverride('day'); for (const id of ['triceratops', 'stegosaurus', 'parasaurolophus']) w.park.addDino(id, 'common'); w.livery.crest = { shield: 'banner', icon: 'claw', field: 6, mark: 1 }; w.setPackCrest(''); w.funds = 4321 }, loc)
+  await p.waitForTimeout(300); console.log('1', JSON.stringify(await info())); await open('a')
+  await p.click('.tb-saved:nth-child(2) .tb-btn'); await p.waitForTimeout(900); await ready()
+  await p.screenshot({ path: `${out}/${loc}-new.png` }); console.log('2', JSON.stringify(await info()))
+  await p.evaluate(() => window.amberDebug.skipOnboarding()); await open('b')
+  await p.click('.tb-saved:nth-child(1) .tb-btn'); await p.waitForTimeout(700); await ready(); console.log('1', JSON.stringify(await info())); await open('c')
+  const go = await p.$$('.tb-saved:nth-child(2) .tb-btn'); await go[1].click(); await p.waitForTimeout(150); await (await p.$('.tablet')).screenshot({ path: `${out}/${loc}-sure.png` }); await go[1].click(); await p.waitForTimeout(400); await p.screenshot({ path: `${out}/${loc}-cleared.png` }); console.log('v', JSON.stringify(await info()))
+  // Partida de la demo.
+  await p.evaluate(() => { const w = window.amberDebug; const d = w.toSaveData(Date.now()); d.demo = true; window.__demo = JSON.stringify(d); const k = Object.keys(localStorage).find((x) => !/slot|active|archive/.test(x) && localStorage[x].length > 500); sessionStorage.setItem('demoKey', k); sessionStorage.setItem('demo', window.__demo) })
+  const p2 = await cx.newPage(); p2.on('pageerror', e => err.push(String(e.stack).slice(0, 400))); const demo = await p.evaluate(() => [sessionStorage.demoKey, sessionStorage.demo]); await p.close()
+  await p2.goto('http://localhost:4300/index.html'); await p2.waitForTimeout(400)
+  await p2.addInitScript(([k, v]) => { if (!sessionStorage.once) { sessionStorage.once = 1; localStorage[k] = v } }, demo)
+  await p2.goto('http://localhost:4300/?debug'); await p2.waitForFunction(() => !!window.amberDebug && !!window.amberSetSettings); await p2.addStyleTag({ content: 'html,body{background:#1d4e89!important}' }); await p2.waitForTimeout(2500)
+  await p2.screenshot({ path: `${out}/${loc}-gift.png` }); console.log('g', JSON.stringify(await p2.evaluate(() => { const w = window.amberDebug; return { p: w.endgame.archive.pioneer, card: !!document.querySelector('.doctor-card'), from: w.routine.state.fromDemo } })))
+  const wear = await p2.$('.doctor-card .doctor-side .tb-btn:last-child'); if (wear) await wear.click(); await p2.waitForTimeout(500)
+  console.log('crest', await p2.evaluate(() => window.amberDebug.livery.pack + ' ' + window.amberDebug.crest.shield))
+  await p2.evaluate(() => { const w = window.amberDebug; w.setMode('park'); w.park.camera.x = 0 }); await p2.waitForTimeout(1500); await p2.screenshot({ path: `${out}/${loc}-park.png` })
+  console.log('errores', err); await b.close() })()

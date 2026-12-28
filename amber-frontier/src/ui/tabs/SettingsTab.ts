@@ -9,6 +9,7 @@ import { quietBlock } from '../quietBlock'
 import { studyBlock } from '../studyBlock'
 import { baseTheme } from '../../game/packs/PackSchema'
 import { packCredit, packsBlock } from '../packsBlock'
+import { slotsBlock } from '../slotsBlock'
 import { dressTheme } from '../packTheme'
 import { iconImg, type IconId } from '../../render/IconArt'
 import type { TabRender } from '../types'
@@ -308,6 +309,8 @@ export const renderSettingsTab: TabRender = (root, ctx) => {
   root.append(privacy)
 
   const save = section(t('ui.set.save'), 'export')
+  // (L5·92) Tres partidas.
+  save.append(slotsBlock(world, actions))
   const saveRow = el('div', 'tb-row tb-wrap')
   saveRow.append(
     button(t('ui.set.export'), () => actions.exportSave(), 'export'),

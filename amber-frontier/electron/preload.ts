@@ -2,6 +2,7 @@ import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron'
 import { isLocale } from '../src/i18n/types'
 import {
   IpcChannel,
+  isSaveSlot,
   isSteamStatus,
   isTrayPref,
   parseExtraKeys,
@@ -29,6 +30,7 @@ function toLoadResult(p: unknown): SaveLoadResult {
   const o = asRecord(p)
   return {
     ok: o['ok'] === true,
+    slot: isSaveSlot(o['slot']) ? o['slot'] : 1,
     data: typeof o['data'] === 'string' ? o['data'] : null,
     ...(o['recoveredFromBackup'] === true ? { recoveredFromBackup: true } : {}),
     ...optError(o),
@@ -113,8 +115,14 @@ const api: AmberFrontierApi = {
     ipcRenderer.send(IpcChannel.PomodoroNotify)
   },
   loadSave: async () => toLoadResult(await ipcRenderer.invoke(IpcChannel.SaveLoad)),
-  writeSave: async (json) => toWriteResult(await ipcRenderer.invoke(IpcChannel.SaveWrite, String(json))),
-  writeSaveSync: (json) => toWriteResult(ipcRenderer.sendSync(IpcChannel.SaveWriteSync, String(json))),
+  writeSave: async (slot, json) => toWriteResult(await ipcRenderer.invoke(IpcChannel.SaveWrite, slot, String(json))),
+  writeSaveSync: (slot, json) => toWriteResult(ipcRenderer.sendSync(IpcChannel.SaveWriteSync, slot, String(json))),
+  saveSlots: async () => {
+    const r: unknown = await ipcRenderer.invoke(IpcChannel.SaveSlots)
+    return Array.isArray(r) ? r.map(toLoadResult) : []
+  },
+  selectSlot: async (slot) => (await ipcRenderer.invoke(IpcChannel.SaveSelect, slot)) === true,
+  archiveSlot: async (slot) => (await ipcRenderer.invoke(IpcChannel.SaveArchive, slot)) === true,
   exportSave: async (json) => toWriteResult(await ipcRenderer.invoke(IpcChannel.SaveExport, String(json))),
   importSave: async () => toImportResult(await ipcRenderer.invoke(IpcChannel.SaveImport)),
   steamStatus: async () => {

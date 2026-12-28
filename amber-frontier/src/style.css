@@ -26,3 +26,7 @@ body {
 
 /* (L3·37) Modo Reunión: la franja al 40 % para compartir pantalla. */
 html.meeting #game { opacity: 0.4; }
+
+/* (L5·92) Al abrir otra partida la escena se apaga, y la nueva aparece poco a poco. */
+#ui-root { transition: opacity 0.26s ease; }
+html.leaving #game, html.leaving #ui-root { opacity: 0; }

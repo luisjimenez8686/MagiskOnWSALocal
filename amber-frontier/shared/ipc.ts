@@ -35,12 +35,18 @@ export const IpcChannel = {
   PacksOpen: 'packs:open',
   /** main → renderer: "Pausar/Reanudar música" desde la bandeja. */
   MusicToggle: 'music:toggle',
-  /** renderer → main (invoke): lee `saves/save.json` (o un backup si está corrupto). Devuelve SaveLoadResult. */
+  /** renderer → main (invoke): lee la partida abierta (o una copia si está dañada). Devuelve SaveLoadResult. */
   SaveLoad: 'save:load',
-  /** renderer → main (invoke): escritura atómica con backups rotativos. Payload: string JSON. Devuelve SaveWriteResult. */
+  /** renderer → main (invoke): escritura atómica con copias rotativas. Payload: SaveSlot, string JSON. Devuelve SaveWriteResult. */
   SaveWrite: 'save:write',
   /** renderer → main (sendSync): igual que SaveWrite pero bloqueante (cierre de la app, Ascensión). */
   SaveWriteSync: 'save:write-sync',
+  /** (L5·92) renderer → main (invoke): lo que hay en las tres ranuras. Devuelve SaveLoadResult[]. */
+  SaveSlots: 'save:slots',
+  /** (L5·92) renderer → main (invoke): qué partida se abre a partir de ahora. Payload: SaveSlot. Devuelve boolean. */
+  SaveSelect: 'save:select',
+  /** (L5·92) renderer → main (invoke): guarda aparte una partida y deja libre su ranura (de la abierta, solo una copia). Payload: SaveSlot. Devuelve boolean. */
+  SaveArchive: 'save:archive',
   /** renderer → main (invoke): diálogo nativo para exportar una copia `.json`. Payload: string JSON. Devuelve SaveWriteResult. */
   SaveExport: 'save:export',
   /** renderer → main (invoke): diálogo nativo para elegir un `.json` válido. Devuelve SaveImportResult. */
@@ -324,8 +330,14 @@ export function isSteamStatus(v: unknown): v is SteamStatusInfo {
 /** Tamaño máximo de un guardado (JSON) aceptado por IPC o al importar. */
 export const MAX_SAVE_BYTES = 8 * 1024 * 1024
 
+/** (L5·92) Tres partidas independientes en la misma computadora. */
+export const SAVE_SLOTS = [1, 2, 3] as const
+export type SaveSlot = (typeof SAVE_SLOTS)[number]
+export const isSaveSlot = (v: unknown): v is SaveSlot => (SAVE_SLOTS as readonly unknown[]).includes(v)
+
 export interface SaveLoadResult {
   ok: boolean
+  slot: SaveSlot
   /** Null si no existe ningún guardado en archivo (partida nueva o pendiente de migrar). */
   data: string | null
   /** true si `save.json` faltaba o estaba corrupto y se usó `save.bak.1/2.json`. */
@@ -446,9 +458,13 @@ export interface AmberFrontierApi {
   notifyPomodoro(): void
   /** Guardado en archivo (`userData/saves/`), listo para mapear a Steam Cloud. */
   loadSave(): Promise<SaveLoadResult>
-  writeSave(json: string): Promise<SaveWriteResult>
-  /** Bloqueante: solo para el cierre de la app y momentos críticos (Ascensión, importar). */
-  writeSaveSync(json: string): SaveWriteResult
+  writeSave(slot: SaveSlot, json: string): Promise<SaveWriteResult>
+  /** Bloqueante: solo para el cierre de la app y momentos críticos (cambiar de partida, importar). */
+  writeSaveSync(slot: SaveSlot, json: string): SaveWriteResult
+  /** (L5·92) Las tres partidas, cuál se abre y dejar libre una ranura (lo que había se guarda aparte). */
+  saveSlots(): Promise<SaveLoadResult[]>
+  selectSlot(slot: SaveSlot): Promise<boolean>
+  archiveSlot(slot: SaveSlot): Promise<boolean>
   exportSave(json: string): Promise<SaveWriteResult>
   importSave(): Promise<SaveImportResult>
   /** Steamworks (sin Steam: STEAM_OFFLINE y los envíos no hacen nada). */

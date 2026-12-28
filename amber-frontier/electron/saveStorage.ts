@@ -1,202 +1,79 @@
 import { app, dialog, ipcMain, type BrowserWindow, type IpcMainEvent } from 'electron'
 import fs from 'node:fs'
 import path from 'node:path'
-import {
-  IpcChannel,
-  looksLikeSave,
-  MAX_SAVE_BYTES,
-  type SaveImportResult,
-  type SaveLoadResult,
-  type SaveWriteResult,
-} from '../shared/ipc'
+import { IpcChannel, isSaveSlot, looksLikeSave, MAX_SAVE_BYTES, SAVE_SLOTS, type SaveImportResult, type SaveLoadResult, type SaveSlot, type SaveWriteResult } from '../shared/ipc'
 import { t } from '../src/i18n'
+import { ARCHIVE_DIR, errorText, SaveSlots, saveTimestamp, validSave, writeDurable } from './saveSlots'
 import { steamService } from './steamService'
 
 /**
- * Guardado en archivo: `userData/saves/`, con copia en Steam Cloud (`save.json`) si está activo.
- *
- *   save.json        partida actual
- *   save.bak.1.json  copia anterior
- *   save.bak.2.json  copia más antigua
- *   save.tmp.json    escritura en curso (solo existe un instante)
- *
- * Escritura atómica: se escribe y se valida `save.tmp.json` (con fsync), se rotan las copias y se
- * renombra a `save.json`. Un cierre brusco de Windows en cualquier punto deja siempre al menos un
- * archivo válido. Al cargar, si `save.json` falta o está corrupto se recurre al temporal validado y
- * luego a las copias.
- *
- * Las copias rotan como mucho una vez por minuto: el juego guarda cada 10 s y en cada enemigo
- * derrotado, y rotar en cada escritura dejaría las tres copias con segundos de diferencia.
+ * Guardado en archivo: `userData/saves/` con tres ranuras (ver `saveSlots.ts`) y copia de cada una en Steam Cloud, si está
+ * activo. Aquí van la nube, los diálogos y el IPC; los archivos, en `SaveSlots`.
  */
 
-const MAIN = 'save.json'
-const TMP = 'save.tmp.json'
-const BAK1 = 'save.bak.1.json'
-const BAK2 = 'save.bak.2.json'
-const BACKUP_MIN_INTERVAL_MS = 60_000
-
-/** Steam Cloud: como mucho 1 subida cada 30 s (el juego guarda cada 10 s); la última siempre se sube. */
-const CLOUD_FILE = 'save.json'
+/** Nombre en Steam Cloud. La primera ranura conserva el de siempre: es donde ya tenían su partida quienes jugaban antes. */
+const CLOUD_FILE: Readonly<Record<SaveSlot, string>> = { 1: 'save.json', 2: 'save.slot2.json', 3: 'save.slot3.json' }
+/** Como mucho una subida cada 30 s por partida (el juego guarda cada 10 s); la última siempre se sube. */
 const CLOUD_MIN_INTERVAL_MS = 30_000
 
-let lastRotation = 0
-let lastCloudWrite = 0
-let cloudPending: string | null = null
-let cloudTimer: NodeJS.Timeout | null = null
+interface CloudQueue {
+  last: number
+  pending: string | null
+  timer: NodeJS.Timeout | null
+}
+const newQueue = (): CloudQueue => ({ last: 0, pending: null, timer: null })
+const queues: Readonly<Record<SaveSlot, CloudQueue>> = { 1: newQueue(), 2: newQueue(), 3: newQueue() }
 
-function flushCloud(): void {
-  if (cloudTimer) {
-    clearTimeout(cloudTimer)
-    cloudTimer = null
-  }
-  const text = cloudPending
-  cloudPending = null
+let disk: SaveSlots | null = null
+const savesDir = (): string => path.join(app.getPath('userData'), 'saves')
+const slots = (): SaveSlots => (disk ??= new SaveSlots(savesDir()))
+
+function flushCloud(slot: SaveSlot): void {
+  const q = queues[slot]
+  if (q.timer) clearTimeout(q.timer)
+  q.timer = null
+  const text = q.pending
+  q.pending = null
   if (text === null) return
-  lastCloudWrite = Date.now()
-  if (!steamService.cloudWrite(CLOUD_FILE, text)) console.info('[steam] no se pudo subir el guardado a Steam Cloud')
+  q.last = Date.now()
+  if (!steamService.cloudWrite(CLOUD_FILE[slot], text)) console.info('[steam] no se pudo subir el guardado a Steam Cloud')
 }
 
-/** Encola la subida a Steam Cloud. `immediate` (cierre, ascensión) la hace al momento. Nunca lanza. */
-function queueCloud(text: string, immediate: boolean): void {
+/** Encola la subida a Steam Cloud. `immediate` (al cerrar o al cambiar de partida) la hace al momento. Nunca lanza. */
+function queueCloud(slot: SaveSlot, text: string, immediate: boolean): void {
   if (!steamService.cloudIsEnabled()) return
-  cloudPending = text
-  const wait = CLOUD_MIN_INTERVAL_MS - (Date.now() - lastCloudWrite)
-  if (immediate || wait <= 0) {
-    flushCloud()
-    return
-  }
-  cloudTimer ??= setTimeout(flushCloud, wait)
-}
-
-/** Marca temporal de un guardado (`lastSavedTimestamp`, o `savedAt` en los antiguos); 0 si no tiene. */
-export function saveTimestamp(text: string): number {
-  try {
-    const o = JSON.parse(text) as unknown
-    if (typeof o !== 'object' || o === null) return 0
-    const r = o as Record<string, unknown>
-    const ts = r['lastSavedTimestamp'] ?? r['savedAt']
-    return typeof ts === 'number' && Number.isFinite(ts) && ts > 0 ? ts : 0
-  } catch {
-    return 0
-  }
-}
-
-function savesDir(): string {
-  const dir = path.join(app.getPath('userData'), 'saves')
-  fs.mkdirSync(dir, { recursive: true })
-  return dir
-}
-
-function errorText(e: unknown): string {
-  return e instanceof Error ? e.message : String(e)
-}
-
-/** JSON parseable, de tamaño razonable y con la forma mínima de un guardado. */
-function validSave(text: unknown): text is string {
-  if (typeof text !== 'string' || text.length === 0 || text.length > MAX_SAVE_BYTES) return false
-  try {
-    return looksLikeSave(JSON.parse(text) as unknown)
-  } catch {
-    return false
-  }
-}
-
-function readValid(file: string): string | null {
-  try {
-    if (!fs.existsSync(file)) return null
-    if (fs.statSync(file).size > MAX_SAVE_BYTES) return null
-    const text = fs.readFileSync(file, 'utf8')
-    return validSave(text) ? text : null
-  } catch {
-    return null
-  }
-}
-
-function writeDurable(file: string, text: string): void {
-  const fd = fs.openSync(file, 'w')
-  try {
-    fs.writeSync(fd, text, 0, 'utf8')
-    fs.fsyncSync(fd)
-  } finally {
-    fs.closeSync(fd)
-  }
-}
-
-function loadLocalSave(): SaveLoadResult {
-  try {
-    const dir = savesDir()
-    const main = path.join(dir, MAIN)
-    const mainExists = fs.existsSync(main)
-    const fromMain = readValid(main)
-    if (fromMain) return { ok: true, data: fromMain }
-    // Cierre entre «rotar» y «renombrar»: el temporal ya estaba validado y es lo más reciente.
-    if (!mainExists) {
-      const fromTmp = readValid(path.join(dir, TMP))
-      if (fromTmp) return { ok: true, data: fromTmp }
-    }
-    for (const bak of [BAK1, BAK2]) {
-      const text = readValid(path.join(dir, bak))
-      if (text) return { ok: true, data: text, recoveredFromBackup: true }
-    }
-    if (!mainExists) return { ok: true, data: null }
-    return { ok: false, data: null, error: 'save.json está corrupto y no hay copias válidas' }
-  } catch (e) {
-    return { ok: false, data: null, error: errorText(e) }
-  }
+  const q = queues[slot]
+  q.pending = text
+  const wait = CLOUD_MIN_INTERVAL_MS - (Date.now() - q.last)
+  if (immediate || wait <= 0) flushCloud(slot)
+  else q.timer ??= setTimeout(() => flushCloud(slot), wait)
 }
 
 /**
- * Carga comparando con Steam Cloud: gana la partida más reciente. Si es la de la nube se escribe en
- * local forzando la rotación, así la local más antigua queda a salvo en `save.bak.1.json`. Solo en
- * la nube (PC nuevo) → se descarga. Steam caído o nube inválida → solo local. Nunca pierde datos.
+ * Carga comparando con Steam Cloud: gana la partida más reciente. Si es la de la nube se escribe en local guardando copia, así
+ * la local más antigua queda a salvo en `save.bak.1.json`. Solo en la nube (otra computadora) → se descarga. Steam caído o
+ * nube no válida → solo local. Nunca pierde datos.
  */
-export function loadSave(): SaveLoadResult {
-  const local = loadLocalSave()
+function loadSlot(slot: SaveSlot): SaveLoadResult {
+  const local = slots().load(slot)
   if (!steamService.cloudIsEnabled()) return local
-  const cloud = steamService.cloudRead(CLOUD_FILE)
-  if (!validSave(cloud)) return local
+  const cloud = steamService.cloudRead(CLOUD_FILE[slot])
+  // Una ranura vaciada aquí no vuelve a llenarse con lo que la nube tenía de antes.
+  if (!validSave(cloud) || !slots().fresher(slot, saveTimestamp(cloud))) return local
   const localTs = local.data ? saveTimestamp(local.data) : -1
-  // Local corrupto sin copias: la nube es válida, se usa (lo corrupto se rota a bak.1 y no se pierde).
-  if (!local.ok || local.data === null || saveTimestamp(cloud) > localTs) {
-    const written = writeSave(cloud, { forceRotate: true, skipCloud: true })
-    if (!written.ok) console.warn('[steam] la partida de la nube no se pudo copiar en local:', written.error)
-    console.info('[steam] cargada la partida de Steam Cloud (más reciente)')
-    return { ok: true, data: cloud }
-  }
-  return local
+  // Local dañado y sin copias: la nube es válida, se usa (lo dañado pasa a bak.1 y no se pierde).
+  if (local.ok && local.data !== null && saveTimestamp(cloud) <= localTs) return local
+  const written = slots().write(slot, cloud, true)
+  if (!written.ok) console.warn('[steam] la partida de la nube no se pudo copiar en local:', written.error)
+  console.info('[steam] cargada la partida de Steam Cloud (más reciente)')
+  return { ok: true, slot, data: cloud }
 }
 
-interface WriteOptions {
-  /** Rota las copias aunque no haya pasado el minuto (al adoptar la partida de la nube). */
-  forceRotate?: boolean
-  /** No subir a Steam Cloud. */
-  skipCloud?: boolean
-  /** Subir a la nube al momento (escritura síncrona de cierre). */
-  cloudNow?: boolean
-}
-
-export function writeSave(text: unknown, opts: WriteOptions = {}): SaveWriteResult {
-  if (!validSave(text)) return { ok: false, error: 'Guardado inválido' }
-  try {
-    const dir = savesDir()
-    const main = path.join(dir, MAIN)
-    const tmp = path.join(dir, TMP)
-    writeDurable(tmp, text)
-    // Validar lo escrito antes de tocar nada más.
-    if (readValid(tmp) !== text) return { ok: false, error: 'La verificación del archivo temporal falló' }
-    const now = Date.now()
-    if ((opts.forceRotate === true || now - lastRotation >= BACKUP_MIN_INTERVAL_MS) && fs.existsSync(main)) {
-      const bak1 = path.join(dir, BAK1)
-      if (fs.existsSync(bak1)) fs.renameSync(bak1, path.join(dir, BAK2))
-      fs.renameSync(main, bak1)
-      lastRotation = now
-    }
-    fs.renameSync(tmp, main)
-    if (opts.skipCloud !== true) queueCloud(text, opts.cloudNow === true)
-    return { ok: true }
-  } catch (e) {
-    return { ok: false, error: errorText(e) }
-  }
+function writeSlot(slot: unknown, text: unknown, cloudNow: boolean): SaveWriteResult {
+  if (!isSaveSlot(slot)) return { ok: false, error: 'Ranura no válida' }
+  const r = slots().write(slot, text)
+  if (r.ok) queueCloud(slot, text as string, cloudNow)
+  return r
 }
 
 function exportName(): string {
@@ -205,6 +82,8 @@ function exportName(): string {
   return `amber-frontier-${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}.json`
 }
 
+const REJECTED = 'Origen no permitido'
+
 /** IPC del guardado. Solo atiende a nuestra propia ventana. */
 export function registerSaveStorage(getWindow: () => BrowserWindow | null): void {
   const fromOverlay = (event: { sender: Electron.WebContents }): boolean => {
@@ -212,27 +91,32 @@ export function registerSaveStorage(getWindow: () => BrowserWindow | null): void
     return win !== null && !win.isDestroyed() && event.sender === win.webContents
   }
 
-  ipcMain.handle(IpcChannel.SaveLoad, (event): SaveLoadResult => {
-    if (!fromOverlay(event)) return { ok: false, data: null, error: 'Origen no permitido' }
-    return loadSave()
+  ipcMain.handle(IpcChannel.SaveLoad, (event): SaveLoadResult => (fromOverlay(event) ? loadSlot(slots().active) : { ok: false, slot: 1, data: null, error: REJECTED }))
+  ipcMain.handle(IpcChannel.SaveWrite, (event, slot: unknown, text: unknown): SaveWriteResult => (fromOverlay(event) ? writeSlot(slot, text, false) : { ok: false, error: REJECTED }))
+  ipcMain.on(IpcChannel.SaveWriteSync, (event: IpcMainEvent, slot: unknown, text: unknown) => {
+    event.returnValue = fromOverlay(event) ? writeSlot(slot, text, true) : { ok: false, error: REJECTED }
   })
 
-  ipcMain.handle(IpcChannel.SaveWrite, (event, text: unknown): SaveWriteResult => {
-    if (!fromOverlay(event)) return { ok: false, error: 'Origen no permitido' }
-    return writeSave(text)
-  })
-
-  ipcMain.on(IpcChannel.SaveWriteSync, (event: IpcMainEvent, text: unknown) => {
-    const result: SaveWriteResult = fromOverlay(event) ? writeSave(text, { cloudNow: true }) : { ok: false, error: 'Origen no permitido' }
-    event.returnValue = result
+  // (L5·92) Las tres partidas: verlas, cambiar de una a otra y dejar libre una ranura.
+  ipcMain.handle(IpcChannel.SaveSlots, (event): SaveLoadResult[] => (fromOverlay(event) ? SAVE_SLOTS.map(loadSlot) : []))
+  ipcMain.handle(IpcChannel.SaveSelect, (event, slot: unknown): boolean => fromOverlay(event) && isSaveSlot(slot) && slots().select(slot))
+  ipcMain.handle(IpcChannel.SaveArchive, (event, slot: unknown): boolean => {
+    if (!fromOverlay(event) || !isSaveSlot(slot) || !slots().archive(slot)) return false
+    if (slot !== slots().active) {
+      const q = queues[slot]
+      if (q.timer) clearTimeout(q.timer)
+      q.timer = q.pending = null
+      steamService.cloudDelete(CLOUD_FILE[slot])
+    }
+    return true
   })
 
   // Al salir, lo que quede en cola sube a la nube.
-  app.on('before-quit', flushCloud)
+  app.on('before-quit', () => SAVE_SLOTS.forEach(flushCloud))
 
   ipcMain.handle(IpcChannel.SaveExport, async (event, text: unknown): Promise<SaveWriteResult> => {
-    if (!fromOverlay(event)) return { ok: false, error: 'Origen no permitido' }
-    if (!validSave(text)) return { ok: false, error: 'Guardado inválido' }
+    if (!fromOverlay(event)) return { ok: false, error: REJECTED }
+    if (!validSave(text)) return { ok: false, error: 'Guardado no válido' }
     const result = await dialog.showSaveDialog({
       title: t('save.dialogExport'),
       defaultPath: path.join(app.getPath('documents'), exportName()),
@@ -248,11 +132,14 @@ export function registerSaveStorage(getWindow: () => BrowserWindow | null): void
   })
 
   ipcMain.handle(IpcChannel.SaveImport, async (event): Promise<SaveImportResult> => {
-    if (!fromOverlay(event)) return { ok: false, data: null, error: 'Origen no permitido' }
+    if (!fromOverlay(event)) return { ok: false, data: null, error: REJECTED }
+    // Si hay partidas archivadas, se empieza a buscar por ellas.
+    const kept = path.join(savesDir(), ARCHIVE_DIR)
     const result = await dialog.showOpenDialog({
       title: t('save.dialogImport'),
       properties: ['openFile'],
       filters: [{ name: t('save.fileFilter'), extensions: ['json'] }],
+      ...(fs.existsSync(kept) ? { defaultPath: kept } : {}),
     })
     const file = result.filePaths[0]
     if (result.canceled || !file) return { ok: false, data: null, canceled: true }

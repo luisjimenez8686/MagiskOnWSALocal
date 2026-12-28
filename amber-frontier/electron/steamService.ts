@@ -39,6 +39,7 @@ interface SteamClient {
     isEnabledForApp(): boolean
     readFile(name: string): string
     writeFile(name: string, content: string): boolean
+    deleteFile(name: string): boolean
     fileExists(name: string): boolean
   }
   localplayer: {
@@ -168,6 +169,12 @@ export const steamService = {
     cloudFailed = !ok
     if (ok) cloudSyncedAt = Date.now()
     return ok
+  },
+
+  /** (L5·92) Quita un archivo de la nube (una partida archivada). */
+  cloudDelete(filename: string): boolean {
+    if (!this.cloudIsEnabled()) return false
+    return safe(false, (c) => c.cloud.fileExists(filename) && c.cloud.deleteFile(filename))
   },
 
   cloudRead(filename: string): string | null {

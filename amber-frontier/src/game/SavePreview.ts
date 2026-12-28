@@ -1,5 +1,7 @@
 import { SPECIES_IDS } from './speciesCatalog'
-import type { LoadedGame } from './SaveSystem'
+import type { ArchiveState } from './endgame/Endgame'
+import type { LiveryState } from './progression/Livery'
+import { parseSaveText, type LoadedGame } from './SaveSystem'
 
 /**
  * (L3·47) Resumen de una partida para comparar antes de importarla. Lógica pura: trabaja sobre la partida
@@ -42,6 +44,20 @@ export function previewOf(g: LoadedGame, version: number): SavePreview {
     deepest,
     focusHours: g.endgame.archive.focusSeconds / 3600,
   }
+}
+
+/** (L5·92) Lo que se enseña de cada ranura: el emblema, la semilla y las especies, y hasta dónde llega. */
+export interface SlotCard extends SavePreview {
+  livery: LiveryState
+  archive: ArchiveState
+  seed: number
+}
+
+/** null: ranura libre o una partida que esta versión no sabe leer. */
+export function slotCard(text: string | null): SlotCard | null {
+  const g = parseSaveText(text)
+  if (g === null || text === null) return null
+  return { ...previewOf(g, saveVersionOf(text)), livery: g.livery, archive: g.endgame.archive, seed: g.expedition.seed }
 }
 
 export type PreviewWarning = 'older' | 'lessProgress'

@@ -3430,6 +3430,7 @@ export const PANELS = {
   cladeSeen: 6,
   gap: 40,
   cardSeconds: 24,
+  giftSeconds: 60,
 } as const
 
 /**

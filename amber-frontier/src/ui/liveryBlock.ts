@@ -1,6 +1,7 @@
 import { t } from '../i18n'
 import type { GameWorld } from '../game/GameWorld'
 import { packCredit } from './packsBlock'
+import { ownCrest, PIONEER_CREST } from '../game/progression/Pioneer'
 import { CREST_COLORS, CREST_ICONS, type Crest, packCrest, PAINT_IDS, paintGoal, type PaintId, paintUnlocked, SHIELD_IDS, STYLE_IDS, styleGoal, type StyleId, styleUnlocked } from '../game/progression/Livery'
 import { crestArt, crestRev, setCrest } from '../render/Crest'
 import { vehicleSwatch } from '../render/vehicles/livery'
@@ -164,13 +165,24 @@ export function crestBlock(world: GameWorld): Block {
     line.append(...packBtns.map((x) => x.b))
     root.append(el('div', 'tb-small tb-muted', t('ui.packs.yours')), line)
   }
+  // (L5·93) El de Pionero, si se tiene.
+  const gift = ownCrest(PIONEER_CREST, world.endgame.archive)
+  if (gift) {
+    const b = button(t('ui.pioneer.crest'), () => {
+      world.setPackCrest(world.livery.pack === PIONEER_CREST ? '' : PIONEER_CREST)
+      update()
+    }, undefined, 'tb-crest-btn tb-crest-own')
+    b.prepend(crestArt(8, gift))
+    root.append(b)
+    packBtns.push({ b, key: PIONEER_CREST })
+  }
   const packNote = el('div', 'tb-small tb-warn', t('ui.packs.missing'))
   root.append(packNote)
 
   let drawn = ''
   function update(): void {
     const c = world.livery.crest
-    const own = world.livery.pack === '' || world.packs.crest(world.livery.pack) === null
+    const own = world.livery.pack === '' || world.findCrest(world.livery.pack, world.endgame.archive) === null
     const key = `${c.shield}|${c.icon}|${c.field}|${c.mark}|${world.livery.pack}|${own ? 1 : 0}`
     if (key === drawn) return
     drawn = key

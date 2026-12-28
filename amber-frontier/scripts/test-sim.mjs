@@ -5,7 +5,7 @@
 //   7. lógica de la Fase 6 (búsqueda, vista previa, marcos, música)
 //   8. textos con clave numérica o de catálogo: las que TypeScript no puede comprobar
 //   Balance 1–6: los bloques de `balance-suite.mjs`, con su tabla de números al final. `npm run test:balance` ejecuta solo esos.
-import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
+import { mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -82,6 +82,7 @@ const MODULES = [
   'src/game/crew/SquadLife', 'src/game/crew/PetStroll', 'src/render/people/emotes', 'src/ui/livePortrait', 'src/render/people/kits',
   'shared/csv', 'src/game/PomodoroSystem', 'src/game/FocusReportSystem', 'src/game/wellbeing/QuietHours', 'src/game/wellbeing/focusRows', 'src/game/MiniWalk', 'src/render/softLight', 'src/render/LevelSign', 'src/ui/quietBlock',
   'src/audio/Limiter', 'src/audio/places', 'src/audio/effects', 'src/audio/SoundSystem', 'src/audio/AmbientSoundscape', 'src/game/audio/FarVoices', 'src/game/park/ParkChoir', 'src/ui/NowPlaying',
+  'electron/saveSlots', 'src/platform/SaveStore', 'src/platform/slotCarry', 'src/game/progression/Pioneer',
 ]
 if (isMainThread) {
   const { build } = await import('vite')
@@ -96,7 +97,7 @@ if (isMainThread) {
       resolveId: (id) => (id.endsWith('sim-entry') ? ENTRY : null),
       load: (id) => (id === ENTRY ? MODULES.map((m, i) => `export * as m${i} from ${JSON.stringify(path.join(root, `${m}.ts`))}`).join('\n') : null),
     }],
-    build: { outDir: out, emptyOutDir: true, minify: false, target: 'node20', lib: { entry: 'sim-entry', formats: ['es'], fileName: () => 'sim.mjs' } },
+    build: { outDir: out, emptyOutDir: true, minify: false, target: 'node20', rollupOptions: { external: /^node:/ }, lib: { entry: 'sim-entry', formats: ['es'], fileName: () => 'sim.mjs' } },
   })
   const taken = new Int32Array(new SharedArrayBuffer(4 * 256))
   const done = []
@@ -582,12 +583,12 @@ if (section('7. Búsqueda, vista previa, marcos y música')) {
   check('vista previa coherente', p.version === SAVE.version && p.savedAt === NOW && broken(p).length === 0, JSON.stringify(p))
   check('avisa si el archivo es más antiguo o tiene menos', m.previewWarnings({ ...p, species: 9 }, { ...p, savedAt: NOW - 1e7 }).join() === 'older,lessProgress')
   check('vista previa no lanza con basura', m.saveVersionOf('{') === 0)
-  const none = { maxCrit: 0, deepest: 0, focusSeconds: 0, bestStreak: 0, skeletons: 0, kills: 0, ancestralKills: 0, photos: 0, grants: 0 }
+  const none = { maxCrit: 0, deepest: 0, focusSeconds: 0, bestStreak: 0, skeletons: 0, kills: 0, ancestralKills: 0, photos: 0, grants: 0, pioneer: 0 }
   const all = { ...Object.fromEntries(Object.keys(none).map((k) => [k, 1e6])), grants: 2 ** m.GRANT_IDS.length - 1 }
   check('marcos: uno al empezar, todos al final', m.PHOTO_FRAME_IDS.filter((f) => m.frameUnlocked(f, none)).join() === 'amber' && m.PHOTO_FRAME_IDS.every((f) => m.frameUnlocked(f, all)))
   // (L4·46–48) Pinturas, emblema y pegatinas.
   check('pinturas: solo la clásica al empezar, las seis al final', m.PAINT_IDS.filter((k) => m.paintUnlocked(k, none)).join() === 'classic' && m.PAINT_IDS.every((k) => m.paintUnlocked(k, all)))
-  check('cosméticos: 6 pinturas, 17 marcos y 4 estilos, un bit por cada uno', m.cosmeticMask(all) === 2 ** (m.PAINT_IDS.length + m.PHOTO_FRAME_IDS.length + m.STYLE_IDS.length) - 1 && m.PAINT_IDS.length === 6 && m.PHOTO_FRAME_IDS.length === 17)
+  check('cosméticos: 6 pinturas, 18 marcos y 4 estilos, un bit por cada uno', m.cosmeticMask(all) === 2 ** (m.PAINT_IDS.length + m.PHOTO_FRAME_IDS.length + m.STYLE_IDS.length) - 1 && m.PAINT_IDS.length === 6 && m.PHOTO_FRAME_IDS.length === 18)
   const junk = [undefined, null, 7, 'x', [], { paint: 'neon', crest: { shield: 9, icon: null, field: 99, mark: -4 } }, { crest: { field: 3, mark: 3 } }, { crest: { field: 1, mark: 1 } }, { crest: { field: 0, mark: 0 } }].map(m.parseLivery)
   check('emblema: con basura da siempre uno legible', junk.every((l) => m.PAINT_IDS.includes(l.paint) && m.SHIELD_IDS.includes(l.crest.shield) && m.CREST_ICONS.includes(l.crest.icon) && m.CREST_COLORS[l.crest.field] && m.CREST_COLORS[l.crest.mark] && l.crest.field !== l.crest.mark))
   const wl = newWorld()
@@ -9514,6 +9515,149 @@ if (section('Lista 5 · 90. El limitador maestro')) {
   check('y lo que vuelve lo recupera al momento', near4(sh.update({ music: 0.5, fx: 0.3, nature: 0.2 }, 0.2).music, 0.5 * m.CEILING))
 }
 
+if (section('Lista 5 · 92. Tres partidas independientes')) {
+  const { SaveSlots, ARCHIVE_DIR, createSaveStore, leaveCarry, takeCarry, slotCard, SAVE_SLOTS, isSaveSlot, IpcChannel } = m
+  const dirs = []
+  const temp = () => { const d = mkdtempSync(path.join(os.tmpdir(), 'af-slots-')); dirs.push(d); return d }
+  const read = (...p) => readFileSync(path.join(...p), 'utf8')
+  const list = (...p) => { try { return readdirSync(path.join(...p)).sort().join() } catch { return '' } }
+  const game = (seed, extra = {}) => { const w = newWorld(seed); return JSON.stringify({ ...w.toSaveData(NOW), ...extra }) }
+  const [a, b, c] = [game(11), game(22), game(33)]
+  check('hay tres ranuras y nada más', SAVE_SLOTS.join() === '1,2,3' && [0, 4, 1.5, '1', null].every((x) => !isSaveSlot(x)))
+
+  // Migración: la partida de siempre pasa a la primera ranura y los archivos de antes no se tocan.
+  const old = temp()
+  writeFileSync(path.join(old, 'save.json'), a)
+  writeFileSync(path.join(old, 'save.bak.1.json'), b)
+  writeFileSync(path.join(old, 'save.bak.2.json'), c)
+  const s = new SaveSlots(old)
+  check('la partida de antes es la primera', s.active === 1 && s.load(1).data === a && s.load(2).data === null && s.load(3).data === null)
+  check('y sus archivos siguen donde estaban', read(old, 'save.json') === a && read(old, 'save.bak.1.json') === b && read(old, 'save.bak.2.json') === c)
+  check('con sus dos copias', read(old, 'slot1', 'save.bak.1.json') === b && read(old, 'slot1', 'save.bak.2.json') === c && !list(old).includes('nuevo'))
+  // No se vuelve a traer, aunque la primera quede vacía.
+  s.select(2)
+  s.archive(1, NOW)
+  check('vaciada, no revive la de antes', new SaveSlots(old).load(1).data === null)
+
+  // Independencia: escribir en una no toca las otras ni sus copias.
+  const root3 = temp()
+  const t3 = new SaveSlots(root3)
+  t3.write(1, a, false, NOW)
+  t3.write(2, b, false, NOW)
+  t3.write(1, c, true, NOW + 1)
+  t3.write(1, a, true, NOW + 2)
+  check('cada una guarda lo suyo', t3.load(1).data === a && t3.load(2).data === b && t3.load(3).data === null)
+  check('las copias son de cada una', read(root3, 'slot1', 'save.bak.1.json') === c && read(root3, 'slot1', 'save.bak.2.json') === a && list(root3, 'slot2') === 'save.json')
+  t3.select(2)
+  check('se recuerda la abierta', new SaveSlots(root3).active === 2)
+  writeFileSync(path.join(root3, 'slots.json'), '{roto')
+  check('un índice roto no pierde nada', new SaveSlots(root3).active === 1 && new SaveSlots(root3).load(1).data === a && new SaveSlots(root3).load(2).data === b)
+
+  // Daños: la copia más reciente, el temporal ya comprobado y, sin nada válido, se dice.
+  writeFileSync(path.join(root3, 'slot1', 'save.json'), a.slice(0, 200))
+  const fixed = t3.load(1)
+  check('dañada: entra la copia', fixed.data === c && fixed.recoveredFromBackup === true)
+  writeFileSync(path.join(root3, 'slot2', 'save.tmp.json'), c)
+  renameSync(path.join(root3, 'slot2', 'save.json'), path.join(root3, 'slot2', 'otro.json'))
+  check('un corte a media escritura no pierde la partida', t3.load(2).data === c && t3.load(2).ok)
+  t3.write(3, a, false, NOW)
+  writeFileSync(path.join(root3, 'slot3', 'save.json'), '{}')
+  check('sin copia válida, avisa', !t3.load(3).ok && t3.load(3).data === null)
+  check('no escribe lo que no es una partida', !t3.write(3, '{}').ok && !t3.write(3, 'x').ok && !t3.write(3, 7).ok)
+
+  // Vaciar: aparte y recuperable; de la abierta solo se saca copia.
+  const root4 = temp()
+  const t4 = new SaveSlots(root4)
+  t4.write(1, a, false, NOW)
+  t4.write(2, b, false, NOW)
+  t4.archive(2, NOW)
+  t4.archive(1, NOW)
+  const kept = readdirSync(path.join(root4, ARCHIVE_DIR))
+  check('vaciar la guarda aparte', t4.load(2).data === null && kept.length === 2 && kept.some((d) => read(root4, ARCHIVE_DIR, d, 'save.json') === b))
+  check('la abierta no se vacía', t4.load(1).data === a && kept.some((d) => read(root4, ARCHIVE_DIR, d, 'save.json') === a))
+  check('lo de la nube anterior al vaciado no vuelve', !t4.fresher(2, NOW - 1) && t4.fresher(2, NOW + 1) && !new SaveSlots(root4).fresher(2, NOW))
+  t4.write(2, c, false, NOW + 5)
+  t4.archive(2, NOW)
+  check('dos el mismo segundo no se pisan', readdirSync(path.join(root4, ARCHIVE_DIR)).length === 3)
+
+  // Desde el juego: cada escritura lleva su ranura, también la que quedó a medias al cambiar.
+  const disk = { 1: a, 2: null, 3: null }
+  const order = []
+  let active = 1
+  const later = []
+  const bridge = {
+    loadSave: async () => ({ ok: true, slot: active, data: disk[active] }),
+    writeSave: (slot, text) => new Promise((r) => later.push(() => { disk[slot] = text; order.push(slot); r({ ok: true }) })),
+    writeSaveSync: (slot, text) => { disk[slot] = text; order.push(slot); return { ok: true } },
+    saveSlots: async () => SAVE_SLOTS.map((slot) => ({ ok: true, slot, data: disk[slot] })),
+    selectSlot: async (slot) => { active = slot; return true },
+    archiveSlot: async (slot) => { disk[slot] = null; return true },
+  }
+  const box = () => { const o = new Map(); return { getItem: (k) => o.get(k) ?? null, setItem: (k, v) => void o.set(k, String(v)), removeItem: (k) => void o.delete(k), keys: () => [...o.keys()] } }
+  const one = createSaveStore(bridge, box(), 'k')
+  await one.load()
+  one.write(b)
+  await one.select(2)
+  const two = createSaveStore(bridge, box(), 'k')
+  const empty = await two.load()
+  two.writeNow(c)
+  later.forEach((f) => f())
+  check('lo que faltaba por escribir va a su partida', one.slot === 1 && two.slot === 2 && empty.text === null && disk[1] === b && disk[2] === c && order.join() === '2,1')
+  check('las tres a la vista', (await two.slots()).map((x) => x.text !== null).join() === 'true,true,false')
+  // En el navegador, la primera conserva su clave.
+  const web = box()
+  web.setItem('k', a)
+  const w1 = createSaveStore(undefined, web, 'k')
+  check('en el navegador, la de siempre es la primera', (await w1.load()).text === a && w1.slot === 1)
+  await w1.select(3)
+  const w3 = createSaveStore(undefined, web, 'k')
+  check('y cada una tiene su clave', (await w3.load()).text === null && w3.slot === 3 && w3.writeNow(b) && web.getItem('k') === a && web.getItem('k.slot3') === b)
+  await w3.archive(1)
+  check('vaciar en el navegador deja copia', web.getItem('k') === null && web.keys().some((k) => k.startsWith('k.archive.1.') && web.getItem(k) === a))
+
+  // Los ajustes cruzan a una partida nueva; el recado se lee una vez y uno roto no estorba.
+  const mail = box()
+  leaveCarry(mail, { slot: 2, settings: { locale: 'fr', strip: 'compact' } })
+  const got = takeCarry(mail)
+  check('los ajustes cruzan una sola vez', got.slot === 2 && m.parseSettings(got.settings).locale === 'fr' && takeCarry(mail) === null)
+  for (const bad of ['{', 'null', '7', '{"slot":9}', '[]']) { mail.setItem('amber.slot', bad); check(`recado roto ${bad}`, takeCarry(mail) === null) }
+
+  // La vista previa.
+  const p5 = park5(['trex', 'triceratops'])
+  p5.livery.crest = { shield: 'hex', icon: 'claw', field: 3, mark: 0 }
+  const card = slotCard(JSON.stringify(p5.toSaveData(NOW)))
+  check('la tarjeta dice emblema, semilla y especies', card.livery.crest.shield === 'hex' && card.seed === p5.expedition.campaign.seed && card.species === m.previewOf(m.parseSaveText(JSON.stringify(p5.toSaveData(NOW))), m.SAVE.version).species)
+  check('una ranura libre o ilegible no tiene tarjeta', slotCard(null) === null && slotCard('{') === null && slotCard(JSON.stringify({ version: 9999 })) === null)
+  check('los canales no se repiten', new Set(Object.values(IpcChannel)).size === Object.values(IpcChannel).length)
+  for (const d of dirs) rmSync(d, { recursive: true, force: true })
+}
+if (section('Lista 5 · 93. Pionero de la Demo')) {
+  const { PIONEER, PIONEER_CREST, isPioneer, ownCrest, framesShown, frameUnlocked, PHOTO_FRAME_IDS, cosmeticMask } = m
+  const w = newWorld(5)
+  const raw = w.toSaveData(NOW)
+  const open = (edit) => { const g = structuredClone(raw); edit(g); const x = newWorld(1); x.load(parseSaveText(JSON.stringify(g)), NOW); return x }
+  const full = open(() => {})
+  check('sin demo no hay obsequio', !isPioneer(full.endgame.archive) && !framesShown(full.endgame.archive).includes('pioneer') && full.findCrest(PIONEER_CREST, full.endgame.archive) === null && !full.setPackCrest(PIONEER_CREST))
+  const demo = open((g) => { g.demo = true })
+  check('una partida de la demo lo trae', demo.endgame.archive.pioneer === PIONEER.given && frameUnlocked('pioneer', demo.endgame.archive) && framesShown(demo.endgame.archive).length === PHOTO_FRAME_IDS.length)
+  check('el progreso es el mismo', demo.expedition.campaign.seed === w.expedition.campaign.seed && demo.funds === w.funds)
+  check('el emblema se pone y se ve', demo.setPackCrest(PIONEER_CREST) && demo.crest.art.figure.length === 11 && demo.crest === ownCrest(PIONEER_CREST, demo.endgame.archive))
+  demo.greetPioneer()
+  const again = newWorld(1)
+  again.load(parseSaveText(JSON.stringify(demo.toSaveData(NOW))), NOW)
+  check('saluda una sola vez y no se pierde', again.endgame.archive.pioneer === PIONEER.greeted && again.crest.art !== undefined)
+  // Quien ya la había pasado al juego completo antes de existir el obsequio también lo recibe.
+  check('también para quien la trajo antes', open((g) => { g.routine.fromDemo = true }).endgame.archive.pioneer === PIONEER.given)
+  // Va en el archivo histórico: sobrevive a la Nueva Reserva.
+  check('un archivo trucado se corrige', open((g) => { g.endgame.archive.pioneer = 99 }).endgame.archive.pioneer <= 2 && open((g) => { g.endgame.archive.pioneer = 'x' }).endgame.archive.pioneer === 0)
+  const quietOne = open((g) => { g.demo = true })
+  const said = []
+  quietOne.toasts.push = (title) => said.push(title)
+  run5(quietOne, 4)
+  check('el marco no avisa como si se hubiera ganado jugando', cosmeticMask(quietOne.endgame.archive) > cosmeticMask(full.endgame.archive) && !said.includes(m.t('toast.frame')), said.join())
+  const figure = demo.crest.art.figure
+  check('la brújula es un dibujo de 11×11', figure.every((r) => r.length === 11 && /^[.#+-]+$/.test(r)))
+}
 if (section('8. Textos con clave numérica o de catálogo (5 idiomas)')) {
   const upTo = (n, f) => Array.from({ length: n }, (_, i) => f(i + 1))
   const families = {

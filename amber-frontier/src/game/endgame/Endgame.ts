@@ -306,6 +306,8 @@ export interface ArchiveState {
   photos: number
   /** (L4·73) Subvenciones completadas, un bit por proyecto (sale de su sección: no se guarda aquí). */
   grants: number
+  /** (L5·93) Obsequio de Pionero de la Demo (`PIONEER`). */
+  pioneer: number
 }
 
 // ---------------------------------------------------------------- estado y guardado
@@ -341,7 +343,7 @@ export function newEndgame(): EndgameState {
     tree: { eco: 0, geno: 0, exp: 0, visit: 0, freeRespec: false },
     records: [],
     shop: { palettes: 0, decor: 0, catalysts: 0 },
-    archive: { maxCrit: 0, deepest: 0, focusSeconds: 0, bestStreak: 0, skeletons: 0, kills: 0, ancestralKills: 0, photos: 0, grants: 0 },
+    archive: { maxCrit: 0, deepest: 0, focusSeconds: 0, bestStreak: 0, skeletons: 0, kills: 0, ancestralKills: 0, photos: 0, grants: 0, pioneer: 0 },
     traverse: newTraverse(),
   }
 }
@@ -397,6 +399,7 @@ export function parseEndgame(v: unknown): EndgameState {
   base.archive.kills = posInt(a['kills'], 0, 0, BIG)
   base.archive.ancestralKills = posInt(a['ancestralKills'], 0, 0, BIG)
   base.archive.photos = posInt(a['photos'], 0, 0, BIG)
+  base.archive.pioneer = posInt(a['pioneer'], 0, 0, 2)
   base.traverse = parseTraverse(o['traverse'])
   return base
 }

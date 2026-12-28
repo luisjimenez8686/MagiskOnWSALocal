@@ -93,6 +93,7 @@ import { pointInRect, type Rect, type Rng } from './types'
 import { BIOME_IDS, BIOMES, PLAYABLE_BIOMES, WEATHER_COLOR, isSea, type BiomeId, type PlayableBiomeId, type WeatherKind } from './world/biomes'
 import { SYNERGIES, synergyLevel } from './progression/Synergy'
 import { PHOTO_FRAME_IDS } from './PhotoFrames'
+import { isPioneer, ownCrest, PIONEER } from './progression/Pioneer'
 import { cosmeticMask, type Crest, editCrest, type LiveryState, newLivery, PAINT_IDS, type PaintId, paintUnlocked, packCrest, STYLE_IDS, type StyleId, styleUnlocked } from './progression/Livery'
 import { goalText, NextSteps, type Goal } from './progression/NextSteps'
 import { newPanelFacts, newPanelState, ProgressionGates, type PanelFacts, type PanelId } from './ProgressionGates'
@@ -101,7 +102,7 @@ import { APEX_ROTATION } from './combat/Combat'
 import { APEX_BOSSES, digLayer, ENDGAME, LIFE, SITE_DUST, siteOf } from './config'
 import {
   clock, effectiveDay, localDay, migrationFor, newEndgame, noteRecord, owned, PATENT_BRANCHES, patentsSpent, rankCost, recordOf, shopPrice, treeBonus,
-  weekdayOf, weeklyBiome, weeklyEffect, weeklyPlan, weeklyReward, weekOfDay, type EndgameState, type Migration, type PatentBranch, type SectorRecord,
+  type ArchiveState, weekdayOf, weeklyBiome, weeklyEffect, weeklyPlan, weeklyReward, weekOfDay, type EndgameState, type Migration, type PatentBranch, type SectorRecord,
   type ShopItem, type TreeBonus, type WeeklyEffect, type WeeklyPlan,
 } from './endgame/Endgame'
 import {
@@ -7560,7 +7561,7 @@ export class GameWorld {
 
   /** (L5·10) Emblema de un paquete ('' = volver al propio). */
   setPackCrest(key: string): boolean {
-    if (key !== '' && this.packs.crest(key) === null) return false
+    if (key !== '' && this.findCrest(key, this.endgame.archive) === null) return false
     this.livery.pack = packKey(key)
     this.wearPacks()
     this.events.push({ type: 'progressChanged' })
@@ -7575,8 +7576,24 @@ export class GameWorld {
       if (n >= 0) c.palette = TOTAL_PALETTES + n
       else if (c.palette >= TOTAL_PALETTES) c.palette = 0
     }
-    const p = this.packs.crest(this.livery.pack)
-    this.crest = p ? packCrest(p) : this.livery.crest
+    this.crest = this.crestOf(this.livery, this.endgame.archive)
+  }
+
+  /** (L5·10, 93) El emblema con esa referencia: uno del juego ya ganado o el de un paquete presente. */
+  findCrest(key: string, a: ArchiveState): Crest | null {
+    const p = this.packs.crest(key)
+    return ownCrest(key, a) ?? (p ? packCrest(p) : null)
+  }
+
+  /** (L5·93) La Dra. Mar Arce ya ha dado la bienvenida a quien vino de la demo. */
+  greetPioneer(): void {
+    this.endgame.archive.pioneer = PIONEER.greeted
+    this.events.push({ type: 'progressChanged' })
+  }
+
+  /** El que se ve en una Reserva, sea la abierta o la de otra ranura. */
+  crestOf(l: LiveryState, a: ArchiveState): Crest {
+    return this.findCrest(l.pack, a) ?? l.crest
   }
 
   /** (L2·46) Tier visual (−1 = el del equipo real); solo los ya alcanzados. */
@@ -8562,7 +8579,6 @@ export class GameWorld {
     this.atlas.state = g.atlas
     this.wardrobe = g.wardrobe
     this.livery = g.livery
-    this.wearPacks()
     this.next.state = g.next
     this.cosmetics = -1
     if (!paintUnlocked(g.livery.paint, g.endgame.archive)) this.livery.paint = 'classic'
@@ -8572,6 +8588,10 @@ export class GameWorld {
     this.lab.state = g.lab
     this.cladeSecond(false)
     this.endgame = g.endgame
+    // (F6·50 y L5·93) Una partida de la demo sigue tal cual en el juego completo, con el obsequio de Pionero (una sola vez).
+    if (g.demo && !DEMO_MODE) this.routine.state.fromDemo = true
+    if (this.routine.state.fromDemo && !DEMO_MODE && !isPioneer(this.endgame.archive)) this.endgame.archive.pioneer = PIONEER.given
+    this.wearPacks()
     this.focusLog.days = g.focusLog
     this.dayLog.days = g.dayLog
     this.bulletin.state = g.focusReport
@@ -8600,11 +8620,6 @@ export class GameWorld {
     this.legDone = false
     this.sundayMult = 1
     this.eyeBreak.cancel()
-    // (F6·50) Partida de la demo cargada en la versión completa: se transfiere tal cual.
-    if (g.demo && !DEMO_MODE && !g.routine.fromDemo) {
-      this.routine.state.fromDemo = true
-      this.toasts.push(t('toast.demoTransfer'), t('toast.demoTransferText'), '#f59e0b', 8)
-    }
     this.squad = g.squad ?? newSquadLife()
     callSquad(this.squad.names)
     if (g.squad === null) {

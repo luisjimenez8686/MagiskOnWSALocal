@@ -1,4 +1,5 @@
-import type { ExtraKeyStatus, SteamStatusInfo } from '../../shared/ipc'
+import type { ExtraKeyStatus, SaveSlot, SteamStatusInfo } from '../../shared/ipc'
+import type { SlotText } from '../platform/SaveStore'
 import type { MusicScene } from '../game/audio/Themes'
 import type { GameWorld } from '../game/GameWorld'
 import type { PomoBell, Settings, WindowProfile } from '../game/Settings'
@@ -54,6 +55,11 @@ export interface UiActions {
   steamStatus(): SteamStatusInfo
   /** ¿Corre dentro de Electron? (archivos, Steam, inicio con Windows). */
   readonly desktop: boolean
+  /** (L5·92) Las tres partidas: lo que hay en cada una (la abierta, tal como está ahora), cuál está abierta, abrir otra y vaciar. */
+  slots(): Promise<SlotText[]>
+  slot(): SaveSlot
+  openSlot(slot: SaveSlot): void
+  clearSlot(slot: SaveSlot): Promise<void>
   /** (L5·10) Vuelve a leer `packs/`, y abre esa carpeta. */
   reloadPacks(): Promise<void>
   openPacks(): void

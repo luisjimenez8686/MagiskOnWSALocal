@@ -2,6 +2,7 @@ import type { PhotoFrameId, PhotoSticker } from '../game/PhotoFrames'
 import type { DayPhase } from '../game/world/DayNightSystem'
 import { crestArt } from './Crest'
 import { GRANT_FRAMES } from './grantFrames'
+import { PIONEER_FRAME } from './pioneerFrame'
 import { boxer, GH, GW, K, PHOTO_H, PHOTO_SCENE, PHOTO_W, ring, type FramePaint } from './photoKit'
 import { createCanvas, ctx2d } from './sprites/pixelArt'
 
@@ -319,6 +320,7 @@ const FRAMES: Readonly<Record<PhotoFrameId, FramePaint>> = {
     fossilFern(274, 146)
   } },
   ...GRANT_FRAMES,
+  pioneer: PIONEER_FRAME,
 }
 
 /** Compone la fotografía en `out` (se reutiliza para la vista previa y para el PNG: lo que se ve es lo que sale). */

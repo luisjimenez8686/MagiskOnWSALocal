@@ -1,12 +1,13 @@
 import { COSMETICS, GRANTS } from './config'
 import type { ArchiveState } from './endgame/Endgame'
 import { framePrize, type GrantFrame } from './endgame/Grants'
+import { isPioneer } from './progression/Pioneer'
 
 /**
  * (L3·42 y L4·47) Doce marcos del Modo Fotografía que se desbloquean con el archivo histórico (toda la cuenta) y
- * (L4·73) cinco más, uno por cada subvención que los da al terminarla.
+ * (L4·73) cinco más, uno por cada subvención que los da al terminarla. (L5·93) El de Pionero solo lo tiene quien vino de la demo.
  */
-export const PHOTO_FRAME_IDS = ['amber', 'polaroid', 'timber', 'fern', 'bone', 'gold', 'aurora', 'field', 'dossier', 'submarine', 'volcanic', 'permian', ...GRANTS.frames] as const
+export const PHOTO_FRAME_IDS = ['amber', 'polaroid', 'timber', 'fern', 'bone', 'gold', 'aurora', 'field', 'dossier', 'submarine', 'volcanic', 'permian', ...GRANTS.frames, 'pioneer'] as const
 export type PhotoFrameId = (typeof PHOTO_FRAME_IDS)[number]
 
 export function isPhotoFrame(v: unknown): v is PhotoFrameId {
@@ -46,6 +47,7 @@ export function frameGoal(id: PhotoFrameId, a: ArchiveState): FrameGoal {
     case 'submarine': return { have: a.photos, need: G.submarine }
     case 'volcanic': return { have: a.deepest, need: G.volcanic }
     case 'permian': return { have: a.skeletons, need: G.permian }
+    case 'pioneer': return { have: isPioneer(a) ? 1 : 0, need: 1 }
   }
 }
 
@@ -53,3 +55,6 @@ export function frameUnlocked(id: PhotoFrameId, a: ArchiveState): boolean {
   const g = frameGoal(id, a)
   return g.have >= g.need
 }
+
+/** Los que se ofrecen: el de Pionero no se puede ganar jugando, así que solo sale si ya se tiene. */
+export const framesShown = (a: ArchiveState): readonly PhotoFrameId[] => (isPioneer(a) ? PHOTO_FRAME_IDS : PHOTO_FRAME_IDS.filter((id) => id !== 'pioneer'))
