@@ -1066,11 +1066,11 @@ button.tb-dest:hover { background: var(--inset-hover); }
 .tb-price > span { display: inline-flex; align-items: center; gap: 3px; }
 .tb-price[hidden] { display: none; }
 /* (72) Trueques: lo que das, lo que recibes y el botón, siempre alineados. */
-.tb-offer { display: grid; grid-template-columns: minmax(0, 1fr) 10px minmax(0, 1fr) auto; gap: 5px; }
+.tb-offer { display: grid; grid-template-columns: minmax(0, 0.86fr) 10px minmax(0, 1.14fr) auto; gap: 5px; }
 .tb-offer > .pix-icon { width: 10px; height: 10px; }
 .tb-good-side { min-width: 0; font-size: 10px; }
 .tb-good-side > .pix-icon { flex: none; width: 18px; height: 18px; }
-.tb-good-text { min-width: 0; display: flex; flex-direction: column; line-height: 1.15; }
+.tb-good-text { min-width: 0; overflow-wrap: break-word; display: flex; flex-direction: column; line-height: 1.15; }
 .tb-good-cap { font-size: 9px; color: var(--muted); }
 .tb-good-side.get { color: var(--ok); }
 .tb-offer.done .tb-good-side, .tb-offer.done > .pix-icon { opacity: 0.45; }

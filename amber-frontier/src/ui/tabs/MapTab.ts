@@ -198,7 +198,7 @@ const renderExpeditionPane: TabRender = (root, { world, actions }) => {
     stageBar.set((s.stage - 1 + s.eventsDone / Math.max(1, exp.queueLen)) / COMBAT.waves)
     const power = world.squadPower
     const rec = world.recommended()
-    setText(powerLine, `${t('combat.powerTitle')}: ${t('combat.power', { p: formatNumber(power), r: formatNumber(rec) })}`)
+    setText(powerLine, t('ui.pair', { a: t('combat.powerTitle'), b: t('combat.power', { p: formatNumber(power), r: formatNumber(rec) }) }))
     powerBar.set(power / Math.max(1, rec))
     powerLine.classList.toggle('tb-warn', power < rec)
     setText(apexLine, `${t('combat.apex', { name: SPECIES[apexOf(s.biome, exp.level)].name })} · ${t('combat.mastery.clears', { n: s.clears, max: Math.max(s.clears, exp.clearsNeeded) })}`)

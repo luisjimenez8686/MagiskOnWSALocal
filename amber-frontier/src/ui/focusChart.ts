@@ -54,12 +54,12 @@ export function focusChart(world: GameWorld): { root: HTMLDivElement; update: ()
         const date = new Date(y ?? 2000, (m ?? 1) - 1, dd ?? 1, 12)
         const col = el('div', k === week.length - 1 ? 'tb-focus-col today' : 'tb-focus-col')
         const sum = daySeconds(d)
-        const lines = [`${long.format(date)}: ${formatMinutes(sum)}`]
+        const lines = [t('ui.pair', { a: long.format(date), b: formatMinutes(sum) })]
         const stack = el('div', 'tb-focus-stack')
         FOCUS_TAGS.forEach((tag, i) => {
           const s = d.secs[i] ?? 0
           if (s <= 0) return
-          lines.push(`${t(`focus.${tag}`)}: ${formatMinutes(s)}`)
+          lines.push(t('ui.pair', { a: t(`focus.${tag}`), b: formatMinutes(s) }))
           const seg = el('div', 'tb-focus-seg')
           seg.style.background = FOCUS_TAG_COLOR[tag]
           seg.style.height = `${Math.max(BLOCK * 2, Math.round((s / max) * (CHART_H / BLOCK)) * BLOCK)}px`

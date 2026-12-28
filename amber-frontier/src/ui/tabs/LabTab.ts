@@ -283,7 +283,7 @@ const renderLabPane: TabRender = (root, { world }) => {
       : world.chamberMatches
         ? t('ui.lab.chamberOn', { b: t(`biome.${ch}.name`), n: Math.round(LAB.chamberBonus * 100) })
         : t('ui.lab.chamberOther', { b: t(`biome.${ch}.name`), o: origin ? t(`biome.${origin}.name`) : '-' })
-    setText(chamberLine, `${t('ui.lab.chamber')}: ${chText}${world.chamberAuto ? ` · ${t('ui.lab.chamberAuto')}` : ''}`)
+    setText(chamberLine, t('ui.pair', { a: t('ui.lab.chamber'), b: `${chText}${world.chamberAuto ? ` · ${t('ui.lab.chamberAuto')}` : ''}` }))
     for (const [b, btn] of chamberBtns) btn.classList.toggle('active', b === ch)
     setDisabled(inject, !e || lab.state.pureAmber < LAB.injectCost)
     setDisabled(supreme, !world.canSupreme)

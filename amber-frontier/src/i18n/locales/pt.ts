@@ -3948,4 +3948,5 @@ export const pt: Dictionary = {
   "comment.meal": "\"Lá vem a comida de {name}! Corre, que vai lotar.\"",
   "comment.exhibit": "\"A exposição desta semana no Museu é das boas.\"",
   "comment.openDoors": "\"Quanta gente hoje! E que guirlandas bonitas.\"",
+  "ui.pair": "{a}: {b}",
 }

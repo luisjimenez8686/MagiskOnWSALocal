@@ -3949,4 +3949,5 @@ export const es = {
   "comment.meal": "«¡Ya viene la comida de {name}! Corre, que se llena.»",
   "comment.exhibit": "«La exposición de esta semana en el Museo es de las buenas.»",
   "comment.openDoors": "«¡Cuánta gente hoy! Y qué guirnaldas tan bonitas.»",
+  "ui.pair": "{a}: {b}",
 } as const

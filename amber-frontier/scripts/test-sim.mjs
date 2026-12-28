@@ -8421,6 +8421,11 @@ if (section('Lista 5 · 50. Puertas Abiertas')) {
   const usual = most(90)
   check('sin fiesta, los de siempre', !w.park.isOpenDay && usual <= VISITORS.max, String(usual))
   check('subir de nivel el Parque abre las puertas', w.upgradePark() === 'ok' && w.park.state.openDoors === OPEN_DAYS.seconds)
+  const rise = []
+  for (let i = 0; i < 40; i++) { w.update(0.1, NOW + i * 100); rise.push(w.park.openLevel) }
+  check('las guirnaldas entran poco a poco', rise[0] < 0.1 && rise.at(-1) === 1 && rise.every((v, i) => i === 0 || (v >= rise[i - 1] && v - rise[i - 1] < 0.1)))
+  const late = [200, 20, OPEN_DAYS.fade * 0.4].map((s) => { w.park.state.openDoors = s; const was = w.park.openLevel; w.park.openDoors(); return Math.abs(w.park.openLevel - was) < 1e-9 && w.park.state.openDoors >= OPEN_DAYS.seconds - OPEN_DAYS.fade })
+  check('otra fiesta a medias la alarga sin que se descuelguen', late.every(Boolean), late.join())
   const want = Math.min(VISITORS.pool, Math.ceil(Math.min(VISITORS.max, VISITORS.base + VISITORS.perStar * w.parkStep.stars) * OPEN_DAYS.visitors))
   const party = most(120)
   check('vienen la mitad más, sin pasar del cupo', party > usual && party <= want && want <= VISITORS.pool, `${usual} → ${party} de ${want}`)

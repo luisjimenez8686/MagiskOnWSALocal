@@ -304,9 +304,9 @@ function reto(world: GameWorld): Block {
     const warn = el('div', 'tb-small tb-warn', t('ui.reto.pair'))
     warn.hidden = !clash
     editor.replaceChildren(
-      el('div', 'tb-small tb-strong', `${t('ui.reto.isle')}: ${BIOMES[form.biome].name}`), isleRow,
+      el('div', 'tb-small tb-strong', t('ui.pair', { a: t('ui.reto.isle'), b: BIOMES[form.biome].name })), isleRow,
       el('div', 'tb-small tb-strong', t('ui.reto.mods', { n: form.mods.length })), modRow, warn,
-      el('div', 'tb-small tb-strong', `${t('ui.reto.target')}: ${form.species ? SPECIES[form.species].name : ''}`), grid,
+      el('div', 'tb-small tb-strong', t('ui.pair', { a: t('ui.reto.target'), b: form.species ? SPECIES[form.species].name : '' })), grid,
     )
   }
   function change(): void {

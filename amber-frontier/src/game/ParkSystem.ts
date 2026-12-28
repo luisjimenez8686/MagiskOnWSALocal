@@ -1350,7 +1350,14 @@ export class ParkSystem implements SocialHost {
 
   /** (L5·50) Abre las puertas: guirnaldas y más visitantes durante cinco minutos. */
   openDoors(): void {
-    this.state.openDoors = OPEN_DAYS.seconds
+    // Si ya había fiesta, se alarga sin que las guirnaldas se descuelguen y vuelvan a subir.
+    this.state.openDoors = OPEN_DAYS.seconds - this.openLevel * OPEN_DAYS.fade
+  }
+
+  /** (L5·50) Cuánto de colgadas están las guirnaldas (0–1): entran y se van poco a poco. */
+  get openLevel(): number {
+    const left = this.state.openDoors
+    return left <= 0 ? 0 : Math.min(1, left / OPEN_DAYS.fade, (OPEN_DAYS.seconds - left) / OPEN_DAYS.fade)
   }
 
   get isOpenDay(): boolean {

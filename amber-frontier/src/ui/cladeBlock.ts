@@ -66,7 +66,7 @@ export function cladeBlock(world: GameWorld, onSpecies: (id: SpeciesId) => void)
       // Sin rama elegida, el resumen de lo que ya da el árbol.
       for (const id of TREE_ORDER) {
         const tier = clade.tier(id)
-        if (tier > 0) detail.append(el('div', 'tb-small tb-good', `${t(`clade.${id}`)}: ${bonusText(id, tier)}`))
+        if (tier > 0) detail.append(el('div', 'tb-small tb-good', t('ui.pair', { a: t(`clade.${id}`), b: bonusText(id, tier) })))
       }
       return
     }

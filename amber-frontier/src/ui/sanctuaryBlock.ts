@@ -251,7 +251,7 @@ export function sanctuaryBlocks(world: GameWorld): { roots: HTMLElement[]; updat
       domeBtn.hidden = true
     } else {
       const c = SANCTUARY.domeCost
-      setText(domeLabel, `${t('ui.sanct.dome')}: ${t('ui.sanct.domeOff', { cost: t('ui.sanct.matCost', { f: formatNumber(c.funds), w: c.wood, s: c.stone }) })}`)
+      setText(domeLabel, t('ui.pair', { a: t('ui.sanct.dome'), b: t('ui.sanct.domeOff', { cost: t('ui.sanct.matCost', { f: formatNumber(c.funds), w: c.wood, s: c.stone }) }) }))
       domeLabel.classList.remove('tb-good')
       domeBtn.hidden = false
       costButton(domeBtn, { funds: c.funds, wood: c.wood, stone: c.stone }, world)
@@ -306,7 +306,7 @@ export function sanctuaryBlocks(world: GameWorld): { roots: HTMLElement[]; updat
       const c = feed[i]
       it.root.hidden = !c
       if (!c) continue
-      setText(it.by, `${t(`comment.by.${c.profile}`)}: `)
+      setText(it.by, t('ui.pair', { a: t(`comment.by.${c.profile}`), b: '' }))
       setText(it.text, t(`comment.${c.kind}`, { name: c.species ? SPECIES[c.species].name : '', family: park.survey ? t(`family.${park.survey}`) : '' }))
       it.root.classList.toggle('tb-comment-warn', c.warn)
     }

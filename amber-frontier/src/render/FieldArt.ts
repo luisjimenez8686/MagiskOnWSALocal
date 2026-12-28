@@ -1,4 +1,4 @@
-import { DISTRICTS, GROUND_Y, GUIDE, INSPECTION, NURSERY, OPEN_DAYS, TURNING, VIEWPOINT } from '../game/config'
+import { DISTRICTS, GROUND_Y, GUIDE, INSPECTION, NURSERY, TURNING, VIEWPOINT } from '../game/config'
 import type { ClueKind, ClueSpot, ExpeditionState } from '../game/ExpeditionSystem'
 import type { ParkSystem, VisitorProfile } from '../game/ParkSystem'
 import type { GuidedTour } from '../game/park/GuidedTour'
@@ -31,12 +31,6 @@ const MORE = 17
 const HAY_TURNS = 8
 const PENNANT_FRAMES = 4
 const SPLASH = 0.5
-
-/** (L5·50) Cuánto se notan las Puertas Abiertas (0–1): entra y se va poco a poco. */
-export function openLevel(park: ParkSystem): number {
-  const left = park.state.openDoors
-  return left <= 0 ? 0 : Math.min(1, left / OPEN_DAYS.fade, (OPEN_DAYS.seconds - left) / OPEN_DAYS.fade)
-}
 
 /**
  * Hallazgos del camino, radar de rarezas con la silueta revelada, dron perdido, Excavación Relámpago y la gente que
@@ -145,7 +139,7 @@ export class FieldArt {
     const cam = park.camera.px
     const from = Math.max(3, Math.floor((cam - 60) / STROLL.every))
     const to = Math.min(Math.floor((park.worldWidth - 90) / STROLL.every), Math.ceil((cam + park.width + 60) / STROLL.every))
-    const fair = openLevel(park)
+    const fair = park.openLevel
     for (let k = from; k <= to; k++) {
       const r = ((k * 73856093) ^ 0x5bd1e995) >>> 0
       if (r % 100 < STROLL.share) this.stroller(ctx, park, k * STROLL.every, r, time)

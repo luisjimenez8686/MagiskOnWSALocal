@@ -416,7 +416,7 @@ export const renderParkTab: TabRender = (root, { world, actions }) => {
     if (inc) {
       setText(incident, inc.kind === 'breach'
         ? t('ui.park.incident', { name: SPECIES[inc.species].name })
-        : `${t(INCIDENT_TITLE[inc.kind])}: ${SPECIES[inc.species].name}`)
+        : t('ui.pair', { a: t(INCIDENT_TITLE[inc.kind]), b: SPECIES[inc.species].name }))
     }
     const rep = world.reputation
     setText(starsLine, t('ui.park.stars', { n: rep.stars }))

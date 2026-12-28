@@ -25,7 +25,7 @@ import { ScapeScene } from './scape/ScapeScene'
 import { parkScene, WILD_SCENE } from './backgrounds/biomeKit'
 import { BIOMES, isSea } from '../game/world/biomes'
 import { RECIPES } from './backgrounds/biomes'
-import { FieldArt, openLevel } from './FieldArt'
+import { FieldArt } from './FieldArt'
 import { FieldVehicles, JEEP_REAR_WHEEL, type Passengers, RIDER, RIDERS } from './FieldVehicles'
 import { GroundTraces } from './GroundTraces'
 import { ParkRenderer, type ParkExtras } from './ParkRenderer'
@@ -489,7 +489,7 @@ export class Renderer {
         this.field.drawTour(ctx, w.park.guide)
         this.field.drawInspectors(ctx, w.inspection)
       }
-      const fair = how.ground ? 0 : openLevel(w.park)
+      const fair = how.ground ? 0 : w.park.openLevel
       this.fair.garlands(ctx, cam, width, w.lowPower ? 0 : w.time, fair)
       this.park.layer(ctx, 1)
       if (w.park.state.viewpoint && !how.ground) this.field.drawFlash(ctx, w.park)
