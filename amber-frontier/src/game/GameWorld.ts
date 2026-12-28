@@ -400,7 +400,7 @@ export class GameWorld {
   /** (L4·89) Lo ya visto y lo que tiene novedades (se recalcula cada segundo y al abrir un sitio). */
   private seen: NoveltySeen = { hatched: 0, skeletons: 0, notes: 0, research: 0 }
   readonly novelty: NoveltyFlags = newNoveltyFlags()
-  private readonly noveltyBuf: NoveltyNow = { hatched: 0, skeletons: 0, notes: 0, research: 0, eggReady: false, claims: 0, researchReady: false }
+  private readonly noveltyBuf: NoveltyNow = { hatched: 0, skeletons: 0, notes: 0, research: 0, eggReady: false, claims: 0, researchReady: false, question: false }
   lowPower = false
   /** (L3·33) ×2 mientras dura la Guardia Dominical. */
   sundayMult = 1
@@ -7056,6 +7056,7 @@ export class GameWorld {
     for (let i = 0; i < this.contracts.state.list.length; i++) if (this.contracts.canClaim(i)) n.claims++
     for (const k of this.routine.state.tasks) if (!k.claimed && k.progress >= k.target) n.claims++
     n.researchReady = this.researchNow()?.ready === true
+    n.question = this.quiz.open
     return n
   }
 

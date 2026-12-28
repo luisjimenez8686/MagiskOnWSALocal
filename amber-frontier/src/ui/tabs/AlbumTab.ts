@@ -24,7 +24,14 @@ import { nightLine } from '../watchBlock'
 import { reserveLogBlock } from '../reserveLogBlock'
 import { compareBlock } from '../compareBlock'
 import { catalystEggButton, commonPending, morphPips, morphsQueue, morphsText, regionsText, traitList } from '../morphs'
-import { encyclopediaBlock, realFactsTable } from '../realFacts'
+import { encyclopediaBlock, openEncyclopedia, realFactsTable } from '../realFacts'
+import { quizBlock } from '../quizBlock'
+import { timeBlock } from '../timeBlock'
+import { continentBlock } from '../continentBlock'
+import { plantBlock } from '../plantBlock'
+import { stripBlock } from '../stripBlock'
+import { noteField } from '../noteField'
+import { subviews } from '../views'
 import { sketchBlock } from '../sketchBlock'
 import { speciesTools } from '../speciesTools'
 import type { TabRender } from '../types'
@@ -53,13 +60,69 @@ function matches(id: SpeciesId): boolean {
   return true
 }
 
+/** Álbum: las especies, la enciclopedia y la vitrina de lo conseguido. Se reconstruye con el progreso. */
+export const renderAlbumTab: TabRender = (outer, ctx) =>
+  subviews(outer, ctx, 'album', (v) => t(`ui.album.view.${v}`), { species: renderSpeciesPane, lore: renderLorePane, showcase: renderShowcasePane })
+
+/** Enciclopedia: la pregunta del día, la ficha real de cada especie, su tiempo, su sitio en el mundo y sus plantas. */
+const renderLorePane: TabRender = (root, { world, actions }) => {
+  /** Los retratos de la línea del tiempo, del mapa y de las plantas abren la ficha real de esa especie. */
+  const read = (id: SpeciesId): void => {
+    openEncyclopedia(id)
+    actions.showTab('album', 'real')
+  }
+  const quiz = quizBlock(world)
+  if (quiz) root.append(quiz)
+  root.append(encyclopediaBlock(world), timeBlock(world, read), continentBlock(world, read), plantBlock(world, read))
+  const sketches = sketchBlock(world)
+  if (sketches) root.append(sketches)
+  // (L4·55) Cladograma: sus retratos abren la ficha del Álbum.
+  if (world.panelShown('clades')) root.append(cladeBlock(world, (id) => {
+    remembered = id
+    actions.showTab('album', 'entry')
+  }))
+  return () => undefined
+}
+
+/** Vitrina: la tira de fotos, copas, hallazgos, inclusiones, bitácora, récords y logros. */
+const renderShowcasePane: TabRender = (root, { world, actions }) => {
+  root.append(stripBlock(world, actions))
+  if (world.panelShown('showcase')) root.append(trophiesBlock(world), uniquesBlock(world.uniques), inclusionsBlock(world))
+  root.append(reserveLogBlock(world))
+  const archive = archiveBlock(world)
+  root.append(archive.root)
+  const ach = section(t('ui.album.achievements', { n: world.achievements.unlocked.size, total: ACHIEVEMENT_IDS.length }), 'trophy')
+  const counts: { id: AchievementId; n: HTMLDivElement }[] = []
+  for (const id of ACHIEVEMENT_IDS) {
+    const got = world.achievements.unlocked.has(id)
+    const row = el('div', got ? 'tb-ach' : 'tb-ach locked')
+    row.append(iconImg(got ? 'trophy' : 'lock_closed'))
+    const body = el('div', 'tb-grow')
+    body.append(el('div', 'tb-strong tb-small', achievementName(id)), el('div', 'tb-small tb-muted', achievementText(id)))
+    row.append(body)
+    // (L4·92) Lo que falta, a la vista, en los que piden una cantidad.
+    if (!got && achievementNeed(id) > 1) {
+      const n = el('div', 'tb-small tb-ach-n')
+      counts.push({ id, n })
+      row.append(n)
+    }
+    ach.append(row)
+  }
+  root.append(ach)
+  return () => {
+    archive.update()
+    for (const c of counts) setText(c.n, `${formatNumber(Math.floor(achievementProgress(c.id, world.stats)))} / ${formatNumber(achievementNeed(c.id))}`)
+  }
+}
+
 /**
- * Álbum: cuadrícula de retratos de todas las especies del catálogo; al tocar una se muestra su ficha (fotos, mejor
- * momento, dato) encima de la cuadrícula. Después, los logros. Se reconstruye con el progreso.
+ * Especies: cuadrícula de retratos de todo el catálogo; al tocar una se muestra su ficha (fotos, mejor momento, dato) encima de la
+ * cuadrícula.
  */
-export const renderAlbumTab: TabRender = (root, { world, actions }) => {
+const renderSpeciesPane: TabRender = (root, { world, actions }) => {
   const album = world.album.state
   const head = section(t('ui.album.title', { seen: world.album.seenCount, total: SPECIES_IDS.length }), 'album')
+  head.dataset['anchor'] = 'entry'
   head.append(el('div', 'tb-small tb-muted', t('ui.album.photos', { n: album.totalPhotos })))
   if (world.album.sceneCount > 0) head.append(herdCount(world))
   // (F6·47) Estrellas y postal.
@@ -87,18 +150,6 @@ export const renderAlbumTab: TabRender = (root, { world, actions }) => {
   const noMorphs = el('div', 'tb-small tb-muted', t('ui.morphs.empty'))
   head.append(filters, tools.root, noMorphs, grid)
   root.append(head)
-  root.append(encyclopediaBlock(world))
-  const sketches = sketchBlock(world)
-  if (sketches) root.append(sketches)
-  // (L4·55) Cladograma: sus retratos abren la ficha de arriba.
-  if (world.panelShown('clades')) root.append(cladeBlock(world, (id) => {
-    showDetail(id)
-    detail.scrollIntoView({ block: 'nearest' })
-  }))
-  root.append(reserveLogBlock(world))
-  const archive = archiveBlock(world)
-  root.append(archive.root)
-  if (world.panelShown('showcase')) root.append(trophiesBlock(world), uniquesBlock(world.uniques), inclusionsBlock(world))
 
   const tiles = new Map<SpeciesId, HTMLButtonElement>()
   let selected: SpeciesId | null = null
@@ -150,6 +201,7 @@ export const renderAlbumTab: TabRender = (root, { world, actions }) => {
         morphsBlock(world, id),
         traitsBlock(world, id),
         lineageLine(world, id),
+        noteField(world, id),
         paleoBlock(id),
         compareBlock(world, id),
       )
@@ -192,7 +244,7 @@ export const renderAlbumTab: TabRender = (root, { world, actions }) => {
     noMorphs.hidden = filter !== 'morphs' || pool.length > 0
     grid.classList.toggle('show-morphs', filter === 'morphs')
     const nodes: HTMLElement[] = []
-    for (const id of tools.apply(pool, undefined, SPECIES_IDS.length)) {
+    for (const id of tools.apply(pool, (id) => world.album.note(id), SPECIES_IDS.length)) {
       const tile = tiles.get(id)
       if (tile) nodes.push(tile)
     }
@@ -207,29 +259,7 @@ export const renderAlbumTab: TabRender = (root, { world, actions }) => {
     applyFilter()
   }
   applyFilter()
-
-  const ach = section(t('ui.album.achievements', { n: world.achievements.unlocked.size, total: ACHIEVEMENT_IDS.length }), 'trophy')
-  const counts: { id: AchievementId; n: HTMLDivElement }[] = []
-  for (const id of ACHIEVEMENT_IDS) {
-    const got = world.achievements.unlocked.has(id)
-    const row = el('div', got ? 'tb-ach' : 'tb-ach locked')
-    row.append(iconImg(got ? 'trophy' : 'lock_closed'))
-    const body = el('div', 'tb-grow')
-    body.append(el('div', 'tb-strong tb-small', achievementName(id)), el('div', 'tb-small tb-muted', achievementText(id)))
-    row.append(body)
-    // (L4·92) Lo que falta, a la vista, en los que piden una cantidad.
-    if (!got && achievementNeed(id) > 1) {
-      const n = el('div', 'tb-small tb-ach-n')
-      counts.push({ id, n })
-      row.append(n)
-    }
-    ach.append(row)
-  }
-  root.append(ach)
-  return () => {
-    archive.update()
-    for (const c of counts) setText(c.n, `${formatNumber(Math.floor(achievementProgress(c.id, world.stats)))} / ${formatNumber(achievementNeed(c.id))}`)
-  }
+  return () => undefined
 }
 
 /** (L3·32) Subvista compacta del Archivo de Récords Históricos (toda la cuenta; sobrevive a la Nueva Reserva). */

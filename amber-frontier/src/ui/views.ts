@@ -9,6 +9,7 @@ export const VIEWS = {
   map: ['expedition', 'levels', 'atlas', 'challenges', 'chronicle'],
   lab: ['lab', 'rd'],
   desk: ['today', 'trade', 'science', 'reserve'],
+  album: ['species', 'lore', 'showcase'],
 } as const
 export type ViewGroup = keyof typeof VIEWS
 export type ViewOf<G extends ViewGroup> = (typeof VIEWS)[G][number]
@@ -45,6 +46,19 @@ const ANCHORS: Readonly<Record<string, readonly [ViewGroup, AnyView]>> = {
   reson: ['lab', 'lab'],
   bank: ['lab', 'lab'],
   rd: ['lab', 'rd'],
+  helix: ['lab', 'lab'],
+  spares: ['lab', 'lab'],
+  entry: ['album', 'species'],
+  quiz: ['album', 'lore'],
+  real: ['album', 'lore'],
+  time: ['album', 'lore'],
+  continents: ['album', 'lore'],
+  plants: ['album', 'lore'],
+  sketch: ['album', 'lore'],
+  clade: ['album', 'lore'],
+  strip: ['album', 'showcase'],
+  showcase: ['album', 'showcase'],
+  logbook: ['album', 'showcase'],
 }
 
 /** Deja a la vista la subvista que contiene esa sección. */

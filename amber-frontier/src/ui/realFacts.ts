@@ -2,10 +2,12 @@ import { cladeOf } from '../game/progression/Cladogram'
 import { eats, isDinosaur, isWingspan, PALEO_FACTS, REAL_GROUP, realMetres, TIMELINE, TIMELINE_START, timelineSpan, weightLike, yearsBeforeRex } from '../game/paleoFacts'
 import { PALEO, periodName, SPECIES, SPECIES_IDS, speciesFact2, type SpeciesId } from '../game/speciesCatalog'
 import { matchesQuery } from '../game/speciesQuery'
+import { contemporaries, plantsWith, type PeriodKey } from '../game/paleoTime'
 import type { GameWorld } from '../game/GameWorld'
 import { getLocale, LOCALE_INFO, t } from '../i18n'
 import { button, copyText, el, section, tip } from './dom'
 import { fossilMapUrl, naturalPlateUrl, scaleChartUrl } from './portraits'
+import { plantFace, speciesFaces } from './speciesFaces'
 import { KEEP_FOCUS } from './speciesTools'
 
 const lang = (): string => LOCALE_INFO[getLocale()].htmlLang
@@ -36,16 +38,23 @@ function weightText(id: SpeciesId): string {
   return like === null ? text : `${text} · ${t(like[0] === 'elephants' ? 'ui.real.elephants' : 'ui.real.people', { n: num(like[1]) })}`
 }
 
-function ageText(id: SpeciesId): string {
+export function ageText(id: SpeciesId): string {
   const [from, to] = PALEO_FACTS[id].ma
   const period = periodName(PALEO[id][0])
   return from === to ? t('ui.real.ageAbout', { a: from, period }) : t('ui.real.age', { a: from, b: to, period })
 }
 
-function placesText(id: SpeciesId): string {
+export const joinList = (list: readonly string[]): string => new Intl.ListFormat(lang(), { type: 'conjunction' }).format(list)
+
+/** Nombres de países, en el idioma del juego. */
+export function countryNames(codes: readonly string[]): string {
   const names = new Intl.DisplayNames([lang()], { type: 'region' })
-  return new Intl.ListFormat(lang(), { type: 'conjunction' }).format(PALEO_FACTS[id].at.map((c) => names.of(c) ?? c))
+  return joinList(codes.map((c) => names.of(c) ?? c))
 }
+const placesText = (id: SpeciesId): string => countryNames(PALEO_FACTS[id].at)
+
+/** Periodo de la escala del tiempo, tenga o no especies en el catálogo. */
+export const periodText = (k: PeriodKey): string => (k === 'carboniferous' || k === 'cenozoic' ? t(`ui.real.${k}`) : periodName(k))
 
 function rexText(id: SpeciesId): string | null {
   if (id === 'trex') return null
@@ -53,7 +62,7 @@ function rexText(id: SpeciesId): string | null {
   return n === 0 ? t('ui.real.withRex') : t('ui.real.beforeRex', { n })
 }
 
-function groupText(id: SpeciesId): string {
+export function groupText(id: SpeciesId): string {
   const real = REAL_GROUP[id]
   const g = real === undefined ? t(`clade.${cladeOf(id)}`) : t(`group.${real}`)
   return isDinosaur(id) ? g : t('ui.real.notDino', { g })
@@ -87,7 +96,7 @@ function timeline(id: SpeciesId): HTMLElement {
   for (const [name, from, to] of TIMELINE) {
     const seg = el('span', `tb-time-seg ${name}`)
     seg.style.width = `${(100 * (from - to)) / TIMELINE_START}%`
-    tip(seg, name === 'carboniferous' || name === 'cenozoic' ? t(`ui.real.${name}`) : periodName(name))
+    tip(seg, periodText(name))
     box.append(seg)
   }
   const [a, b] = timelineSpan(id)
@@ -99,7 +108,7 @@ function timeline(id: SpeciesId): HTMLElement {
 }
 
 /** Dibujo de la ficha, con su texto para lectores de pantalla. */
-function picture(cls: string, url: string, alt: string): HTMLImageElement {
+export function picture(cls: string, url: string, alt: string): HTMLImageElement {
   const img = el('img', cls)
   img.src = url
   img.alt = alt
@@ -140,6 +149,30 @@ export function openEncyclopedia(id: SpeciesId): void {
   open = true
   query = ''
   current = id
+}
+
+/** Contemporáneos que caben sin alargar demasiado la ficha. */
+const MAX_FACES = 24
+
+/** (L5·55) Con quién compartió el mundo de verdad: primero los hallados en el mismo país. Y las plantas de su tiempo. */
+function company(world: GameWorld, id: SpeciesId, onPick: (id: SpeciesId) => void): HTMLElement[] {
+  const all = contemporaries(id)
+  const name = SPECIES[id].name
+  if (all.length === 0) return [el('div', 'tb-small tb-muted', t('ui.time.alone', { name }))]
+  const few = all.slice(0, MAX_FACES)
+  const by = new Map(few.map((c) => [c.id, c]))
+  const plants = plantsWith(id)
+  const flora = el('div', 'tb-row tb-wrap tb-small')
+  flora.append(el('span', 'tb-muted', t('ui.time.plants')), ...plants.map((p) => plantFace(p)))
+  return [
+    el('div', 'tb-small tb-strong', t('ui.time.with', { name })),
+    speciesFaces(world, few.map((c) => c.id), onPick, {
+      label: (o) => t('ui.time.tip', { name: SPECIES[o].name, n: num(Math.max(1, by.get(o)?.shared ?? 1), 0) }),
+      mark: (o) => by.get(o)?.near === true,
+    }),
+    ...(few.some((c) => c.near) ? [el('div', 'tb-small tb-muted', t('ui.time.near'))] : []),
+    ...(plants.length > 0 ? [flora] : []),
+  ]
 }
 
 /** Enciclopedia de datos reales de las 108 especies, en texto; se puede leer desde el principio. */
@@ -224,6 +257,13 @@ export function encyclopediaBlock(world: GameWorld): HTMLElement {
       realFactsTable(id),
       el('div', 'tb-small tb-fact', SPECIES[id].fact),
       el('div', 'tb-small tb-fact', speciesFact2(id)),
+      ...company(world, id, (o) => {
+        current = o
+        query = ''
+        input.value = ''
+        paint()
+        nav.scrollIntoView({ block: 'nearest' })
+      }),
     )
   }
   paint()

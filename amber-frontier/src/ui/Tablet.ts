@@ -230,6 +230,7 @@ export class Tablet {
     this.news('map', n.map)
     this.news('lab', n.lab)
     this.news('contracts', n.contracts)
+    this.news('album', n.album)
   }
 
   /** (L4·89) Punto de novedad de una pestaña; su ayuda también lo dice. */

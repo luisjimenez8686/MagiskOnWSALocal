@@ -4843,6 +4843,7 @@ if (section('Fase 9: gramola, capa Apex, campanas, accesos rápidos, tu día, Po
     check('nota de la Dra. Mar Arce → Mapa y Crónica', lit(zero, now({ notes: 1 })) === 'map,map.chronicle')
     check('huevo listo, cría o esqueleto → Laboratorio', ['eggReady', 'hatched', 'skeletons'].every((k) => lit(zero, now({ [k]: k === 'eggReady' ? true : 1 })) === 'lab,lab.lab'))
     check('algo por cobrar → Contratos, Hoy', lit(zero, now({ claims: 2 })) === 'contracts,desk.today' && lit(zero, now({ researchReady: true })) === 'contracts,desk.science')
+    check('la pregunta del día sin contestar → Álbum, Enciclopedia', lit(zero, now({ question: true })) === 'album,album.lore')
     const seen = { ...zero }, n = now({ notes: 3, skeletons: 1, hatched: 2, claims: 1 })
     m.markSeen(seen, n, 'map.chronicle')
     check('mirar un sitio apaga solo lo suyo', lit(seen, n) === 'lab,lab.lab,contracts,desk.today')

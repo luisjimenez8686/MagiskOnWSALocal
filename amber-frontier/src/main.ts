@@ -274,7 +274,7 @@ async function importSave(): Promise<void> {
   world.toasts.push(t('toast.imported'), '', '#f59e0b', 4)
 }
 
-async function savePngTo(url: string, name: string, toastKey: 'toast.cardSaved' | 'toast.postcardSaved' | null): Promise<boolean> {
+async function savePngTo(url: string, name: string, toastKey: 'toast.cardSaved' | 'toast.postcardSaved' | 'toast.stripSaved' | null): Promise<boolean> {
   if (bridge) {
     const ok = await bridge.savePng(url, name)
     if (ok && toastKey) world.toasts.push(t(toastKey), '', '#f59e0b', 3)
@@ -351,6 +351,12 @@ const actions: UiActions = {
   },
   openPhoto,
   exportPostcard: () => void savePngTo(renderer.postcard(world).toDataURL('image/png'), 'amber-frontier-postal.png', 'toast.postcardSaved'),
+  exportStrip: (img) => void savePngTo(img.toDataURL('image/png'), 'amber-frontier-safari.png', 'toast.stripSaved'),
+  copyStrip: (img) => {
+    void bridge?.copyImage(img.toDataURL('image/png')).then((ok) => {
+      if (ok) world.toasts.push(t('toast.stripCopied'), '', '#f59e0b', 3)
+    })
+  },
   exportVisitPostcard: () => {
     const card = world.visit.card
     if (card) void savePngTo(renderer.postcard(world, card).toDataURL('image/png'), 'amber-frontier-visita.png', 'toast.postcardSaved')

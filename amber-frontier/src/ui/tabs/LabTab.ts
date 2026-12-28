@@ -1,5 +1,5 @@
 import { t } from '../../i18n'
-import { LAB, MORPHS } from '../../game/config'
+import { LAB, MORPHS, SPARES } from '../../game/config'
 import { formatClock, formatSpan } from '../../game/format'
 import { regionFor, regionName } from '../../game/sanctuary/Genome'
 import { SKELETON_BONUS, SKELETON_IDS, SKELETON_PIECES } from '../../game/sanctuary/Lab'
@@ -13,6 +13,9 @@ import { subviews } from '../views'
 import { breedBlock } from '../breedBlock'
 import { catalystEggButton, commonPending, morphPips, morphsQueue, traitList } from '../morphs'
 import { speciesTools } from '../speciesTools'
+import { sequencerBlock } from '../sequencerBlock'
+import { spareBlock } from '../spareBlock'
+import { pieceGuide } from '../pieceGuideBlock'
 import type { TabRender } from '../types'
 
 /** (L4·60) Filtro «Morfos incompletos» del ADN; sobrevive a las reconstrucciones de la pestaña. */
@@ -133,6 +136,10 @@ const renderLabPane: TabRender = (root, { world }) => {
   }
   if (world.panelShown('seeds')) root.append(bank)
 
+  // (L5·51) Secuenciador: la hebra de la especie que se elija en la lista.
+  const helix = sequencerBlock(world)
+  root.append(helix.root)
+
   const dna = section(t('ui.lab.dna'), 'dna')
   dna.dataset['anchor'] = 'dna'
   const rows = new Map<SpeciesId, () => void>()
@@ -148,7 +155,17 @@ const renderLabPane: TabRender = (root, { world }) => {
       continue
     }
     const row = el('div', 'tb-card')
-    row.append(portraitImg(dinoPortraitUrl(id, false), seen ? 'tb-portrait-dino' : 'tb-portrait-dino unknown'))
+    const face = el('button', 'tb-face-btn')
+    face.type = 'button'
+    face.dataset['interactive'] = ''
+    tip(face, t('ui.helix.show', { name: seen ? def.name : t('ui.album.unknown') }))
+    face.setAttribute('aria-label', face.title)
+    face.append(portraitImg(dinoPortraitUrl(id, false), seen ? 'tb-portrait-dino' : 'tb-portrait-dino unknown'))
+    face.addEventListener('click', (ev) => {
+      ev.stopPropagation()
+      helix.show(id)
+    })
+    row.append(face)
     const body = el('div', 'tb-grow tb-col')
     const name = el('div', 'tb-strong', seen ? def.name : t('ui.album.unknown'))
     name.style.color = `var(--r-${def.rarity})`
@@ -213,7 +230,7 @@ const renderLabPane: TabRender = (root, { world }) => {
   // (9) Esqueletos fósiles: placa con las piezas halladas y bono al completarlo.
   const bones = section(t('ui.lab.skeletons', { n: lab.completeCount, total: SKELETON_IDS.length }), 'trophy')
   bones.dataset['anchor'] = 'bones'
-  bones.append(el('div', 'tb-small tb-muted', t('ui.lab.skeletonsHint')))
+  bones.append(el('div', 'tb-small tb-muted', `${t('ui.lab.skeletonsHint')} ${t('ui.guide.tap')}`))
   const plates: (() => void)[] = []
   for (const id of SKELETON_IDS) {
     const card = el('div', 'tb-card tb-skeleton')
@@ -223,25 +240,32 @@ const renderLabPane: TabRender = (root, { world }) => {
     const pieces = el('div', 'tb-small tb-muted')
     const bonus = el('div', 'tb-small', t(`skeleton.bonus.${SKELETON_BONUS[id]}`, { n: Math.round(LAB.skeletonBonus * 100) }))
     body.append(name, pieces, bonus)
-    card.append(img, body)
+    // (L5·53) Los huecos se tocan: dicen dónde buscar lo que falta.
+    const guide = pieceGuide(world, id, () => {
+      for (const p of plates) p()
+    })
+    card.append(img, body, guide.root)
     bones.append(card)
     let lastMask = -1
     plates.push(() => {
+      guide.update()
       const mask = lab.state.skeletons[id]
       if (mask === lastMask) return
       lastMask = mask
       img.src = skeletonPlateUrl(id, mask)
-      const missing: string[] = []
-      for (let i = 0; i < SKELETON_PIECES.length; i++) if (!lab.hasPiece(id, i)) missing.push(t(`skeleton.piece.${SKELETON_PIECES[i] ?? 'skull'}`))
-      setText(pieces, lab.complete(id) ? t('ui.lab.skeletonDone') : t('ui.lab.skeletonPieces', { n: lab.pieces(id), max: SKELETON_PIECES.length, list: missing.join(', ') }))
+      setText(pieces, lab.complete(id) ? t('ui.lab.skeletonDone') : t('ui.lab.skeletonPieces', { n: lab.pieces(id), max: SKELETON_PIECES.length }))
       bonus.classList.toggle('tb-muted', !lab.complete(id))
     })
   }
-  if (world.panelShown('bones')) root.append(bones)
+  // (L5·52) Repetidos y Sueros de Adaptación.
+  const spares = spareBlock(world)
+  if (world.panelShown('bones') || lab.spares + lab.state.serum > 0) root.append(bones, spares.root)
 
   let lastQueue = ''
   return () => {
     if (breed.isConnected) pairs.update()
+    helix.update()
+    spares.update()
     const e = inc.current
     if (e) {
       setText(current, `${SPECIES[e.species].name}${e.amber ? ` · ${t('ui.lab.amber')}` : ''}${e.rare ? ` · ${t('ui.lab.rare')}` : ''}${e.catalyst ? ` · ${t('ui.lab.catalyzed')}` : ''}${e.crystal ? ` · ${t('morph.amber_crystal')}` : ''}${e.pair ? ` · ${t('ui.breed.tag')}` : ''}`)
@@ -259,7 +283,10 @@ const renderLabPane: TabRender = (root, { world }) => {
     odds.classList.toggle('tb-good', e?.crystal === true || lab.resonating)
     const mark = e ? regionFor(e.species, lab.state.chamber) : null
     regionLine.hidden = mark === null
-    if (mark) setText(regionLine, t('ui.lab.regionHint', { n: Math.round(MORPHS.regionChance * 100), r: regionName(mark) }))
+    if (mark) {
+      const serum = lab.state.serum > 0
+      setText(regionLine, t(serum ? 'ui.lab.regionSerum' : 'ui.lab.regionHint', { n: Math.round((MORPHS.regionChance + (serum ? SPARES.region : 0)) * 100), r: regionName(mark) }))
+    }
     // Relevo automático.
     relayNext.hidden = !lab.state.autoEgg && lab.state.target === null
     if (!relayNext.hidden) {

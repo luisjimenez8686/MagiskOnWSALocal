@@ -1,6 +1,6 @@
 import type { SpecialistState } from '../game/SpecialistSystem'
 import type { SpecialistId } from '../game/SpecialistSystem'
-import type { SpeciesId } from '../game/speciesCatalog'
+import { SPECIES, type SpeciesId } from '../game/speciesCatalog'
 import { shownGear, type Cosmetic } from '../game/progression/Wardrobe'
 import { dinoPortrait } from '../render/sprites/HdDinosaurs'
 import { sheetPortrait, variantSheet } from '../render/sprites/DinoVariants'
@@ -17,7 +17,11 @@ import { inclusionGem, skeletonPlate } from '../render/LabArt'
 import { compareChart, scaleChart } from '../render/ScaleArt'
 import { trophyArt } from '../render/TrophyArt'
 import { cladeTree } from '../render/CladeArt'
-import { fossilMap, naturalPlate } from '../render/PlateArt'
+import { continentMap, continentMedal, fossilMap, naturalPlate } from '../render/PlateArt'
+import { plantPlate, plantThumb } from '../render/PlantPlate'
+import { helixSheet } from '../render/HelixArt'
+import type { PlantId } from '../game/paleoFlora'
+import { CONTINENT_IDS, type ContinentId } from '../game/worldMap'
 import { PALEO_FACTS } from '../game/paleoFacts'
 import type { CladeTier } from '../game/progression/Cladogram'
 
@@ -111,4 +115,32 @@ export function cladeTreeUrl(tiers: readonly CladeTier[], selected: number): str
 /** (L5·8) Emblema suelto de cualquier Reserva. */
 export function crestImg(c: Crest, r: number): HTMLImageElement {
   return portraitImg(cached(`e:${c.shield}:${c.icon}:${c.field}:${c.mark}:${c.art ? `${c.art.field}${c.art.mark}${c.art.figure?.join('') ?? ''}` : ''}:${r}`, () => crestArt(r, c)), 'crest-img')
+}
+
+/** (L5·51) Fotogramas de la doble hélice de una especie: la parte leída o la que falta. */
+export function helixUrl(id: SpeciesId, lit: boolean): string {
+  return cached(lit ? `h:${SPECIES[id].biome}` : 'h', () => helixSheet(id, lit))
+}
+
+/** (L5·56) Mapamundi con cada continente encendido: [parte conocida, escalón] en el orden de CONTINENT_IDS. */
+export function continentMapUrl(known: readonly (readonly [number, number])[]): string {
+  return cached(`w:${known.map(([k, r]) => `${Math.round(k * 1000)}.${r}`).join()}`, () => {
+    const of = (i: 0 | 1): Record<ContinentId, number> => {
+      const out: Record<ContinentId, number> = { america: 0, europe: 0, asia: 0, africa: 0, oceania: 0 }
+      CONTINENT_IDS.forEach((c, n) => { out[c] = known[n]?.[i] ?? 0 })
+      return out
+    }
+    return continentMap(of(0), of(1))
+  })
+}
+export function continentMedalUrl(rank: number): string {
+  return cached(`wm:${rank}`, () => continentMedal(rank))
+}
+
+/** (L5·60) Láminas y miniaturas de la Paleobotánica. */
+export function plantPlateUrl(id: PlantId): string {
+  return cached(`fp:${id}`, () => plantPlate(id))
+}
+export function plantThumbUrl(id: PlantId): string {
+  return cached(`ft:${id}`, () => plantThumb(id))
 }

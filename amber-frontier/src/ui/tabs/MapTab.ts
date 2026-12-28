@@ -1,5 +1,5 @@
 import { t, type TranslationKey } from '../../i18n'
-import { ATLAS, COMBAT, REPUTATION } from '../../game/config'
+import { ATLAS, COMBAT } from '../../game/config'
 import type { GameWorld } from '../../game/GameWorld'
 import { clock } from '../../game/endgame/Endgame'
 import { CHAPTERS, DECISIONS, MAIN_CHAPTERS, NOTES, parseSectorCode, SECTORS, sectorCodeText, seededSector } from '../../game/world/AtlasSystem'
@@ -29,6 +29,7 @@ import { raidLive, renderChallengesPane, waveText } from '../challengesPane'
 import { doctorPortraitUrl, portraitImg } from '../portraits'
 import { subviews } from '../views'
 import { WEATHER_ICON } from '../weatherIcons'
+import { biomeLock } from '../biomeLock'
 import type { TabRender } from '../types'
 
 /** Un solo mapa horneado para toda la sesión. */
@@ -159,14 +160,10 @@ const renderExpeditionPane: TabRender = (root, { world, actions }) => {
     if (!isPlayableBiome(id)) {
       row.classList.add('locked')
       row.append(el('span', 'tb-tag', t('ui.map.soon')))
-    } else if (id === 'geothermal_rift' && !isBiomeUnlocked(exp.state, id, world.stars)) {
-      row.classList.add('locked', 'tb-secret')
-      body.append(el('div', 'tb-small tb-lock-req', t('ui.map.riftLock')))
-      row.append(iconImg('lock_closed'))
     } else if (!isBiomeUnlocked(exp.state, id, world.stars)) {
       row.classList.add('locked')
-      const tag = id === 'permian_basin' ? t('ui.map.permianLock', { n: b.unlockExpeditions }) : t('ui.map.unlockAfter', { n: b.unlockExpeditions }) + (id === 'coral_lagoon' ? ` ${t('ui.map.unlockStars', { n: REPUTATION.lagoonStars })}` : '')
-      body.append(el('div', 'tb-small tb-lock-req', tag))
+      if (id === 'geothermal_rift') row.classList.add('tb-secret')
+      body.append(el('div', 'tb-small tb-lock-req', biomeLock(id)))
       row.append(iconImg('lock_closed'))
     } else if (exp.biome === id) {
       row.append(el('span', 'tb-tag active', t('ui.map.here')))

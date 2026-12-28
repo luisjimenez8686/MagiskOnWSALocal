@@ -1,6 +1,6 @@
 import type { GameWorld } from '../game/GameWorld'
 import { SPECIES, type SpeciesId } from '../game/speciesCatalog'
-import { matchesQuery, sortSpecies, SPECIES_SORTS, type SpeciesFacts, type SpeciesSort } from '../game/speciesQuery'
+import { chipFilter, chipFits, matchesQuery, sortSpecies, SPECIES_CHIPS, SPECIES_SORTS, type SpeciesChip, type SpeciesFacts, type SpeciesSort } from '../game/speciesQuery'
 import { t } from '../i18n'
 import { button, el, setText, tip } from './dom'
 
@@ -8,11 +8,11 @@ import { button, el, setText, tip } from './dom'
 export const KEEP_FOCUS = 'keep'
 
 export type ToolsKey = 'park' | 'lab' | 'album'
-/** Búsqueda y orden de cada pestaña; sobreviven a sus reconstrucciones, no a cerrar el juego. */
-const state: Record<ToolsKey, { query: string; sort: SpeciesSort | null }> = {
-  park: { query: '', sort: null },
-  lab: { query: '', sort: null },
-  album: { query: '', sort: null },
+/** Búsqueda, orden y filtros de cada pestaña; sobreviven a sus reconstrucciones, no a cerrar el juego. */
+const state: Record<ToolsKey, { query: string; sort: SpeciesSort | null; chips: Set<SpeciesChip> }> = {
+  park: { query: '', sort: null, chips: new Set() },
+  lab: { query: '', sort: null, chips: new Set() },
+  album: { query: '', sort: null, chips: new Set() },
 }
 
 export function factsOf(world: GameWorld): SpeciesFacts {
@@ -79,14 +79,40 @@ export function speciesTools(world: GameWorld, key: ToolsKey, onChange: () => vo
     }
   }
   paint()
-  root.append(row, sorts, none)
+  root.append(row, sorts)
+
+  // (L5·58) Filtros rápidos: lo que pide atención en los recintos. Se pueden sumar varios.
+  const chips = el('div', 'tb-choice tb-chips')
+  chips.setAttribute('role', 'group')
+  chips.setAttribute('aria-label', t('chip.label'))
+  const chipBtns = key === 'lab' ? [] : SPECIES_CHIPS.map((c) => {
+    const b = button('', () => {
+      if (!st.chips.delete(c)) st.chips.add(c)
+      onChange()
+    })
+    chips.append(b)
+    return { c, b }
+  })
+  if (chipBtns.length > 0) root.append(chips)
+  root.append(none)
 
   const facts = factsOf(world)
   return {
     root,
     apply(ids, extraName, total = ids.length) {
       const seen = world.album.state.entries
-      const hit = ids.filter((id) => st.query.trim() === '' || (seen[id].seen && matchesQuery(st.query, SPECIES[id].name, id, extraName?.(id) ?? '')))
+      for (const { c, b } of chipBtns) {
+        let n = 0
+        for (const id of ids) if (chipFits(world, c, id)) n++
+        const on = st.chips.has(c)
+        // Uno que se queda sin nadie se suelta solo: no deja la lista vacía sin que se sepa por qué.
+        if (on && n === 0) st.chips.delete(c)
+        setText(b, n > 0 ? t('chip.count', { name: t(`chip.${c}`), n }) : t(`chip.${c}`))
+        b.disabled = n === 0
+        b.classList.toggle('active', on && n > 0)
+        b.setAttribute('aria-pressed', String(on && n > 0))
+      }
+      const hit = chipFilter(world, [...st.chips], ids).filter((id) => st.query.trim() === '' || (seen[id].seen && matchesQuery(st.query, SPECIES[id].name, id, extraName?.(id) ?? '')))
       setText(count, t('sort.count', { n: hit.length, total }))
       none.hidden = hit.length > 0 || ids.length === 0
       clear.hidden = st.query === ''

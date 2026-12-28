@@ -18,14 +18,16 @@ export interface NoveltyNow extends NoveltySeen {
   claims: number
   /** Una investigación de la Dra. Mar Arce lista para entregar. */
   researchReady: boolean
+  /** (L5·54) La pregunta del día está sin contestar. */
+  question: boolean
 }
 
 /** Sitios con punto: la pestaña y, dentro, la subvista. */
-export const NOVELTY_SPOTS = ['map', 'map.chronicle', 'lab', 'lab.lab', 'contracts', 'desk.today', 'desk.science'] as const
+export const NOVELTY_SPOTS = ['map', 'map.chronicle', 'lab', 'lab.lab', 'contracts', 'desk.today', 'desk.science', 'album', 'album.lore'] as const
 export type NoveltySpot = (typeof NOVELTY_SPOTS)[number]
 export type NoveltyFlags = Record<NoveltySpot, boolean>
 
-export const newNoveltyFlags = (): NoveltyFlags => ({ map: false, 'map.chronicle': false, lab: false, 'lab.lab': false, contracts: false, 'desk.today': false, 'desk.science': false })
+export const newNoveltyFlags = (): NoveltyFlags => ({ map: false, 'map.chronicle': false, lab: false, 'lab.lab': false, contracts: false, 'desk.today': false, 'desk.science': false, album: false, 'album.lore': false })
 
 export function noveltyOf(seen: NoveltySeen, now: NoveltyNow, out: NoveltyFlags): NoveltyFlags {
   const notes = now.notes > seen.notes
@@ -37,6 +39,7 @@ export function noveltyOf(seen: NoveltySeen, now: NoveltyNow, out: NoveltyFlags)
   out['desk.today'] = claims
   out['desk.science'] = research
   out.contracts = claims || research
+  out.album = out['album.lore'] = now.question
   return out
 }
 

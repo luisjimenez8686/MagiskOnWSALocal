@@ -789,7 +789,7 @@ html.edge-top .tablet, html.edge-top .coach { bottom: auto; top: calc((var(--str
 .tablet-body [hidden] { display: none !important; }
 
 /* (L3·9/16) Laboratorio Vivo: placas de esqueleto y vitrina de inclusiones. */
-.tb-skeleton { align-items: center; }
+.tb-skeleton { align-items: center; flex-wrap: wrap; }
 .tb-plate { width: 120px; height: 48px; image-rendering: pixelated; flex: none; }
 .tb-gem-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; margin-top: 4px; }
 /* (L5·26) Cuaderno de Parajes: la lámina abierta y el índice de páginas. */
@@ -1224,3 +1224,54 @@ html.photo .doctor-card { display: none; }
 .tb-life-line > .tb-grow { min-width: 0; }
 .tb-life-line.tb-gold { color: var(--gold); }
 .tb-life-stars { color: var(--gold); flex: none; }
+
+/* (L5·51) Doble hélice: tira de 20 fotogramas de 40 px, uno debajo de otro; la parte leída va encima de la apagada. */
+.tb-helix { position: relative; width: 300px; max-width: 100%; height: 40px; margin: 2px auto 8px; overflow: visible; }
+.tb-helix-read { position: absolute; inset: 0 auto 0 0; overflow: hidden; }
+.tb-helix-strand { position: absolute; inset: 0; background-repeat: no-repeat; background-size: 300px 800px; image-rendering: pixelated; animation: tb-helix-spin 4s steps(20) infinite; }
+.tb-helix-read > .tb-helix-strand { right: auto; width: 300px; }
+.tb-helix-mark { position: absolute; bottom: -8px; margin-left: -4px; }
+@keyframes tb-helix-spin { to { background-position-y: -800px; } }
+@media (prefers-reduced-motion: reduce) { .tb-helix-strand { animation: none; } }
+.tb-face-btn { padding: 0; border: 0; background: none; cursor: pointer; flex: none; display: flex; border-radius: 3px; }
+.tb-face-btn:hover > img { border-color: var(--amber); }
+
+/* (L5·53) Huecos de un esqueleto. */
+.tb-guide { flex: 1 0 100%; }
+.tb-guide .tb-choice > .tb-btn { padding: 1px 5px; font-size: 10px; border-style: dashed; }
+.tb-guide .tb-choice > .tb-btn.found { border-style: solid; border-color: var(--gold-line); color: var(--gold-soft); opacity: 1; cursor: default; }
+.tb-guide > .tb-col { gap: 2px; display: flex; margin-top: 2px; padding: 4px; background: var(--inset); border: 1px solid var(--line); border-radius: 3px; }
+.tb-guide[hidden], .tb-guide > .tb-col[hidden] { display: none; }
+
+/* (L5·54) Pregunta del día. */
+.tb-quiz, .tb-quiz-list { gap: 4px; }
+.tb-quiz-list { display: flex; flex-direction: column; }
+.tb-quiz-option { display: flex; align-items: center; gap: 6px; padding: 3px 6px; text-align: left; white-space: normal; }
+.tb-quiz-option > img { height: 26px; }
+.tb-quiz-option > .tb-grow { display: flex; flex-direction: column; }
+.tb-quiz-option:disabled { opacity: 1; cursor: default; }
+.tb-quiz-option.right { border-color: var(--ok); color: var(--ok); }
+.tb-quiz-option.wrong { border-color: var(--bad-line); color: var(--bad-soft); }
+
+/* (L5·55) Línea del tiempo: rayas de altura según cuántas especies vivían, y encima el mando que se desliza. */
+.tb-line { position: relative; margin-top: 2px; }
+.tb-line-bars { display: flex; align-items: flex-end; gap: 1px; height: 30px; margin: 0 7px; }
+.tb-line-bars > .tb-time-seg { flex: 1; opacity: 0.55; border-radius: 1px 1px 0 0; }
+.tb-line-bars > .tb-time-seg.on { opacity: 1; box-shadow: 0 0 0 1px var(--paper); }
+.tb-line-range { display: block; width: 100%; height: 16px; margin: 0; accent-color: var(--amber); cursor: pointer; }
+.tb-faces > .tb-tile.faint > img { filter: grayscale(0.85); opacity: 0.5; }
+.tb-faces > .tb-tile.near { border-color: var(--gold-soft); }
+
+/* (L5·56) Medallas por Continente. */
+.tb-world { width: 100%; box-sizing: border-box; image-rendering: pixelated; border: 1px solid var(--edge); }
+.tb-cont { display: flex; align-items: center; gap: 6px; padding: 3px 6px; text-align: left; white-space: normal; }
+.tb-cont-text { display: flex; flex-direction: column; gap: 2px; }
+.tb-medal { width: 15px; height: 18px; image-rendering: pixelated; flex: none; }
+
+/* (L5·57) Tira de Safari. */
+.tb-film { aspect-ratio: 1054 / 716; margin: 2px 0; background: var(--inset); border-radius: 3px; }
+.tb-film.wait { opacity: 0.45; }
+.tb-film-img { display: block; width: 100%; box-sizing: border-box; border: 1px solid var(--edge); border-radius: 3px; }
+
+/* (L5·58) Filtros rápidos. */
+.tb-chips > .tb-btn { padding: 1px 6px; font-size: 10px; border-radius: 9px; }

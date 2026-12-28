@@ -1,7 +1,8 @@
 import { t, type TranslationKey } from '../../i18n'
 import { AERIAL, EXHIBITION, NICKNAME_MAX, MEADOW, GROVE, PARK, PX_PER_METRE, SUMMIT, SURVEY, THEME } from '../../game/config'
 import { formatNumber } from '../../game/format'
-import { parkLevelCost, preferredHabitat, ParkSystem, type HabitatId, SUPPLY_IDS, VISITOR_PROFILES, type VisitorProfile } from '../../game/ParkSystem'
+import { floraOf, knowsPlant, plantAllowed, PLANT_IDS, plantOf, sameEra } from '../../game/paleoFlora'
+import { groveAppeal, parkLevelCost, preferredHabitat, ParkSystem, type HabitatId, SUPPLY_IDS, VISITOR_PROFILES, type VisitorProfile } from '../../game/ParkSystem'
 import { RARITY_MARK, rarityMarksOn, SPECIES, SPECIES_IDS, type SpeciesId, TEMPERAMENT_OF, temperamentName } from '../../game/speciesCatalog'
 import { iconImg } from '../../render/IconArt'
 import { bar, button, el, section, setDisabled, setLabel, setText, toggle, tip } from '../dom'
@@ -23,6 +24,8 @@ import { sanctuaryBlocks } from '../sanctuaryBlock'
 import { pedestalBlock } from '../pedestalBlock'
 import { parkMaterials } from '../../game/sanctuary/Resources'
 import { speciesTools } from '../speciesTools'
+import { plantFace } from '../speciesFaces'
+import { noteField } from '../noteField'
 import type { TabRender } from '../types'
 
 function costLabel(btn: HTMLButtonElement, cost: number): void {
@@ -173,7 +176,7 @@ export const renderParkTab: TabRender = (root, { world, actions }) => {
   let visible: SpeciesId[] = []
   const tools = speciesTools(world, 'park', () => arrange())
   const arrange = (): void => {
-    visible = tools.apply(owned, (id) => park.nickname(id) ?? undefined)
+    visible = tools.apply(owned, (id) => `${park.nickname(id) ?? ''} ${world.album.note(id)}`)
     const nodes: HTMLElement[] = []
     for (const id of visible) {
       const c = cards.get(id)
@@ -243,11 +246,20 @@ export const renderParkTab: TabRender = (root, { world, actions }) => {
     const airLabel = el('span', 'tb-grow')
     const airBtn = button('', () => world.plantAerial(id), 'orchid')
     airRow.append(airLabel, airBtn)
-    // (L5·17) Arboleda fósil: semillas de las raíces de la mina.
-    const groveRow = el('div', 'tb-row tb-small tb-wrap')
-    const groveLabel = el('span', 'tb-grow')
-    const groveBtn = button('', () => world.plantGrove(id), 'seed')
-    groveRow.append(groveLabel, groveBtn)
+    // (L5·17 y 60) Arboleda fósil: se elige entre las plantas encontradas y se cambia cuando se quiera.
+    const groveRow = el('div', 'tb-col tb-small')
+    const groveLabel = el('div', '')
+    const groveTiles = el('div', 'tb-row tb-wrap')
+    const plants = PLANT_IDS.filter((p) => plantAllowed(p) && knowsPlant(world.album.state.flora, p)).map((p) => {
+      const tile = button('', () => world.plantGrove(id, p))
+      tile.classList.add('tb-tile')
+      tile.append(plantFace(p))
+      if (sameEra(p, id)) tile.append(iconImg('timer'))
+      groveTiles.append(tile)
+      return { p, tile, a: Math.round((groveAppeal(id, floraOf(p)) - 1) * 100) }
+    })
+    const groveNote = el('div', 'tb-muted')
+    groveRow.append(groveLabel, groveTiles, groveNote)
     // (L5·37) Pradera Mixta: los retratos de quienes pueden compartir recinto o, si ya comparte, con quién.
     const mixRow = el('div', 'tb-row tb-small tb-wrap')
     const mixLabel = el('span', 'tb-grow tb-long')
@@ -270,7 +282,7 @@ export const renderParkTab: TabRender = (root, { world, actions }) => {
     const kin = familyTree(world, id)
     // (L5·40) La hoja de vida de cada ejemplar, con su carácter.
     const lives = lifeSheets(world, id)
-    body.append(name, stats, social, welfare.root, bond.root, fenceRow, habRow, mixRow, airRow, groveRow, nickRow, extraRow, lives.root, kin.root)
+    body.append(name, stats, social, welfare.root, bond.root, fenceRow, habRow, mixRow, airRow, groveRow, nickRow, noteField(world, id), extraRow, lives.root, kin.root)
     card.append(body)
     card.dataset['anchor'] = `enc-${id}`
     cards.set(id, card)
@@ -316,15 +328,18 @@ export const renderParkTab: TabRender = (root, { world, actions }) => {
         tip(airBtn, t('ui.park.aerialHave', { o: world.sky.goods.orchid, f: world.sky.goods.fiber }))
         setDisabled(airBtn, !world.canPlantAerial)
       }
-      const grown = e.flora > 0
-      groveRow.hidden = !grown && !world.panelShown('mine')
-      groveBtn.hidden = grown
-      groveLabel.classList.toggle('tb-good', grown)
-      setText(groveLabel, t(grown ? 'ui.park.groveOn' : 'ui.park.grove', { w: GROVE.welfare, a: Math.round(GROVE.appeal * 100) }))
-      if (!grown) {
-        setLabel(groveBtn, t('ui.park.groveCost', { n: GROVE.seeds }))
-        tip(groveBtn, t('ui.park.groveHave', { n: world.mine.seeds }))
-        setDisabled(groveBtn, !world.canPlantGrove)
+      const grown = plantOf(e.flora)
+      groveRow.hidden = grown === null && !world.panelShown('mine')
+      if (!groveRow.hidden) {
+        groveLabel.classList.toggle('tb-good', grown !== null)
+        const fx = { w: GROVE.welfare, a: Math.round((grown === null ? GROVE.appeal : groveAppeal(id, e.flora) - 1) * 100) }
+        setText(groveLabel, grown === null ? t('ui.park.grove', fx) : t('ui.park.groveOn', { ...fx, plant: t(`plant.${grown}`) }))
+        setText(groveNote, t('ui.park.groveHave', { n: GROVE.seeds, have: world.mine.seeds }))
+        for (const { p, tile, a } of plants) {
+          tile.classList.toggle('active', p === grown)
+          setDisabled(tile, p === grown || !world.canPlantGrove)
+          tip(tile, t('ui.park.grovePick', { plant: t(`plant.${p}`), a, n: GROVE.seeds, have: world.mine.seeds }) + (sameEra(p, id) ? ` ${t('ui.park.groveEra')}.` : ''))
+        }
       }
       // (L3·14) Generación del linaje (G2, G3...) junto a las cifras del recinto.
       setText(stats, `${t('ui.park.enclosureStats', { count: e.count, rare: e.rare, welfare: Math.round(e.welfare) })} · ${t('ui.park.temper', { t: temperamentName(TEMPERAMENT_OF[id]) })}${e.gen > 1 ? ` · ${t('ui.park.gen', { g: e.gen, n: Math.round(ParkSystem.lineageBonus(e) * 100) })}` : ''}`)

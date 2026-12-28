@@ -18,6 +18,9 @@ export interface UiActions {
   exportVisitPostcard(): void
   /** (L2·43) Copiar la postal al portapapeles. */
   copyPostcard(): void
+  /** (L5·57) Tira de Safari en PNG y al portapapeles. */
+  exportStrip(img: HTMLCanvasElement): void
+  copyStrip(img: HTMLCanvasElement): void
   /** (F6·44) Se abrió la Tableta (paso 1 del tutorial). */
   tabletOpened(): void
   copyCard(): void
