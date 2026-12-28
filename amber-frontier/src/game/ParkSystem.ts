@@ -1,6 +1,6 @@
 import { nextGen, pairFrom, parseKin, recordBirth, type KinRow, type Look, type Pair, type Profile } from './park/Lineage'
 import { newParkCombatBonuses, softenPark, type ParkCombatBonuses } from './combat/Combat'
-import { AERIAL, AMPHIBIAN, BREEDING, CARE, CLINIC, CONTAINMENT_EMERGENCY, DISTRICTS, ENRICH, ETHOLOGY, EXHIBITION, GENOME, GROWTH, HABITAT, INCIDENTS, INCUBATOR, LAB, LIFE, MINERALOGY, MORPHS, NICKNAME_MAX, NURSERY, GROVE, MEAL, OPEN_DAYS, PARK, PARK_CAM, PARK_COMBAT, PARK_MAP, PERSONA, REPUTATION, SANCTUARY, SHOWCASE, SOCIAL, SOCIAL_LIFE, MEADOW, SUMMIT, SUPPLIES, SURVEY, THEME, VIEWPOINT, VISITORS } from './config'
+import { AERIAL, AMPHIBIAN, BREEDING, CARE, CLINIC, CONTAINMENT_EMERGENCY, DISTRICTS, ENRICH, ETHOLOGY, EXHIBITION, PLANT_HUNT, GENOME, GROWTH, HABITAT, INCIDENTS, INCUBATOR, LAB, LIFE, MINERALOGY, MORPHS, NICKNAME_MAX, NURSERY, GROVE, MEAL, OPEN_DAYS, PARK, PARK_CAM, PARK_COMBAT, PARK_MAP, PERSONA, REPUTATION, SANCTUARY, SHOWCASE, SOCIAL, SOCIAL_LIFE, MEADOW, SUMMIT, SUPPLIES, SURVEY, THEME, VIEWPOINT, VISITORS } from './config'
 import { REGION_IDS, SPECIAL_MORPHS, type GenomeSystem, type MorphId, type RegionId, type TraitId } from './sanctuary/Genome'
 import { asRec, posInt } from './ExpeditionSystem'
 import { AMPHIBIOUS, HORN_PLAYERS, isPeacefulHerbivore, isRivalCarnivore, isSocial, isSpeciesId, NOCTURNAL, PACK_HUNTERS, perSpecies, PLAN_OF, RARITIES, SPECIES, SPECIES_IDS, TREETOP_BROWSERS, vocalFamily, type SpeciesId } from './speciesCatalog'
@@ -19,6 +19,8 @@ import { onErrand, SocialLife, type SocialHost } from './park/Social'
 import type { CladeId } from './progression/Cladogram'
 import { canShare, hostIn, mateIn, parseMeadows, sharedWidth } from './park/Meadow'
 import { MAX_SUPPLY_CAP } from './sanctuary/Boons'
+import { cleanText } from './text'
+import { plantOf, sameEra } from './paleoFlora'
 import { randRange, type Rng } from './types'
 import { mulberry } from './world/AtlasSystem'
 
@@ -1038,7 +1040,7 @@ export class ParkSystem implements SocialHost {
     const night = this.night ? this.nightAppealMult : 1
     // (L4·61) Distrito temático.
     const theme = this.districtOf(id) !== null ? 1 + THEME.appeal : 1
-    const garden = (e.aerial ? 1 + AERIAL.appeal : 1) * (e.flora > 0 ? 1 + GROVE.appeal : 1)
+    const garden = (e.aerial ? 1 + AERIAL.appeal : 1) * groveAppeal(id, e.flora)
     // (L5·37) Ecosistema Vivo.
     const living = this.mateOf(id) !== null ? 1 + MEADOW.appeal : 1
     return def.appeal * crowd * rareBonus * herd * babies * alpha * morphs * gene * glow * lineage * bond * night * theme * garden * living * (0.4 + 0.6 * (e.welfare / 100))
@@ -1561,10 +1563,10 @@ export class ParkSystem implements SocialHost {
     return true
   }
 
-  /** (L5·17) Planta la arboleda fósil del recinto (las semillas las cobra GameWorld). */
+  /** (L5·17, L5·60) Planta la arboleda fósil del recinto, o cambia la que hay por otra (las semillas las cobra GameWorld). */
   plantGrove(id: SpeciesId, flora: number): boolean {
     const e = this.state.enclosures[id]
-    if (!e || e.flora > 0) return false
+    if (!e || e.flora === flora) return false
     e.flora = flora
     return true
   }
@@ -2718,7 +2720,7 @@ export function parsePark(v: unknown): ParkState {
       // L5·2: Jardinería Aérea (las partidas anteriores empiezan sin ella).
       aerial: e['aerial'] === true,
       // L5·17: arboleda fósil (las partidas anteriores empiezan sin ella).
-      flora: num(e['flora'], 0, 0, GROVE.kinds),
+      flora: posInt(e['flora'], 0, 0, GROVE.kinds),
       // L5·4: nacidos con sus progenitores (las partidas anteriores empiezan sin registro).
       kin: parseKin(e['kin']),
       life: [],
@@ -2786,17 +2788,14 @@ export function parsePark(v: unknown): ParkState {
   return base
 }
 
-/** (L2·16) Apodo limpio: sin caracteres de control, espacios recortados y longitud máxima. */
-export function cleanNickname(v: string): string {
-  let out = ''
-  for (const ch of v) {
-    const c = ch.codePointAt(0) ?? 0
-    // Ni caracteres de control ni marcas invisibles que cambian el orden del texto.
-    if (c < 32 || (c >= 127 && c < 160) || c === 0x200e || c === 0x200f || c === 0x2028 || c === 0x2029 || (c >= 0x202a && c <= 0x202e) || (c >= 0x2066 && c <= 0x2069) || c === 0xfeff) continue
-    out += ch
-  }
-  return [...out.trim()].slice(0, NICKNAME_MAX).join('').trim()
+/** (L5·60) Atractivo de una arboleda: algo más si la planta y el animal vivieron a la vez. */
+export function groveAppeal(id: SpeciesId, flora: number): number {
+  const plant = plantOf(flora)
+  return plant === null ? 1 : 1 + GROVE.appeal + (sameEra(plant, id) ? PLANT_HUNT.era : 0)
 }
+
+/** (L2·16) Apodo limpio: sin caracteres de control, espacios recortados y longitud máxima. */
+export const cleanNickname = (v: string): string => cleanText(v, NICKNAME_MAX)
 
 function num(v: unknown, fallback: number, min: number, max: number): number {
   return typeof v === 'number' && Number.isFinite(v) ? Math.min(max, Math.max(min, v)) : fallback

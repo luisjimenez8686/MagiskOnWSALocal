@@ -1,3 +1,5 @@
+import type { AlbumSystem } from './AlbumSystem'
+import type { ParkSystem } from './ParkSystem'
 import { livesIn, RARITIES, SPECIES, SPECIES_IDS, type SpeciesId } from './speciesCatalog'
 import { BIOME_IDS } from './world/biomes'
 
@@ -12,6 +14,31 @@ export interface SpeciesFacts {
   defeats(id: SpeciesId): number
   genome(id: SpeciesId): number
 }
+
+/** (L5·58) Etiquetas de filtro rápido: lo que más se busca en una lista larga, a un toque. */
+export const SPECIES_CHIPS = ['fence', 'young', 'morphs', 'adapted', 'vaccine', 'favorite'] as const
+export type SpeciesChip = (typeof SPECIES_CHIPS)[number]
+export interface ChipWorld {
+  park: Pick<ParkSystem, 'enclosure' | 'state'>
+  album: Pick<AlbumSystem, 'morphsPending'>
+}
+
+export function chipFits(w: ChipWorld, chip: SpeciesChip, id: SpeciesId): boolean {
+  const e = w.park.enclosure(id)
+  switch (chip) {
+    case 'fence': return e !== undefined && e.fence < SPECIES[id].fenceReq
+    case 'young': return e !== undefined && e.babies > 0
+    case 'morphs': return w.album.morphsPending(id)
+    case 'adapted': return e !== undefined && e.regions.some((n) => n > 0)
+    // Sin la clínica no hay vacunas que poner.
+    case 'vaccine': return e !== undefined && w.park.state.clinic && e.vaccine <= 0
+    case 'favorite': return w.park.state.favorite === id
+  }
+}
+
+/** Las que cumplen todas las etiquetas elegidas. */
+export const chipFilter = (w: ChipWorld, chips: readonly SpeciesChip[], ids: readonly SpeciesId[]): SpeciesId[] =>
+  ids.filter((id) => chips.every((c) => chipFits(w, c, id)))
 
 /** Sin mayúsculas ni tildes: «pteranodon» encuentra «Pteranodón». */
 export function foldText(s: string): string {

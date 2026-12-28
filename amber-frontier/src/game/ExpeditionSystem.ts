@@ -3210,7 +3210,7 @@ export class ExpeditionSystem {
   }
 
   /** Suma esquirlas de ámbar; con las suficientes se forma un Huevo de Ámbar de una especie rara. */
-  private addShards(n: number): SpeciesId | null {
+  addShards(n: number): SpeciesId | null {
     const s = this.state
     s.amberShards += n
     if (s.amberShards < FEVER.shardsPerEgg) return null

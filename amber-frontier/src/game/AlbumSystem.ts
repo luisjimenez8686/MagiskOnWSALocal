@@ -5,6 +5,11 @@ import { bits, REGION_IDS, SPECIAL_MORPHS } from './sanctuary/Genome'
 import { herdBit, herdMask, type HerdKind } from './HerdScene'
 import { canCharge } from './Standoff'
 import { ALL_STUDIES, STUDY_KINDS, type StudyKind } from './StudyActs'
+import { NOTE_MAX } from './config'
+import { parsePaid } from './continents'
+import { newFloraState, parseFlora, type FloraState } from './paleoFlora'
+import { parseShots, type SafariShot } from './SafariStrip'
+import { cleanText } from './text'
 
 /**
  * Álbum de Campo: enciclopedia de especies vistas, mejor foto de cada una y estadísticas.
@@ -43,6 +48,14 @@ export interface AlbumState {
   entries: Record<SpeciesId, AlbumEntry>
   totalPhotos: number
   photoFunds: number
+  /** (L5·56) Medalla cobrada en cada continente (0–3), en el orden de CONTINENT_IDS. */
+  continents: number[]
+  /** (L5·57) Cómo fueron los mejores retratos de tres estrellas. */
+  shots: SafariShot[]
+  /** (L5·59) Lo que se ha apuntado de cada especie. */
+  notes: Partial<Record<SpeciesId, string>>
+  /** (L5·60) Plantas encontradas e indicios de las demás. */
+  flora: FloraState
 }
 
 function newEntry(): AlbumEntry {
@@ -54,8 +67,15 @@ export function newAlbumState(): AlbumState {
     entries: perSpecies(newEntry),
     totalPhotos: 0,
     photoFunds: 0,
+    continents: parsePaid(null),
+    shots: [],
+    notes: {},
+    flora: newFloraState(),
   }
 }
+
+/** (L5·59) Una nota lista para guardar: texto corrido, sin caracteres de control y con tope. */
+export const cleanNote = (v: string): string => cleanText(v, NOTE_MAX)
 
 /**
  * (F6·47, L2·48) Estrellas de una foto (1–3). Puntos: rugido, lluvia o salto fuera del agua = 2;
@@ -100,6 +120,17 @@ export class AlbumSystem {
     this.state.totalPhotos++
     this.state.photoFunds += value
     return isNew
+  }
+
+  note(id: SpeciesId): string {
+    return this.state.notes[id] ?? ''
+  }
+
+  /** (L5·59) Apunta algo de una especie (vacío lo borra). */
+  setNote(id: SpeciesId, text: string): void {
+    const clean = cleanNote(text)
+    if (clean) this.state.notes[id] = clean
+    else delete this.state.notes[id]
   }
 
   rescued(id: SpeciesId): void {
@@ -249,5 +280,14 @@ export function parseAlbum(v: unknown): AlbumState {
   }
   base.totalPhotos = posInt(o['totalPhotos'], 0, 0, 1e12)
   base.photoFunds = posInt(o['photoFunds'], 0, 0, 1e15)
+  base.continents = parsePaid(o['continents'])
+  base.shots = parseShots(o['shots'])
+  const notes = asRec(o['notes'])
+  for (const id of SPECIES_IDS) {
+    const text = notes[id]
+    const clean = typeof text === 'string' ? cleanNote(text) : ''
+    if (clean) base.notes[id] = clean
+  }
+  base.flora = parseFlora(o['flora'])
   return base
 }

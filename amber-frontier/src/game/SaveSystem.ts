@@ -3,6 +3,7 @@ import { parseContainment, type ContainmentState } from './ContainmentEmergencyS
 import { parseFieldRisk, type FieldRiskState } from './FieldRisk'
 import { parseGenome, type GenomeState } from './sanctuary/Genome'
 import { parseAlbum, type AlbumState } from './AlbumSystem'
+import { parseQuiz, type QuizState } from './DailyQuizSystem'
 import { parseUniqueState, type UniqueState } from './progression/UniqueSystem'
 import { parseResources, type ResourceState } from './sanctuary/Resources'
 import { INCUBATOR, SAVE } from './config'
@@ -100,6 +101,8 @@ export interface SaveData {
   reserveLog: LogEntry[] | null
   /** (L5·10) Piezas ganadas y pedestales de la plaza (opcional: sin la sección, lo ya cumplido cuenta sin avisar). */
   honour: HonourState | null
+  /** (L5·54) Pregunta del día y aciertos (opcional; sobrevive a la Nueva Reserva). */
+  quiz: QuizState
   /** (L5·5) Fenómenos: lo que falta para el siguiente y cuántos se han visto (lo sanea `PhenomenaSystem.load`). */
   phenomena: unknown
   /** (L4·14–19) Reliquias, mascota, módulo del dron, vehículo e insumos automáticos (opcional). */
@@ -175,6 +178,7 @@ export function parseSaveText(text: string | null): LoadedGame | null {
     phenomena: o['phenomena'] ?? null,
     reserveLog: parseReserveLog(o['reserveLog']),
     honour: parseHonour(o['honour']),
+    quiz: parseQuiz(o['quiz']),
     crew: parseCrew(o['crew']),
     inspection: parseInspection(o['inspection']),
     works: parseWorks(o['works']),

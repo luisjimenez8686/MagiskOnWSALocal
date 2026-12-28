@@ -67,3 +67,29 @@ export function mapRuns(): readonly MapRun[] {
   })
   return land
 }
+
+/** (L5·56) Continentes de las Medallas; Oceanía y la Antártida van juntas, que antes fueron la misma tierra. */
+export const CONTINENT_IDS = ['america', 'europe', 'asia', 'africa', 'oceania'] as const
+export type ContinentId = (typeof CONTINENT_IDS)[number]
+const BY_CODE: Readonly<Record<ContinentId, string>> = {
+  america: 'US CA MX AR BR', europe: 'DE GB PT BE FR ES NL PL RO RU', asia: 'MN CN IL IN', africa: 'MA NE ZA EG TZ DZ MG TN', oceania: 'AU AQ',
+}
+const continentByCode = new Map<string, ContinentId>(CONTINENT_IDS.flatMap((c) => BY_CODE[c].split(' ').map((code) => [code, c] as const)))
+
+/** Continente de un país de la lista. Los yacimientos rusos del catálogo están casi todos en la parte europea. */
+export const continentOf = (code: string): ContinentId | null => continentByCode.get(code) ?? null
+
+/** Continente de una casilla de tierra, tenga o no país en la lista. */
+export function continentAt(x: number, y: number, at: string | null): ContinentId {
+  const lon = (x * 360) / MAP_W - 180
+  const lat = 81 - (y * 159) / MAP_H
+  if (at === 'RU') return lon >= 0 && lon < 60 ? 'europe' : 'asia'
+  const known = at === null ? undefined : continentByCode.get(at)
+  if (known) return known
+  if (lat < -60) return 'oceania'
+  if (lon < -30 || (lon < -11 && lat > 66)) return 'america'
+  if (lon > 110 && lat < (lon > 131 ? 0 : -10)) return 'oceania'
+  // África: hasta el mar Rojo y, más al sur, todo el Cuerno.
+  if (lat < 37 && lon > -20 && lon < 52 && lat < (lon < 11 ? 37 : lon < 25 ? 33.5 : lon < 34 ? 31 : lon < 43 ? 34 - (lon - 32) * 1.95 : 12)) return 'africa'
+  return lon < 26 || (lon < 48 && lat > 44) || (lon < 60 && lat > 55) ? 'europe' : 'asia'
+}

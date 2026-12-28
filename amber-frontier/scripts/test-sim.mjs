@@ -78,6 +78,7 @@ const MODULES = [
   'src/game/ProgressionGates', 'src/game/world/SeaVoyage', 'src/game/park/Lineage', 'src/game/PhenomenaSystem', 'src/game/CampVisitor', 'src/game/ReserveLogSystem', 'src/game/ParkVisitCodec', 'src/game/ParkVisit',
   'src/game/audio/StudyMix', 'src/audio/StudyMixer', 'src/game/park/Pedestals', 'src/game/park/Life', 'src/game/park/Social', 'src/game/park/Shoals', 'src/game/park/Meadow', 'src/render/NightHalo', 'src/game/packs/PackSchema', 'src/game/packs/PackRegistry', 'src/game/packs/packKey', 'src/game/packs/samplePack',
   'src/game/world/Depths', 'src/game/world/Heights', 'src/game/world/RailLine', 'src/game/StalkSystem', 'src/game/Standoff', 'src/game/RescuePair', 'src/game/ContainmentRig', 'src/game/world/Scatter', 'src/game/nocturnal', 'src/game/SideFork', 'src/game/world/SeaRoutes', 'src/game/FieldRisk', 'src/game/Spill', 'src/game/StudyActs', 'src/game/world/CrewStage', 'src/game/HerdScene',
+  'src/game/text', 'src/game/paleoFlora', 'src/game/paleoTime', 'src/game/DailyQuizSystem', 'src/game/continents', 'src/game/SafariStrip', 'src/game/sanctuary/pieceGuide',
 ]
 if (isMainThread) {
   const { build } = await import('vite')
@@ -5694,7 +5695,7 @@ if (section('Lista 5 · 17. Resina aérea, raíces fosilizadas y arboledas')) {
   check('plantar una cuesta semillas y se hace una vez por recinto', none === 'materials' && p.plantGrove('triceratops') === 'ok' && p.mine.seeds === 1 && p.plantGrove('triceratops') === 'max' && p.plantGrove('stegosaurus') === 'locked')
   check('el recinto la enseña y la guarda', p.park.enclosure('triceratops').flora === 1 && p.park.enclosure('pteranodon').flora === 0 && reopen5(p).park.state.enclosures.triceratops.flora === 1 && look() >= a0 && calm === p.park.welfareFloor?.('triceratops'))
   const odd = JUNK.map((x) => reopen5(p, (o) => { for (const e of Array.isArray(o.park?.enclosures) ? o.park.enclosures : Object.values(o.park?.enclosures ?? {})) e.flora = x }))
-  check('un recinto con la arboleda estropeada se abre igual', odd.every((q) => q !== null && [0, 1].includes(q.park.state.enclosures.triceratops.flora)))
+  check('un recinto con la arboleda estropeada se abre igual', odd.every((q) => q !== null && Number.isInteger(q.park.state.enclosures.triceratops.flora) && q.park.state.enclosures.triceratops.flora >= 0 && q.park.state.enclosures.triceratops.flora <= GROVE.kinds))
   // La resina del cielo.
   const s = field5(9), g = sky5(s), y = s.skyVisit
   g.isle.high = 5
@@ -8449,6 +8450,270 @@ if (section('Lista 5 · 50. Puertas Abiertas')) {
   check('sin animales no hay a quién abrir', !empty.park.isOpenDay)
   check('se guarda lo que queda', reopen5(ch).park.state.openDoors === ch.park.state.openDoors && JUNK.every((v) => { const s = reopen5(ch, (o) => { o.park.openDoors = v }).park.state.openDoors; return s >= 0 && s <= OPEN_DAYS.seconds }))
   check('las partículas siguen acotadas', w.particles.items === undefined || w.particles.items.length <= LIMITS.particles)
+}
+
+if (section('Lista 5 · 52. Repetidos y Suero de Adaptación')) {
+  const { SPARES, LAB, MORPHS, FEVER, SKELETON_IDS, INCLUSION_IDS, REGION_IDS, LabSystem, newLabState } = m
+  const lab = () => new LabSystem(newLabState(), rngOf(3))
+  const L = lab()
+  check('con la colección vacía no se repite nada', L.spareChance('bones') === 0 && L.spareChance('amber') === 0 && Array.from({ length: 200 }, () => L.repeat('bones', 7)).every((v) => !v) && L.spares === 0)
+  for (const id of SKELETON_IDS.slice(0, 5)) L.state.skeletons[id] = 31
+  const half = L.spareChance('bones')
+  const rolls = 4000
+  let n = 0
+  for (let i = 0; i < rolls; i++) if (L.repeat('bones', 7)) n++
+  check('a media colección, la mitad de la probabilidad máxima', Math.abs(half - SPARES.chance / 2) < 1e-9 && Math.abs(n / rolls - half) < 0.03, (n / rolls).toFixed(3))
+  for (const id of SKELETON_IDS) L.state.skeletons[id] = 31
+  L.state.inclusions = (1 << INCLUSION_IDS.length) - 1
+  check('con todo reunido, cada hallazgo trae un repetido', L.repeat('bones', 7) && L.repeat('amber', 7) && L.state.spareAmber === 1)
+  check('la suerte de los repetidos no gasta la del juego', (() => { let calls = 0; const q = new LabSystem(newLabState(), () => { calls++; return 0.5 }); for (let i = 0; i < 50; i++) q.repeat('bones', 9); return calls === 0 })())
+  check('nunca pasan del tope', (() => { for (let i = 0; i < SPARES.max * 2; i++) L.repeat('bones', 7); return L.state.spareBones === SPARES.max })())
+  // Tallar y preparar sueros en el juego.
+  const w = park5(['triceratops'], 131)
+  check('sin repetidos no se talla ni se prepara nada', !w.carveSpare() && !w.brewSerum() && w.expedition.state.amberShards === 0)
+  w.lab.state.spareAmber = 2; w.lab.state.spareBones = 5
+  check('tallar uno da esquirlas, primero las inclusiones', w.carveSpare() && w.lab.state.spareAmber === 1 && w.lab.state.spareBones === 5 && w.expedition.state.amberShards === SPARES.shards)
+  w.expedition.state.amberShards = FEVER.shardsPerEgg - SPARES.shards
+  const eggs = () => (w.incubator.current ? 1 : 0) + w.incubator.state.queue.length
+  const dna = () => Object.values(w.incubator.state.dna).reduce((a, b) => a + b, 0)
+  const before = eggs() + dna()
+  check('con las que piden, sale el Huevo de Ámbar', w.carveSpare() && w.expedition.state.amberShards === 0 && eggs() + dna() > before)
+  check('el suero gasta tres, primero los huesos', w.brewSerum() && w.lab.state.serum === 1 && w.lab.state.spareBones === 2 && w.lab.state.spareAmber === 0 && !w.brewSerum())
+  w.lab.state.spareBones = 999
+  for (let i = 0; i < 20; i++) w.brewSerum()
+  check('como mucho cinco sueros', w.lab.state.serum === SPARES.serumMax && w.lab.state.spareBones === 999 - SPARES.serum * (SPARES.serumMax - 1))
+  // El suero sube la adaptación del siguiente huevo que pueda adaptarse, y solo se gasta en él.
+  const born = (serum) => {
+    let got = 0, spent = 0
+    for (let i = 0; i < 400; i++) {
+      const v = park5([], 1000 + i)
+      v.incubator.state.queue = []
+      v.lab.state.serum = serum
+      const id = m.SPECIES_IDS.find((s) => m.regionFor(s, 'frost_plateau') !== null)
+      v.lab.state.chamber = 'frost_plateau'
+      v.incubator.addAmberEgg(id)
+      v.handleIncubator(v.incubator.boost(1))
+      if (v.park.enclosure(id)?.regions.some((k) => k > 0)) got++
+      spent += serum - v.lab.state.serum
+    }
+    return [got / 400, spent]
+  }
+  const [plain, none] = born(0)
+  const [with1, spent] = born(1)
+  check('sin suero, la adaptación de siempre', Math.abs(plain - MORPHS.regionChance) < 0.05 && none === 0, plain.toFixed(3))
+  check('con suero, quince puntos más, y se gasta uno por huevo', Math.abs(with1 - MORPHS.regionChance - SPARES.region) < 0.06 && spent === 400, `${with1.toFixed(3)} · ${spent}`)
+  const q = park5([], 77)
+  q.incubator.state.queue = []
+  q.lab.state.serum = 2; q.lab.state.chamber = null
+  q.incubator.addAmberEgg('triceratops'); q.handleIncubator(q.incubator.boost(1))
+  check('en un huevo que no puede adaptarse, el suero se queda', q.lab.state.serum === 2 && q.park.enclosure('triceratops')?.count === 1)
+  const r = reopen5(w).lab.state
+  check('se guarda, y lo estropeado no rompe nada', r.serum === 5 && r.spareBones === w.lab.state.spareBones && JUNK.every((x) => { const s = reopen5(w, (o) => { o.lab.serum = x; o.lab.spareAmber = x; o.lab.rolls = x })?.lab.state; return s && s.serum >= 0 && s.serum <= SPARES.serumMax && Number.isInteger(s.spareAmber) && Number.isInteger(s.rolls) }))
+  check('una partida anterior empieza sin repetidos', (() => { const s = reopen5(w, (o) => { for (const k of ['serum', 'spareAmber', 'spareBones', 'rolls']) delete o.lab[k] }).lab.state; return s.serum + s.spareAmber + s.spareBones + s.rolls === 0 })())
+  void REGION_IDS; void LAB
+}
+
+if (section('Lista 5 · 53. Guía de búsqueda de piezas')) {
+  const { SKELETON_IDS, PLAYABLE_BIOMES, LAB, LabSystem, newLabState, livesIn, SPECIES, PIECE_GUIDE, MineField, islandOf, buriedAt } = m
+  const w = park5([], 141)
+  const seed = w.expedition.state.seed
+  check('cada esqueleto tiene una isla donde buscarlo, y es de las suyas', SKELETON_IDS.every((id) => { const b = w.pieceHome(id); return b !== null && livesIn(SPECIES[id], b) }))
+  const all = SKELETON_IDS.flatMap((id) => PLAYABLE_BIOMES.map((b) => [id, b, w.pieceLeads(id, b)]))
+  check('siempre hay al menos un sitio, de más a menos probable', all.every(([, , l]) => l.length >= 1 && l.length <= 3 && l.every((x, i) => x.chance > 0 && x.chance <= 1 && (i === 0 || x.chance <= l[i - 1].chance))))
+  check('lo enterrado se señala en su nivel de verdad', all.filter(([, , l]) => l[0].source === 'buried').every(([id, b, l]) => new MineField(b, m.newMineIsle(islandOf(b, seed).seed)).bones.some((x) => x.id === id && x.gallery === l[0].gallery)) && all.some(([, , l]) => l[0].source === 'buried'))
+  // Las probabilidades que se enseñan son las que salen.
+  const biome = 'fern_valley'
+  const count = Object.fromEntries(SKELETON_IDS.map((id) => [id, 0]))
+  const N = 6000
+  for (let i = 0; i < N; i++) { const L = new LabSystem(newLabState(), rngOf(i + 1)); count[L.dropPiece(biome).skeleton]++ }
+  const L = new LabSystem(newLabState(), rngOf(1))
+  const worst = Math.max(...SKELETON_IDS.map((id) => Math.abs(count[id] / N - L.pieceShare(id, biome))))
+  check('lo que promete es lo que sale', worst < 0.025 && Math.abs(SKELETON_IDS.reduce((a, id) => a + L.pieceShare(id, biome), 0) - 1) < 1e-9, worst.toFixed(3))
+  const local = SKELETON_IDS.find((id) => livesIn(SPECIES[id], biome)), far = SKELETON_IDS.find((id) => !livesIn(SPECIES[id], biome))
+  check('en su isla sale cuatro veces más', Math.abs(L.pieceShare(local, biome) / L.pieceShare(far, biome) - PIECE_GUIDE.home) < 1e-9)
+  check('uno completo no tiene guía ni vuelve a salir', (() => { w.lab.state.skeletons[local] = 31; return w.pieceLeads(local, biome).length === 0 && w.lab.pieceShare(local, biome) === 0 })())
+  check('desenterrar un esqueleto da siempre piezas suyas', (() => { const Q = new LabSystem(newLabState(), rngOf(5)); return Array.from({ length: 5 }, () => Q.dropPiece(biome, far)).every((d) => d.skeleton === far) && Q.complete(far) && Q.dropPiece(biome, far).skeleton !== far })())
+  check('con todos completos no hay pieza', (() => { const Q = new LabSystem(newLabState(), rngOf(5)); for (const id of SKELETON_IDS) Q.state.skeletons[id] = 31; return Q.dropPiece(biome) === null })())
+  check('un esqueleto ya desenterrado deja de señalarse', (() => {
+    const [id, b, l] = all.find(([, , x]) => x[0].source === 'buried')
+    const isle = m.newMineIsle(islandOf(b, seed).seed)
+    const f = new MineField(b, isle)
+    const own = f.bones.filter((x) => x.id === id)
+    const first = buriedAt(id, b, seed, isle)
+    for (const x of own) for (let dy = 0; dy < m.MINE.bones.h; dy++) for (let dx = 0; dx < m.MINE.bones.w; dx++) { if (!f.open(x.c + dx, x.r + dy)) f.dig(m.mineIndex(x.c + dx, x.r + dy)) }
+    return first === l[0].gallery && buriedAt(id, b, seed, isle) === -1 && buriedAt(id, b, seed, undefined) === first
+  })())
+  void LAB
+}
+
+if (section('Lista 5 · 54. Pregunta del día')) {
+  const { quizFor, quizAnswer, QUIZ_KINDS, QUIZ, PALEO_FACTS, PLANTS, isDinosaur, DailyQuizSystem, SPECIES_IDS } = m
+  const pool = SPECIES_IDS.slice(0, 20)
+  const cards = Array.from({ length: 1500 }, (_, i) => quizFor(i + 1, 2024, pool))
+  check('siempre hay pregunta, con tres opciones y una sola buena', cards.every((c) => c.options.length === QUIZ.options && new Set(c.options).size === QUIZ.options && quizAnswer(c.kind, c.about, c.options) >= 0))
+  const kinds = QUIZ_KINDS.map((k) => cards.filter((c) => c.kind === k).length)
+  check('salen los nueve tipos por igual', Math.min(...kinds) > 150, kinds.join(' '))
+  check('la respuesta no cae siempre en el mismo sitio', [0, 1, 2].every((i) => { const n = cards.filter((c) => quizAnswer(c.kind, c.about, c.options) === i).length; return n > 400 && n < 600 }))
+  check('la misma para el mismo mundo y día; otra en otro mundo', JSON.stringify(quizFor(9, 5, pool)) === JSON.stringify(quizFor(9, 5, pool)) && Array.from({ length: 40 }, (_, i) => JSON.stringify(quizFor(i + 1, 5, pool)) !== JSON.stringify(quizFor(i + 1, 6, pool))).filter(Boolean).length > 35)
+  check('pregunta por lo que ya se conoce', cards.every((c) => c.about === null || pool.includes(c.about)))
+  check('la respuesta sale de los datos reales', cards.every((c) => {
+    const a = c.options[quizAnswer(c.kind, c.about, c.options)]
+    const rest = c.options.filter((o) => o !== a)
+    if (c.kind === 'heavier') return rest.every((o) => PALEO_FACTS[a].kg[0] > PALEO_FACTS[o].kg[1])
+    if (c.kind === 'older') return rest.every((o) => PALEO_FACTS[a].ma[1] > PALEO_FACTS[o].ma[0])
+    if (c.kind === 'country') return PALEO_FACTS[c.about].at.includes(a) && rest.every((o) => !PALEO_FACTS[c.about].at.includes(o))
+    if (c.kind === 'notDino') return !isDinosaur(a) && rest.every(isDinosaur)
+    if (c.kind === 'plant') return PLANTS[a].ma[1] === 0 && rest.every((o) => PLANTS[o].ma[1] > 0)
+    return true
+  }))
+  const w = park5(['triceratops'], 151)
+  run5(w, 2)
+  const card = w.quiz.state.card
+  check('la del día aparece sola y espera', card !== null && w.quiz.open && w.quiz.state.total === 0)
+  const good = quizAnswer(card.kind, card.about, card.options)
+  const bad = reopen5(w)
+  const fossils = bad.contracts.state.fossils
+  check('fallar no quita nada y enseña la respuesta', bad.answerQuiz((good + 1) % 3) === 'wrong' && bad.contracts.state.fossils === fossils && !bad.quiz.open && bad.quiz.state.right === 0 && bad.quiz.state.total === 1)
+  check('solo se contesta una vez', bad.answerQuiz(good) === null && w.answerQuiz(7) === null && w.answerQuiz(-1) === null && w.answerQuiz(0.5) === null)
+  // Con huevo en la incubadora: empujón en el momento.
+  w.incubator.state.queue = []
+  w.incubator.addAmberEgg('triceratops')
+  const p0 = w.incubator.currentRatio, f0 = w.contracts.state.fossils
+  check('acertar empuja el huevo un 10 % y da un fósil', w.answerQuiz(good) === 'right' && Math.abs(w.incubator.currentRatio - p0 - QUIZ.egg) < 0.011 && w.contracts.state.fossils === f0 + QUIZ.fossils, (w.incubator.currentRatio - p0).toFixed(3))
+  // Sin huevo, el empujón espera.
+  const v = reopen5(bad, (o) => { o.quiz.card.picked = -1 })
+  v.incubator.state.queue = []
+  check('sin huevo, el empujón se guarda para el siguiente', v.answerQuiz(good) === 'right' && v.quiz.state.owed === 1 && (() => { const z = reopen5(v); z.incubator.state.queue = []; z.incubator.addAmberEgg('stegosaurus'); run5(z, 2); return z.quiz.state.owed === 0 && z.incubator.currentRatio >= QUIZ.egg })())
+  // Atrasar el reloj no trae otra pregunta.
+  const day = 86_400_000
+  const late = run5(w, 2, NOW + 3 * day)
+  const next = w.quiz.state.card
+  run5(w, 2, NOW)
+  check('un día nuevo trae otra; atrasar el reloj, no', next.day > card.day && next.picked === -1 && w.quiz.state.card === next && late > NOW)
+  check('una nueva Reserva conserva los aciertos', (() => { const s = JSON.stringify(w.quiz.state); w.newReserve?.(); return JSON.stringify(w.quiz.state) === s })())
+  check('se guarda, y lo manipulado se descarta', reopen5(w).quiz.state.right === w.quiz.state.right && JUNK.every((x) => reopen5(w, (o) => { o.quiz = x }) !== null && reopen5(w, (o) => { o.quiz.card = x }).quiz.state.card === null) && reopen5(w, (o) => { o.quiz.card = { day: 3, kind: 'heavier', about: null, options: ['trex', 'trex', 'trex'], picked: -1 } }).quiz.state.card === null)
+  check('una partida anterior la estrena', (() => { const z = reopen5(w, (o) => { delete o.quiz }); run5(z, 2); return z.quiz.open && z.quiz.state.total === 0 })())
+  void DailyQuizSystem
+}
+
+if (section('Lista 5 · 55. Línea del tiempo')) {
+  const { timeSpot, timeAt, periodAt, aliveAt, crowd, busiest, contemporaries, TIME_FROM, TIME_TO, PALEO_FACTS, SPECIES_IDS, plantsAt, plantsWith, PLANTS } = m
+  const ages = Array.from({ length: TIME_FROM - TIME_TO + 1 }, (_, i) => TIME_TO + i)
+  check('la barra va y vuelve sin perder el sitio', timeSpot(TIME_FROM) === 0 && timeSpot(TIME_TO) === 1 && ages.every((a) => Math.abs(timeAt(timeSpot(a)) - a) <= 1) && ages.every((a, i) => i === 0 || timeSpot(a) < timeSpot(ages[i - 1])))
+  check('cada edad, en su periodo', periodAt(66) === 'cretaceous' && periodAt(145) === 'cretaceous' && periodAt(146) === 'jurassic' && periodAt(202) === 'triassic' && periodAt(260) === 'permian')
+  check('las 108 aparecen en algún momento', new Set(ages.flatMap((a) => aliveAt(a))).size === SPECIES_IDS.length)
+  check('las rayas cuentan de verdad', crowd(60).every((n, i) => n === aliveAt(timeAt((i + 0.5) / 60)).length) && Math.max(...ages.map((a) => aliveAt(a).length)) === aliveAt(busiest()).length)
+  const pairs = SPECIES_IDS.flatMap((id) => contemporaries(id).map((c) => [id, c]))
+  check('coincidir es mutuo y con años de verdad', pairs.every(([id, c]) => c.shared >= 0 && c.id !== id && contemporaries(c.id).some((x) => x.id === id && x.shared === c.shared && x.near === c.near)))
+  check('el tiranosaurio, con el triceratops y nunca con el estegosaurio', contemporaries('trex').some((c) => c.id === 'triceratops' && c.near) && !contemporaries('trex').some((c) => c.id === 'stegosaurus'))
+  check('las plantas también tienen su época', plantsAt(70).includes('nypa') && !plantsAt(70).includes('calamites') && plantsWith('dimetrodon').every((p) => PLANTS[p].ma[0] >= PALEO_FACTS.dimetrodon.ma[1]))
+}
+
+if (section('Lista 5 · 56. Medallas por Continente')) {
+  const { CONTINENT_IDS, CONTINENT_SPECIES, CONTINENT, continentNeed, continentView, continentOf, continentAt, PALEO_FACTS, SPECIES_IDS } = m
+  check('toda especie cuenta en algún continente', SPECIES_IDS.every((id) => CONTINENT_IDS.some((c) => CONTINENT_SPECIES[c].includes(id))) && SPECIES_IDS.every((id) => PALEO_FACTS[id].at.every((c) => continentOf(c) !== null)))
+  const seen = (n, c) => (id) => CONTINENT_SPECIES[c].indexOf(id) < n && CONTINENT_SPECIES[c].includes(id)
+  check('bronce, plata y oro, a un tercio, dos tercios y todas', CONTINENT_IDS.every((c) => { const T = CONTINENT_SPECIES[c].length; return [1, 2, 3].every((r) => { const n = continentNeed(T, r); return continentView(c, seen(n, c), () => true).rank >= r && continentView(c, seen(n - 1, c), () => true).rank < r }) }))
+  const w = park5([], 161)
+  run5(w, 2)
+  const medals = w.contracts.state.medals
+  const africa = CONTINENT_SPECIES.africa
+  for (const id of africa) w.album.see(id)
+  run5(w, 2)
+  const i = CONTINENT_IDS.indexOf('africa')
+  const paid = [...w.album.state.continents]
+  const due = paid.reduce((a, r) => a + CONTINENT.medals.slice(0, r).reduce((x, y) => x + y, 0), 0)
+  check('completar África paga sus tres medallas', paid[i] === 3 && w.contracts.state.medals - medals === due, `${paid} · ${w.contracts.state.medals - medals}`)
+  const z = reopen5(w)
+  const m0 = z.contracts.state.medals
+  run5(z, 3)
+  check('no se cobra dos veces, ni al reabrir', z.contracts.state.medals === m0 && JSON.stringify(z.album.state.continents) === JSON.stringify(paid))
+  check('una partida anterior cobra lo que ya tenía', (() => { const v = reopen5(w, (o) => { delete o.album.continents }); const a = v.contracts.state.medals; run5(v, 2); return v.contracts.state.medals - a === due })())
+  check('lo guardado roto se arregla', JUNK.every((x) => reopen5(w, (o) => { o.album.continents = x }).album.state.continents.every((r) => r >= 0 && r <= 3)))
+  check('el mapa sabe qué continente es cada tierra', continentAt(0, 0, ['US']) !== undefined)
+}
+
+if (section('Lista 5 · 57. Tira de Safari')) {
+  const { keepShot, stripShots, shotScore, STRIP, SPECIES_IDS, RARITIES, SPECIES } = m
+  const shot = (o = {}) => ({ species: 'triceratops', rare: false, biome: 'fern_valley', phase: 'day', weather: 'clear', moment: 'idle', at: 1, ...o })
+  const list = []
+  check('se guarda uno por especie, y manda el más vistoso', keepShot(list, shot()) && keepShot(list, shot({ moment: 'roar', at: 2 })) && list.length === 1 && list[0].at === 2 && !keepShot(list, shot({ at: 3 })) && list[0].at === 2)
+  SPECIES_IDS.forEach((id, i) => keepShot(list, shot({ species: id, at: i + 10 })))
+  check('como mucho doce, y se van los menos vistosos', list.length === STRIP.keep && Math.min(...list.map(shotScore)) >= RARITIES.indexOf('legendary') * 2 - 2 && list.every((s) => SPECIES[s.species]))
+  const picks = list.slice(5, 7).map((s) => s.species)
+  const four = stripShots(list, picks)
+  check('la tira son cuatro, con los elegidos y por fecha', four.length === STRIP.pick && picks.every((id) => four.some((s) => s.species === id)) && four.every((s, i) => i === 0 || s.at >= four[i - 1].at) && stripShots(list.slice(0, 2), []).length === 2 && stripShots([], ['trex']).length === 0)
+  const w = park5(['triceratops'], 171)
+  run5(w, 1)
+  w.keepPhoto('triceratops', 10, 'roar', 3, 100, false, 0, true)
+  w.keepPhoto('stegosaurus', 10, 'idle', 2, 100, false, 0)
+  const s = w.album.state.shots
+  check('solo entran las de tres estrellas, con su sitio, luz, tiempo y fecha', s.length === 1 && s[0].species === 'triceratops' && s[0].rare && s[0].biome === w.expedition.biome && s[0].phase === w.dayNight.phase && s[0].weather === w.weather.kind && s[0].at >= NOW, JSON.stringify(s))
+  check('se guardan, y lo roto se descarta', JSON.stringify(reopen5(w).album.state.shots) === JSON.stringify(s) && JUNK.every((x) => reopen5(w, (o) => { o.album.shots = x }).album.state.shots.length === 0) && reopen5(w, (o) => { o.album.shots = [{ ...s[0], species: '__proto__' }, { ...s[0], biome: 'luna' }, s[0], s[0]] }).album.state.shots.length === 1)
+}
+
+if (section('Lista 5 · 58. Etiquetas de filtro rápido')) {
+  const { SPECIES_CHIPS, chipFits, chipFilter, SPECIES } = m
+  const ids = ['triceratops', 'trex', 'stegosaurus', 'pteranodon']
+  const w = park5(ids, 181)
+  const e = (id) => w.park.state.enclosures[id]
+  for (const id of ids) { e(id).fence = 9; e(id).babies = 0; e(id).regions = e(id).regions.map(() => 0); e(id).vaccine = 100 }
+  w.park.state.clinic = true
+  e('trex').fence = SPECIES.trex.fenceReq - 1
+  e('triceratops').babies = 1
+  e('stegosaurus').regions[0] = 2
+  e('pteranodon').vaccine = 0
+  w.toggleFavorite('trex')
+  const only = (c) => chipFilter(w, [c], ids).join()
+  check('cada etiqueta encuentra lo suyo', only('fence') === 'trex' && only('young') === 'triceratops' && only('adapted') === 'stegosaurus' && only('vaccine') === 'pteranodon' && only('favorite') === 'trex', SPECIES_CHIPS.map((c) => `${c}:${only(c)}`).join(' '))
+  check('se pueden sumar', chipFilter(w, ['fence', 'favorite'], ids).join() === 'trex' && chipFilter(w, ['fence', 'young'], ids).length === 0 && chipFilter(w, [], ids).length === 4)
+  w.park.state.clinic = false
+  check('sin clínica, nadie sale por la vacuna; sin recinto, tampoco por la cerca', only('vaccine') === '' && !chipFits(w, 'fence', 'allosaurus') && !chipFits(w, 'young', 'allosaurus'))
+  w.album.see('allosaurus')
+  check('los morfos pendientes salen del Álbum, con o sin recinto', chipFits(w, 'morphs', 'allosaurus') && !chipFits(w, 'morphs', 'spinosaurus') === !w.album.state.entries.spinosaurus.seen)
+}
+
+if (section('Lista 5 · 59. Notas de campo')) {
+  const { NOTE_MAX, cleanNote } = m
+  const w = park5(['triceratops'], 191)
+  w.setNote('triceratops', '  La que cojea\u0007 un poco\u202e  ')
+  check('se limpia y se recorta', w.album.note('triceratops') === 'La que cojea un poco' && [...cleanNote('ñ'.repeat(200))].length === NOTE_MAX && cleanNote('\n\t ') === '')
+  w.setNote('trex', '<img src=x onerror=alert(1)>')
+  check('el texto es solo texto', w.album.note('trex') === '<img src=x onerror=alert(1)>' && files('src/ui', /\.ts$/).every((f) => !/innerHTML|insertAdjacentHTML|outerHTML/.test(readFileSync(f, 'utf8'))))
+  check('se guardan con la partida', reopen5(w).album.note('triceratops') === 'La que cojea un poco')
+  w.setNote('triceratops', '   ')
+  check('vacía, se borra', w.album.note('triceratops') === '' && !('triceratops' in w.album.state.notes))
+  check('lo guardado roto no pasa', JUNK.every((x) => Object.keys(reopen5(w, (o) => { o.album.notes = x }).album.state.notes).length === 0) && reopen5(w, (o) => { o.album.notes = { trex: 'x'.repeat(999), nadie: 'hola', stegosaurus: 5 } }).album.note('trex').length === NOTE_MAX)
+}
+
+if (section('Lista 5 · 60. Paleobotánica')) {
+  const { PLANT_IDS, PLANTS, PLANT_HUNT, GROVE, cluesNeeded, plantTrail, followTrail, newFloraState, knowsPlant, plantCount, floraOf, plantOf, groveAppeal, sameEra, PLAYABLE_BIOMES } = m
+  check('doce plantas con sus datos', PLANT_IDS.length === 12 && GROVE.kinds === 12 && PLANT_IDS.every((id) => { const p = PLANTS[id]; return p.ma[0] > p.ma[1] && p.ma[1] >= 0 && (p.metres === null || p.metres > 0) && p.at.every((c) => /^[A-Z]{2}$/.test(c)) && p.homes.length > 0 && p.homes.every((b) => PLAYABLE_BIOMES.includes(b)) }))
+  check('las catorce islas tienen alguna', PLAYABLE_BIOMES.every((b) => PLANT_IDS.some((id) => PLANTS[id].homes.includes(b))))
+  check('el orden no cambia: se guarda por número', PLANT_IDS.join() === 'ginkgo,leptocycas,araucaria,calamites,lepidodendron,psaronius,metasequoia,archaeanthus,cycadeoidea,glossopteris,archaeopteris,nypa' && PLANT_IDS.every((id) => plantOf(floraOf(id)) === id) && plantOf(0) === null)
+  const needs = PLANT_IDS.flatMap((id) => Array.from({ length: 60 }, (_, s) => cluesNeeded(id, s * 977 + 1)))
+  check('cuánto cuesta dar con cada una lo decide la semilla', Math.min(...needs) === PLANT_HUNT.need[0] && Math.max(...needs) === PLANT_HUNT.need[1])
+  const s = newFloraState()
+  check('el ginkgo se conoce desde el principio', knowsPlant(s, 'ginkgo') && plantCount(s) === 1)
+  let steps = 0
+  for (const b of PLAYABLE_BIOMES) while (plantTrail(s, b) !== null && steps < 999) { followTrail(s, b, PLANT_HUNT.clues.landmark, 2024); steps++ }
+  check('recorriendo todas las islas se encuentran las doce', plantCount(s) === 12 && steps < 160, String(steps))
+  // En el juego.
+  const w = park5(['triceratops', 'trex'], 201)
+  w.expedition.state.seed = 5
+  const need = cluesNeeded('leptocycas', 5)
+  w.floraClue(need - 1)
+  const seeds = w.mine.seeds
+  check('faltando un indicio, aún no', !knowsPlant(w.album.state.flora, 'leptocycas') && seeds === 0 && w.plantGrove('trex', 'leptocycas') === 'locked')
+  w.floraClue(1)
+  check('con el último se encuentra y trae semillas', knowsPlant(w.album.state.flora, 'leptocycas') && w.mine.seeds === PLANT_HUNT.seeds)
+  check('se planta la elegida', w.plantGrove('trex', 'leptocycas') === 'ok' && w.park.enclosure('trex').flora === floraOf('leptocycas') && w.mine.seeds === 0)
+  w.mine.seeds = 20
+  check('se puede cambiar por otra, y no por la misma', w.plantGrove('trex', 'leptocycas') === 'max' && w.plantGrove('trex', 'ginkgo') === 'ok' && w.mine.seeds === 20 - GROVE.seeds)
+  check('si vivieron a la vez, luce más', sameEra('ginkgo', 'trex') && !sameEra('leptocycas', 'trex') && Math.abs(groveAppeal('trex', 1) - 1 - GROVE.appeal - PLANT_HUNT.era) < 1e-9 && Math.abs(groveAppeal('trex', 2) - 1 - GROVE.appeal) < 1e-9 && groveAppeal('trex', 0) === 1)
+  const f = reopen5(w).album.state.flora
+  check('se guarda, y lo roto no rompe nada', JSON.stringify(f) === JSON.stringify(w.album.state.flora) && JUNK.every((x) => { const g = reopen5(w, (o) => { o.album.flora = x }).album.state.flora; return (g.known & 1) === 1 && g.clues.length === 12 }))
+  check('una partida anterior conserva sus ginkgos', (() => { const v = reopen5(w, (o) => { delete o.album.flora }); return v.park.enclosure('trex').flora === 1 && plantCount(v.album.state.flora) === 1 })())
 }
 
 if (section('8. Textos con clave numérica o de catálogo (5 idiomas)')) {

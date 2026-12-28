@@ -8,7 +8,7 @@ import type { SafariStop } from './park/SafariSystem'
 import { rigOf, type ProtocolId } from './ContainmentRig'
 import { ContainmentEmergencySystem, type DrillBlock, type EmergencyOutcome, type EmergencyStep } from './ContainmentEmergencySystem'
 import { AlbumSystem, momentOf, newAlbumState, photoStars, type PhotoMoment } from './AlbumSystem'
-import { ABYSS, CALF, DESK, DINO_BOX, DISTRICTS, DUO, FEVER, FIELD_STATIONS, GROWTH, DESTINATION, ENRICH, FIELD_SUPPLIES, LAB, ONBOARDING, PHOTO_STARS, PRODUCTIVITY, PROTOCOL, RESCUE_PAIR, SANCTUARY, SEASON_BY_MONTH, TACTICS, WAVE_VIEW } from './config'
+import { ABYSS, CALF, DESK, DINO_BOX, DISTRICTS, DUO, FEVER, FIELD_STATIONS, PLANT_HUNT, QUIZ, SPARES, GROWTH, DESTINATION, ENRICH, FIELD_SUPPLIES, LAB, ONBOARDING, PHOTO_STARS, PRODUCTIVITY, PROTOCOL, RESCUE_PAIR, SANCTUARY, SEASON_BY_MONTH, TACTICS, WAVE_VIEW } from './config'
 import { CommentFeed, FESTIVAL_OF_SEASON, isHarshWeather, Monorail, panoramaSubject, stallCost, weatherWelfarePenalty, workshopCost, type CommentContext, type FestivalId, type StallId, type WorkshopId } from './park/Sanctuary'
 import { craftSupply, newSupplies, SUPPLY_IDS as FIELD_SUPPLY_IDS, useSupply, type CraftResult, type SupplyId as FieldSupplyId, type SuppliesState } from './combat/FieldSupplies'
 import {
@@ -39,10 +39,16 @@ import { AmbientParticles, type AmbientKind } from './graphics/AmbientParticles'
 import { CameraShake } from './graphics/CameraShake'
 import { ParticleSystem } from './graphics/ParticleSystem'
 import { IncubatorSystem, newIncubatorState, type IncubatorOutcome } from './IncubatorSystem'
-import { fenceUpgradeCost, HABITAT_IDS, newParkState, parkLevelCost, ParkSystem, SUPPLY_IDS, type IncidentKind, type ParkOutcome, type ParkStep, type ParkWalker, type SupplyId } from './ParkSystem'
+import { fenceUpgradeCost, groveAppeal, HABITAT_IDS, newParkState, parkLevelCost, ParkSystem, SUPPLY_IDS, type IncidentKind, type ParkOutcome, type ParkStep, type ParkWalker, type SupplyId } from './ParkSystem'
 import { ContractSystem, newContractState, type ContractKind } from './sanctuary/ContractSystem'
 import { bits, COMMON_MORPH_MASK, COMMON_MORPHS, GenomeSystem, HIGH_BIOMES, newGenome, type MorphId, REGION_IDS, regionFor, regionName, SPECIAL_MORPHS, type TraitId } from './sanctuary/Genome'
-import { INCLUSION_IDS, type InclusionId, LabSystem, newLabState, type PieceDrop, SKELETON_BONUS, SKELETON_IDS, type SkeletonId } from './sanctuary/Lab'
+import { INCLUSION_IDS, type InclusionId, LabSystem, newLabState, type PieceDrop, SKELETON_BONUS, SKELETON_IDS, type SkeletonId, type SpareKind } from './sanctuary/Lab'
+import { pieceHome, pieceLeads, type PieceLead } from './sanctuary/pieceGuide'
+import { continentMedals, continentView, type ContinentView } from './continents'
+import { DailyQuizSystem, type QuizResult } from './DailyQuizSystem'
+import { floraOf, followTrail, knowsPlant, type PlantId } from './paleoFlora'
+import { keepShot } from './SafariStrip'
+import { CONTINENT_IDS, type ContinentId } from './worldMap'
 import { newPrestigeState, patentsFor, type PrestigeState } from './sanctuary/Prestige'
 import { computeReputation, newReputation } from './sanctuary/Reputation'
 import { calSeal, cheapestUpgrade, nextCost, type ModuleChoice, type NextPiece } from './progression/Calibration'
@@ -104,7 +110,7 @@ import { BASE_BIOMES, isOuterBiome, RIFT, type BaseBiomeId, type OuterBiomeId } 
 import { AtlasSystem, mulberry, newAtlasState, SECTORS, SKETCH_PLATES, sectorCodeText, seededSector, type Decision } from './world/AtlasSystem'
 import { DayNightSystem, type DayPhase } from './world/DayNightSystem'
 import { TerrainSystem, type TerrainOutcome, type TerrainSpot } from './world/TerrainSystem'
-import { harborKey, ISLAND_LENGTH, forkKey, mineKey, mod, nearest, newSeed, padKey, ringOf } from './world/Island'
+import { harborKey, ISLAND_LENGTH, forkKey, islandOf, mineKey, mod, nearest, newSeed, padKey, ringOf } from './world/Island'
 import { IslandView } from './world/IslandView'
 import { neighbours, supplyLines } from './world/SeaRoutes'
 import { isWonder, LANDMARKS_PER_BIOME, LandmarkTrail, sightKey, SKETCH_GIFT, type LandmarkSpot } from './world/Landmarks'
@@ -355,6 +361,8 @@ export class GameWorld {
   /** (L5·7) Bitácora de la Reserva. */
   readonly reserveLog = new ReserveLogSystem()
   private readonly logFacts = newLogFacts()
+  /** (L5·54) Pregunta del día. */
+  readonly quiz = new DailyQuizSystem()
   /** (L5·10) Pedestales de la plaza y paquetes cosméticos de `packs/`. */
   honour: HonourState = newHonour()
   private readonly pieceFacts = newPieceFacts()
@@ -1340,7 +1348,11 @@ export class GameWorld {
   }
 
   /** Avanza la simulación. `now` = reloj real (ms) para Pomodoro y racha. */
+  /** Hora del último paso (ms): la fecha de lo que ocurre en él. */
+  private clockNow = 0
+
   update(rawDt: number, now: number): void {
+    this.clockNow = now
     const dt = Math.min(MAX_DT, Math.max(0, rawDt))
     this.time += dt
     if (this.restStep(dt, now)) return
@@ -1578,6 +1590,7 @@ export class GameWorld {
 
   /** Paso con la ventana oculta (1 Hz): se trocea en pasos de MAX_DT sin efectos visuales. */
   hiddenTick(seconds: number, now: number): void {
+    this.clockNow = now
     this.hidden = true
     this.expedition.windows = false
     let left = seconds
@@ -2383,7 +2396,7 @@ export class GameWorld {
             this.events.push({ type: 'photo' })
             break
           }
-          this.keepPhoto(o.species, value, moment, stars, o.x, show, 0)
+          this.keepPhoto(o.species, value, moment, stars, o.x, show, 0, o.rare)
           if (o.scene !== null) this.onScene(o.species, o.scene, o.x, show)
           break
         }
@@ -2398,10 +2411,7 @@ export class GameWorld {
             this.floats.spawn(t('float.shards', { n: o.n, t: this.expedition.state.amberShards, max: FEVER.shardsPerEgg }), o.x, GROUND_Y - 98, '#fbbf24', true)
             this.particles.puff(o.x, GROUND_Y - 24, ['#f59e0b', '#fde68a', '#fffbeb'], 8, 8)
           }
-          if (o.egg !== null) {
-            const kept = this.incubator.addAmberEgg(o.egg)
-            this.toasts.push(t('toast.amberEgg'), kept ? SPECIES[o.egg].name : t('toast.amberEggToDna'), '#f59e0b')
-          }
+          if (o.egg !== null) this.keepAmberEgg(o.egg)
           break
         }
         case 'stalk':
@@ -2813,6 +2823,7 @@ export class GameWorld {
           const x = Math.min(this.width - 60, this.expedition.lairX(this.expedition.explored) + DESTINATION.span[o.kind] / 2)
           const destFunds = o.funds * this.sundayMult
           this.earn(destFunds)
+          this.floraClue(PLANT_HUNT.clues.destination)
           this.addResources(o.rations, o.wood, o.stone, x, show)
           this.toasts.push(t('toast.destExplored', { name }), t('toast.destLoot', { f: formatNumber(destFunds), r: o.rations * this.sundayMult, w: o.wood * this.sundayMult, s: o.stone * this.sundayMult }), '#fbbf24', 6)
           if (o.supply) {
@@ -3559,7 +3570,9 @@ export class GameWorld {
       const morph: MorphId = o.crystal ? 'amber_crystal' : (odds && pickInherited(odds.morphs, this.rng())) ?? this.rollMorph(o.species, o.catalyst, true)
       // (L4·52) Incubado con el clima de otra isla: a veces nace adaptado a él.
       const wants = regionFor(o.species, this.lab.state.chamber)
-      const region = (odds && pickInherited(odds.regions, this.rng())) ?? (wants && this.rng() < MORPHS.regionChance ? wants : null)
+      const handed = odds && pickInherited(odds.regions, this.rng())
+      // (L5·52) Un Suero de Adaptación solo se gasta en un huevo que pueda adaptarse.
+      const region = handed ?? (wants && this.rng() < MORPHS.regionChance + (this.lab.takeSerum() ? SPARES.region : 0) ? wants : null)
       this.park.addDino(o.species, o.rare, morph, true, region, o.pair)
       if (morph !== 'normal') this.sealMorph(o.species, morph)
       if (region) {
@@ -3679,6 +3692,7 @@ export class GameWorld {
       return
     }
     const b = this.expedition.biome
+    this.floraClue(PLANT_HUNT.clues.landmark)
     const first = this.atlas.discover(b, s.bit)
     const id = this.sampleLandmark(s, first ? LANDMARK.foundDna : LANDMARK.dna, first ? LANDMARK.foundFunds : LANDMARK.funds, LANDMARK.traces)
     // (L5·26) Con la isla ya cartografiada, el equipo dibuja por su cuenta los que falten.
@@ -3871,7 +3885,7 @@ export class GameWorld {
           this.gainSamples(this.trackedSpecies(), samples(MINE.dna.skeleton))
           this.mineXp += MINE.xp.skeleton * lv
           this.toasts.push(t('toast.mineSkeleton'), t('toast.mineSkeletonText', { name: t(`skeleton.${e.id}`), f: formatNumber(MINE.funds.skeleton * rate), n: samples(MINE.dna.skeleton) }), '#fde68a', 7)
-          this.rollSkeleton(1, at, false)
+          this.rollSkeleton(1, at, false, e.id)
           if (show) this.particles.goldenAura(at, y + 20, 150, 26)
           this.events.push({ type: 'mine', what: 'find' })
           break
@@ -3937,6 +3951,7 @@ export class GameWorld {
         }
         case 'root': {
           this.earn(Math.round(ROOTS.funds * rate))
+          this.floraClue(PLANT_HUNT.clues.roots)
           this.events.push({ type: 'progressChanged' })
           if (!show) break
           this.floats.spawn(t('float.seeds', { n: e.seeds }), at, y + 6, SEED_COLOR, true)
@@ -3985,6 +4000,7 @@ export class GameWorld {
     if (prize === 'bones' && this.rollSkeleton(1, at, false)) got = t('vault.bones')
     if (prize === 'amber') {
       const id = this.lab.dropInclusion()
+      this.spare('amber', at, false)
       if (id) {
         got = t('vault.amber', { name: t(`inclusion.${id}`) })
         this.events.push({ type: 'inclusion' })
@@ -4450,6 +4466,7 @@ export class GameWorld {
       case 'grove':
         goods('fiber')
         goods('orchid')
+        this.floraClue(PLANT_HUNT.clues.grove)
         break
       case 'ruin':
         goods('stone')
@@ -4616,7 +4633,18 @@ export class GameWorld {
     this.teamXp(LANDMARK.xp * this.expedition.level)
     this.sampleLandmark(s, LANDMARK.dna * LANDMARK.study, LANDMARK.funds * LANDMARK.study, LANDMARK.traces * LANDMARK.study)
     if (this.mode === 'expedition') this.particles.goldenAura(Math.round(this.pinX(s)), GROUND_Y - LANDMARK.pinY, 14, 12)
+    this.floraClue(PLANT_HUNT.clues.study)
     this.sketchLandmark(s)
+  }
+
+  /** (L5·60) Indicios de una planta de otra era en esta isla; con los suficientes, se da con ella y trae sus semillas. */
+  private floraClue(n: number): void {
+    const id = followTrail(this.album.state.flora, this.expedition.biome, n, this.expedition.state.seed)
+    if (id === null) return
+    this.mine.seeds += PLANT_HUNT.seeds
+    this.toasts.push(t('toast.plant', { name: t(`plant.${id}`) }), t('toast.plantText', { n: PLANT_HUNT.seeds, biome: BIOMES[this.expedition.biome].name }), SEED_COLOR, 8)
+    this.events.push({ type: 'complete' })
+    this.events.push({ type: 'progressChanged' })
   }
 
   /** (L5·26) La primera vez que se estudia un paraje en una isla, queda dibujado en el cuaderno y la isla rinde algo más para siempre. */
@@ -4654,7 +4682,7 @@ export class GameWorld {
     this.earn(value)
     this.contracts.add('photo')
     this.daily('photo', 1)
-    this.keepPhoto(species, value, moment, stars, x, show, up)
+    this.keepPhoto(species, value, moment, stars, x, show, up, rare)
   }
 
   /** Lo que vale una foto según las estrellas, el domingo, la racha y quien la hace. */
@@ -4664,8 +4692,10 @@ export class GameWorld {
   }
 
   /** Un retrato más para el Álbum, el archivo y los encargos. */
-  private keepPhoto(species: SpeciesId, value: number, moment: PhotoMoment, stars: number, x: number, show: boolean, up: number): void {
+  private keepPhoto(species: SpeciesId, value: number, moment: PhotoMoment, stars: number, x: number, show: boolean, up: number, rare = false): void {
     const isNew = this.album.photo(species, value, moment, stars)
+    // (L5·57) Los de tres estrellas se recuerdan para la Tira de Safari.
+    if (stars >= 3) keepShot(this.album.state.shots, { species, rare, biome: this.expedition.biome, phase: this.dayNight.phase, weather: this.weather.kind, moment, at: this.clockNow })
     // (L3·26/32) Archivo y encargo de Mar Arce: un Alfa (Élite o Apex) fotografiado bajo la lluvia.
     this.endgame.archive.photos++
     const ev = this.expedition.event
@@ -5163,6 +5193,8 @@ export class GameWorld {
     const first = this.park.survey === null
     this.refreshSurvey(week, first)
     this.refreshExhibit(week, first)
+    this.quizSecond(day)
+    this.continentSecond()
     if (this.weekly.week !== week) this.weekly = weeklyPlan(week)
     if (eg.weekly.week !== week) {
       const fresh = eg.weekly.week !== 0
@@ -5565,6 +5597,62 @@ export class GameWorld {
       take -= n
     }
     return all
+  }
+
+  // ---------------------------------------------------------------- (L5·54 y 56) Enciclopedia viva
+
+  /** La pregunta del día, y el empujón que se quedó esperando un huevo. */
+  private quizSecond(day: number): void {
+    const fresh = this.quiz.ensure(day, this.expedition.state.seed, () => SPECIES_IDS.filter((id) => this.album.state.entries[id].seen && demoSpeciesAllowed(id)), QUIZ_POOL)
+    if (fresh) this.events.push({ type: 'progressChanged' })
+    if (this.quiz.state.owed <= 0 || !this.incubator.current) return
+    this.quiz.state.owed--
+    this.handleIncubator(this.incubator.boost(QUIZ.egg))
+  }
+
+  /** Contesta la pregunta del día. Acertar empuja el huevo y da un fósil; fallar, solo enseña la respuesta. */
+  answerQuiz(i: number): QuizResult | null {
+    const r = this.quiz.answer(i)
+    if (r === null) return null
+    if (r === 'right') {
+      this.contracts.state.fossils += QUIZ.fossils
+      if (this.incubator.current) this.handleIncubator(this.incubator.boost(QUIZ.egg))
+      else this.quiz.state.owed = Math.min(9, this.quiz.state.owed + 1)
+      this.events.push({ type: 'complete' })
+    }
+    this.events.push({ type: 'progressChanged' })
+    return r
+  }
+
+  private readonly seenSpecies = (id: SpeciesId): boolean => this.album.state.entries[id].seen
+  private continentsSeen = -1
+
+  /** Lo descubierto de un continente. */
+  continent(c: ContinentId): ContinentView {
+    return continentView(c, this.seenSpecies, demoSpeciesAllowed)
+  }
+
+  /** Medallas por Continente: se miran solo cuando cambia lo visto; si llegan varias a la vez, un solo aviso. */
+  private continentSecond(): void {
+    const n = this.album.seenCount
+    if (n === this.continentsSeen) return
+    this.continentsSeen = n
+    const paid = this.album.state.continents
+    const names: string[] = []
+    let medals = 0
+    CONTINENT_IDS.forEach((c, i) => {
+      const { rank } = this.continent(c)
+      const had = paid[i] ?? 0
+      if (rank <= had) return
+      medals += continentMedals(had, rank)
+      paid[i] = rank
+      names.push(t('toast.continentRow', { name: t(`continent.${c}`), rank: t(`continent.rank.${rank as 1 | 2 | 3}`) }))
+    })
+    if (medals === 0) return
+    this.contracts.state.medals += medals
+    this.toasts.push(t('toast.continent', { n: medals }), names.join(' · '), '#fbbf24', 7)
+    this.events.push({ type: 'complete' })
+    this.events.push({ type: 'progressChanged' })
   }
 
   /** (L5·47) Abre el lote: una pieza de esqueleto que falta o una inclusión; si justo ya no falta, la otra. */
@@ -6084,10 +6172,11 @@ export class GameWorld {
 
   // ---------------------------------------------------------------- (L3·9–16) Laboratorio Vivo
 
-  /** (9) Tirada de pieza de esqueleto fósil. */
-  private rollSkeleton(chance: number, x: number, show: boolean): boolean {
+  /** (9) Tirada de pieza de esqueleto fósil; `sure`: el que se acaba de desenterrar entero (L5·53). */
+  private rollSkeleton(chance: number, x: number, show: boolean, sure: SkeletonId | null = null): boolean {
     if (this.rng() >= chance * (1 + this.fx.luck + this.fossilBonus)) return false
-    const d = this.lab.dropPiece()
+    const d = this.lab.dropPiece(this.expedition.biome, sure)
+    this.spare('bones', x, show)
     if (!d) return false
     this.gainPiece(d, x, show)
     return true
@@ -6115,6 +6204,50 @@ export class GameWorld {
     if (this.rng() >= chance * (1 + this.fx.luck)) return
     const id = this.lab.dropInclusion()
     if (id) this.gainInclusion(id, x, show)
+    this.spare('amber', x, show)
+  }
+
+  /** (L5·52) ¿Venía además un repetido? Se guarda en el Laboratorio para tallarlo o para un suero. */
+  private spare(kind: SpareKind, x: number, show: boolean): void {
+    if (!this.lab.repeat(kind, this.expedition.state.seed)) return
+    if (show) this.floats.spawn(t(kind === 'amber' ? 'float.spareAmber' : 'float.spareBones'), x, GROUND_Y - 106, '#fcd34d')
+    this.events.push({ type: 'progressChanged' })
+  }
+
+  /** Huevo de Ámbar de las esquirlas: a la cola o, si no cabe, en ADN. */
+  private keepAmberEgg(egg: SpeciesId): void {
+    const kept = this.incubator.addAmberEgg(egg)
+    this.toasts.push(t('toast.amberEgg'), kept ? SPECIES[egg].name : t('toast.amberEggToDna'), '#f59e0b')
+  }
+
+  /** (L5·52) Talla un repetido en Esquirlas de Ámbar; con las suficientes, sale un Huevo de Ámbar. */
+  carveSpare(): boolean {
+    if (!this.lab.carve()) return false
+    const egg = this.expedition.addShards(SPARES.shards)
+    this.events.push({ type: 'dna' })
+    if (egg !== null) this.keepAmberEgg(egg)
+    this.events.push({ type: 'progressChanged' })
+    return true
+  }
+
+  /** (L5·52) Prepara un Suero de Adaptación con varios repetidos. */
+  brewSerum(): boolean {
+    if (!this.lab.brew()) return false
+    this.toasts.push(t('toast.serum'), t('toast.serumText', { p: Math.round(SPARES.region * 100) }), '#93c5fd', 5)
+    this.events.push({ type: 'dna' })
+    this.events.push({ type: 'progressChanged' })
+    return true
+  }
+
+  /** (L5·53) Isla donde buscar lo que le falta a un esqueleto, y sus mejores sitios. */
+  pieceHome(id: SkeletonId): PlayableBiomeId | null {
+    return pieceHome(id, (b) => isBiomeUnlocked(this.expedition.state, b, this.stars))
+  }
+
+  pieceLeads(id: SkeletonId, biome: PlayableBiomeId): PieceLead[] {
+    const seed = this.expedition.state.seed
+    const isle = this.mine.islands[biome]
+    return pieceLeads(id, biome, this.lab, seed, isle && isle.seed === islandOf(biome, seed).seed ? isle : undefined)
   }
 
   private gainInclusion(id: InclusionId, x: number, show: boolean): void {
@@ -7369,16 +7502,23 @@ export class GameWorld {
   }
 
   /** (L5·17) Arboleda fósil: plantas de otra era en un recinto, con las semillas de las raíces de la mina. */
-  plantGrove(id: SpeciesId): BuyResult {
+  plantGrove(id: SpeciesId, plant: PlantId = 'ginkgo'): BuyResult {
     const e = this.park.enclosure(id)
-    if (!e) return 'locked'
-    if (e.flora > 0) return 'max'
+    if (!e || !knowsPlant(this.album.state.flora, plant)) return 'locked'
+    const flora = floraOf(plant)
+    if (e.flora === flora) return 'max'
     if (!this.canPlantGrove) return 'materials'
     this.mine.seeds -= GROVE.seeds
-    this.park.plantGrove(id, 1)
-    this.toasts.push(t('toast.grove'), t('toast.aerialText', { name: this.park.nickname(id) ?? SPECIES[id].name, w: GROVE.welfare, a: Math.round(GROVE.appeal * 100) }), SEED_COLOR, 5)
+    this.park.plantGrove(id, flora)
+    this.toasts.push(t('toast.grove', { plant: t(`plant.${plant}`) }), t('toast.aerialText', { name: this.park.nickname(id) ?? SPECIES[id].name, w: GROVE.welfare, a: Math.round((groveAppeal(id, flora) - 1) * 100) }), SEED_COLOR, 5)
     this.events.push({ type: 'progressChanged' })
     return 'ok'
+  }
+
+  /** (L5·59) Nota de campo de una especie. */
+  setNote(id: SpeciesId, text: string): void {
+    this.album.setNote(id, text)
+    this.events.push({ type: 'progressChanged' })
   }
 
   /** (L2·16) Apodo de un recinto. */
@@ -8065,6 +8205,7 @@ export class GameWorld {
       phenomena: this.phenomena.state,
       reserveLog: this.reserveLog.list,
       honour: this.honour,
+      quiz: this.quiz.state,
       crew: this.crew,
       inspection: this.inspection.state,
       works: this.works,
@@ -8158,6 +8299,8 @@ export class GameWorld {
     if (g.reserveLog === null) this.logSecond('')
     this.honour = g.honour ?? newHonour()
     if (g.honour === null) this.honourSecond(false)
+    this.quiz.state = g.quiz
+    this.continentsSeen = -1
     this.showHonour()
     this.panels.state = g.panels ?? newPanelState()
     this.panels.check(this.panelFacts(), g.panels === null)
@@ -8205,6 +8348,8 @@ export const SKY_GOOD_COLOR: Readonly<Record<SkyGood, string>> = { fiber: '#bef2
 /** (L5·12, 17) Bóveda y semillas fósiles; (L5·20) s que se insiste en llegar a un nivel. */
 const VAULT_COLOR = '#c4b5fd'
 const SEED_COLOR = '#a3e635'
+/** (L5·54) Especies por las que puede preguntar la enciclopedia en esta edición. */
+const QUIZ_POOL: readonly SpeciesId[] = SPECIES_IDS.filter(demoSpeciesAllowed)
 const SEED_DUST: readonly string[] = ['#a3e635', '#d9a441', '#f7e7b0']
 const LEVEL_PATIENCE = 240
 /** (L5·16) Climas que sabe traer el Observatorio, y ms de margen con el reloj. */

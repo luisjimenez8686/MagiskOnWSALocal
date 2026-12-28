@@ -2793,7 +2793,7 @@ export const ROOTS = {
 } as const
 
 /** (L5·17) Arboleda fósil de un recinto: semillas que cuesta, y bienestar y atractivo que da. */
-export const GROVE = { seeds: 4, welfare: 3, appeal: 0.04, kinds: 1 } as const
+export const GROVE = { seeds: 4, welfare: 3, appeal: 0.04, kinds: 12 } as const
 
 /** (L5·17) Resina que gotea en los Jardines del Cielo (+5): cada cuántos s, a qué velocidad cae (px/s) y lo que vale. */
 export const RESIN = {
@@ -3825,3 +3825,37 @@ export const SURPRISE = { medals: 2, look: 3 } as const
 
 /** (L5·50) Puertas Abiertas: segundos con el Parque a la vista, visitantes y lo que tardan en salir y recogerse las guirnaldas (s). */
 export const OPEN_DAYS = { seconds: 300, visitors: 1.5, fade: 2.5 } as const
+
+// ---------------------------------------------------------------- Quinta lista · Fase 6 (51–60): genética y enciclopedia viva
+/**
+ * (L5·52) Repetidos: con todo por encontrar no sale ninguno; cuanto más hay en la colección, más a menudo (hasta `chance`) aparece otro
+ * ejemplar de algo que ya se tenía. Uno se talla en Esquirlas de Ámbar y con varios se prepara un Suero de Adaptación.
+ */
+export const SPARES = { chance: 0.6, shards: 3, serum: 3, serumMax: 5, region: 0.15, max: 999, salt: 0x52d1 } as const
+
+/** (L5·53) Peso de los esqueletos de la isla en la que se busca frente a los demás. */
+export const PIECE_GUIDE = { home: 4 } as const
+
+/** (L5·54) Pregunta del día: empujón al huevo en curso, fósiles por acertar, opciones, y especies que hay que conocer para que pregunte solo por ellas. */
+export const QUIZ = { egg: 0.1, fossils: 1, options: 3, pool: 8, salt: 0x9a17 } as const
+
+/** (L5·56) Medallas por Continente: parte de las especies que hay que haber visto (bronce, plata, oro) y Medallas que da cada una. */
+export const CONTINENT = { steps: [0.34, 0.67, 1], medals: [2, 4, 8] } as const
+
+/** (L5·57) Tira de Safari: retratos de tres estrellas que se guardan y los que entran en cada tira. */
+export const STRIP = { keep: 12, pick: 4 } as const
+
+/** (L5·59) Nota de campo de cada especie: longitud máxima. */
+export const NOTE_MAX = 60
+
+/**
+ * (L5·60) Paleobotánica: indicios que da cada sitio de la isla, los que hacen falta para dar con una planta (los decide la semilla del
+ * mundo), semillas que trae el hallazgo y atractivo de más si la planta y el animal vivieron a la vez.
+ */
+export const PLANT_HUNT = {
+  clues: { landmark: 1, study: 2, destination: 4, roots: 2, grove: 5 },
+  need: [8, 13] as readonly [number, number],
+  seeds: 4,
+  era: 0.03,
+  salt: 0x60f1,
+} as const

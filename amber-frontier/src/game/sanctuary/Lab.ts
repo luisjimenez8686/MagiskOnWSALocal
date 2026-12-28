@@ -1,7 +1,8 @@
-import { LAB } from '../config'
+import { LAB, PIECE_GUIDE, SPARES } from '../config'
 import { asRec, posInt } from '../ExpeditionSystem'
-import { isSpeciesId, type SpeciesId } from '../speciesCatalog'
+import { isSpeciesId, livesIn, SPECIES, type SpeciesId } from '../speciesCatalog'
 import type { Rng } from '../types'
+import { mulberry } from '../world/AtlasSystem'
 import { PLAYABLE_BIOMES, type PlayableBiomeId } from '../world/biomes'
 import { isTraitId, slotsFor, type TraitId } from './Genome'
 
@@ -61,6 +62,11 @@ export interface LabState {
   target: SpeciesId | null
   /** (L4·58) Segundos que quedan de Resonancia Genética. */
   resonanceLeft: number
+  /** (L5·52) Repetidos por aprovechar, Sueros de Adaptación preparados y tiradas de repetido hechas (su suerte va aparte). */
+  spareAmber: number
+  spareBones: number
+  serum: number
+  rolls: number
 }
 
 export function newLabState(): LabState {
@@ -69,8 +75,12 @@ export function newLabState(): LabState {
     inclusions: 0, pureAmber: 0, autoRefine: false, catalystNext: false, chamber: null,
     sampleTimer: 0, sample: null, sampleLeft: 0, boostLeft: 0,
     chamberAuto: true, bank: Array.from({ length: LAB.bankSlots }, () => null), autoEgg: false, target: null, resonanceLeft: 0,
+    spareAmber: 0, spareBones: 0, serum: 0, rolls: 0,
   }
 }
+
+/** (L5·52) Lo que se puede repetir. */
+export type SpareKind = 'bones' | 'amber'
 
 export type PieceDrop = { skeleton: SkeletonId; piece: SkeletonPiece; complete: boolean }
 
@@ -108,14 +118,37 @@ export class LabSystem {
     return n * LAB.skeletonBonus
   }
 
-  /** Pieza nueva al azar de un esqueleto incompleto, o null si todos están completos. */
-  dropPiece(): PieceDrop | null {
+  /** (L5·53) Papeletas de un esqueleto al buscar en una isla: más si su especie vivió allí, ninguna si ya está entero. */
+  pieceWeight(id: SkeletonId, biome: PlayableBiomeId | null): number {
+    return this.complete(id) ? 0 : biome !== null && livesIn(SPECIES[id], biome) ? PIECE_GUIDE.home : 1
+  }
+
+  /** (L5·53) Parte de las piezas que salen en una isla que son de este esqueleto (0–1). */
+  pieceShare(id: SkeletonId, biome: PlayableBiomeId | null): number {
+    let all = 0
+    for (const s of SKELETON_IDS) all += this.pieceWeight(s, biome)
+    return all === 0 ? 0 : this.pieceWeight(id, biome) / all
+  }
+
+  /**
+   * Pieza nueva al azar de un esqueleto incompleto, o null si todos están completos. En una isla salen más a menudo los de
+   * las especies de allí; `sure`: el que se acaba de desenterrar, si aún le falta algo.
+   */
+  dropPiece(biome: PlayableBiomeId | null = null, sure: SkeletonId | null = null): PieceDrop | null {
     let open = 0
-    for (const id of SKELETON_IDS) if (!this.complete(id)) open++
+    for (const id of SKELETON_IDS) open += this.pieceWeight(id, biome)
     if (open === 0) return null
     let k = Math.floor(this.rng() * open)
+    const only = sure !== null && !this.complete(sure) ? sure : null
     for (const id of SKELETON_IDS) {
-      if (this.complete(id) || k-- > 0) continue
+      const w = this.pieceWeight(id, biome)
+      if (only !== null) {
+        if (id !== only) continue
+      } else {
+        if (w === 0) continue
+        k -= w
+        if (k >= 0) continue
+      }
       const mask = this.state.skeletons[id]
       const missing = SKELETON_PIECES.length - bitCount(mask)
       let j = Math.floor(this.rng() * missing)
@@ -149,6 +182,68 @@ export class LabSystem {
       return INCLUSION_IDS[i] ?? null
     }
     return null
+  }
+
+  // ------------------------------------------------------------ (L5·52) repetidos
+
+  /** Parte reunida de cada colección (0–1). */
+  private owned(kind: SpareKind): number {
+    if (kind === 'amber') return this.inclusionCount / INCLUSION_IDS.length
+    let n = 0
+    for (const id of SKELETON_IDS) n += this.pieces(id)
+    return n / (SKELETON_IDS.length * SKELETON_PIECES.length)
+  }
+
+  /** Probabilidad de que un hallazgo traiga además algo que ya se tenía. */
+  spareChance(kind: SpareKind): number {
+    return this.owned(kind) >= 1 ? 1 : this.owned(kind) * SPARES.chance
+  }
+
+  /** Tras un hallazgo: ¿vino también un repetido? Con la colección entera, siempre. La suerte es propia: no mueve las demás. */
+  repeat(kind: SpareKind, seed: number): boolean {
+    const s = this.state
+    const u = mulberry((seed ^ Math.imul(++s.rolls, 0x9e3779b1) ^ SPARES.salt) >>> 0)()
+    if (u >= this.spareChance(kind)) return false
+    if (kind === 'amber') s.spareAmber = Math.min(SPARES.max, s.spareAmber + 1)
+    else s.spareBones = Math.min(SPARES.max, s.spareBones + 1)
+    return true
+  }
+
+  get spares(): number {
+    return this.state.spareAmber + this.state.spareBones
+  }
+
+  /** Gasta repetidos, primero de `first` y luego de lo otro. */
+  private spend(n: number, first: SpareKind): boolean {
+    const s = this.state
+    if (this.spares < n) return false
+    const amber = first === 'amber' ? Math.min(n, s.spareAmber) : Math.max(0, n - s.spareBones)
+    s.spareAmber -= amber
+    s.spareBones -= n - amber
+    return true
+  }
+
+  /** Talla un repetido (antes, una inclusión): GameWorld suma las esquirlas. */
+  carve(): boolean {
+    return this.spend(1, 'amber')
+  }
+
+  get canBrew(): boolean {
+    return this.spares >= SPARES.serum && this.state.serum < SPARES.serumMax
+  }
+
+  /** Prepara un Suero de Adaptación con varios repetidos (antes, huesos). */
+  brew(): boolean {
+    if (!this.canBrew || !this.spend(SPARES.serum, 'bones')) return false
+    this.state.serum++
+    return true
+  }
+
+  /** Lo usa un huevo que puede adaptarse. */
+  takeSerum(): boolean {
+    if (this.state.serum <= 0) return false
+    this.state.serum--
+    return true
   }
 
   // ------------------------------------------------------------ (13) Ámbar Puro
@@ -255,6 +350,10 @@ export function parseLab(v: unknown): LabState {
   base.autoEgg = o['autoEgg'] === true
   base.target = isSpeciesId(o['target']) ? o['target'] : null
   base.resonanceLeft = posInt(o['resonanceLeft'], 0, 0, LAB.resonanceMax)
+  base.spareAmber = posInt(o['spareAmber'], 0, 0, SPARES.max)
+  base.spareBones = posInt(o['spareBones'], 0, 0, SPARES.max)
+  base.serum = posInt(o['serum'], 0, 0, SPARES.serumMax)
+  base.rolls = posInt(o['rolls'], 0, 0, 1e9)
   const bank = Array.isArray(o['bank']) ? o['bank'] : []
   for (let i = 0; i < LAB.bankSlots; i++) {
     const raw: unknown = bank[i]
