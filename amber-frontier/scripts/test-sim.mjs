@@ -79,6 +79,7 @@ const MODULES = [
   'src/game/audio/StudyMix', 'src/audio/StudyMixer', 'src/game/park/Pedestals', 'src/game/park/Life', 'src/game/park/Social', 'src/game/park/Shoals', 'src/game/park/Meadow', 'src/render/NightHalo', 'src/game/packs/PackSchema', 'src/game/packs/PackRegistry', 'src/game/packs/packKey', 'src/game/packs/samplePack',
   'src/game/world/Depths', 'src/game/world/Heights', 'src/game/world/RailLine', 'src/game/StalkSystem', 'src/game/Standoff', 'src/game/RescuePair', 'src/game/ContainmentRig', 'src/game/world/Scatter', 'src/game/nocturnal', 'src/game/SideFork', 'src/game/world/SeaRoutes', 'src/game/FieldRisk', 'src/game/Spill', 'src/game/StudyActs', 'src/game/world/CrewStage', 'src/game/HerdScene',
   'src/game/text', 'src/game/paleoFlora', 'src/game/paleoTime', 'src/game/DailyQuizSystem', 'src/game/continents', 'src/game/SafariStrip', 'src/game/sanctuary/pieceGuide',
+  'src/game/crew/SquadLife', 'src/game/crew/PetStroll', 'src/render/people/emotes', 'src/ui/livePortrait', 'src/render/people/kits',
 ]
 if (isMainThread) {
   const { build } = await import('vite')
@@ -1721,7 +1722,12 @@ if (section('En los vehículos viajan las mismas personas durante toda la vuelta
     const light = new m.SceneLight()
     light.of = (c) => c
     const asked = new Set()
-    const riders = { count: () => 3, art: (i, turn) => (asked.add(`${i}:${turn.toFixed(2)}`), dyed(m.seatedFigure(who[i], tiers, null, turn), i)) }
+    // `lead`: quien lidera lleva el volante (teñido de verde, con los demás de rojo) y el conductor de siempre pasa al otro asiento.
+    let lead = false
+    const riders = {
+      count: () => 3, art: (i, turn) => (asked.add(`${i}:${turn.toFixed(2)}`), dyed(m.seatedFigure(who[i], tiers, null, turn), lead ? 0 : i)),
+      led: () => lead, driver: (_sub, turn) => dyed(m.driverArt('jeep', 0, turn), 1),
+    }
     const cars = new m.FieldVehicles(light)
     /** Dónde está cada cual (px desde el centro) y cuánto se le ve, con el morro a `yaw` (0 este, 1 oeste). */
     const seen = (yaw, rear) => {
@@ -1763,6 +1769,22 @@ if (section('En los vehículos viajan las mismas personas durante toda la vuelta
     const [face, back] = [seen(0.5, false), seen(0.5, true)]
     check('de cara y de espaldas se sientan en el orden contrario', Math.sign(face[0].x - face[2].x) === -Math.sign(back[0].x - back[2].x), JSON.stringify([face, back]))
     check('cada cual se dibuja en doce posturas, ninguna repetida', [0, 1, 2].every((i) => [...asked].filter((a) => a.startsWith(`${i}:`)).length === 12), String(asked.size))
+
+    // (L5·69) Quien lidera, al volante durante toda la vuelta.
+    lead = true
+    let held = 0
+    const leaps = []
+    for (const rear of [false, true]) {
+      let was = null
+      for (let k = 1; k < 30; k++) {
+        const now = seen(k / 30, rear)[1]
+        if (now.n > 40) held++
+        if (was && now.n > 60 && was.n > 60 && Math.abs(now.x - was.x) > 13) leaps.push(`${rear ? 'de espaldas' : 'de cara'} a ${k * 6}°: ${was.x.toFixed(0)} → ${now.x.toFixed(0)}`)
+        was = now
+      }
+    }
+    check('quien lidera sigue al volante mientras el vehículo da la vuelta, sin saltos', held >= 58 * (2 / 3) && leaps.length === 0, `${held} ${leaps.slice(0, 4).join(' · ')}`)
+    lead = false
 
     // Se les reconoce: su ropa y su piel conservan el color medio al girar, por delante y por detrás.
     const mean = ({ img: { data } }) => {
@@ -5165,7 +5187,7 @@ if (section('Lista 5 · 6. Quién viene al campamento')) {
   check('al volver se cuenta lo que hizo', rp?.visit?.species === 'velociraptor' && rp.brief && rp.visit.act !== 'look' && Math.abs(rp.day.seconds - day) <= 1, JSON.stringify([rp?.visit, rp?.brief, rp?.day.seconds, day]))
   check('con una foto de tres estrellas o algo de ADN', stars < 3 ? rp.visit.photo && a.w.album.state.entries.velociraptor.stars === 3 : rp.visit.dna === V.dna)
   check('mientras se despide, los clics no tocan la escena', a.w.campShown && !a.w.isInteractiveAt(600, 90))
-  a.step(V.leave + 0.5)
+  a.step(Math.max(V.leave, m.HOMECOMING.seconds) + 0.5)
   check('y en unos segundos se ha ido', !a.w.campShown && !a.w.camp.here)
   const big = away({ fav: 'brachiosaurus' })
   big.rest(V.after + 120)
@@ -5178,7 +5200,9 @@ if (section('Lista 5 · 6. Quién viene al campamento')) {
   check('un Favorito del mar no sale del agua', sea.w.camp.guest !== null && m.SPECIES[sea.w.camp.guest.species].diet !== 'swimmer')
   const short = away({ fav: 'velociraptor' })
   short.rest(120); short.back()
-  check('un descanso corto sigue como siempre', short.w.returnReport === null && !short.w.campShown)
+  check('un descanso corto no trae visita ni resumen: solo unas palabras', short.w.returnReport === null && !short.w.camp.here && short.w.homecoming.left > 0)
+  short.step(m.HOMECOMING.seconds + 0.5)
+  check('y a la isla', !short.w.campShown)
   const l = reopen5(a.w)
   check('no se guarda a mitad de visita', !l.camp.here && l.camp.leaving === 0)
 }
@@ -8715,6 +8739,213 @@ if (section('Lista 5 · 60. Paleobotánica')) {
   const f = reopen5(w).album.state.flora
   check('se guarda, y lo roto no rompe nada', JSON.stringify(f) === JSON.stringify(w.album.state.flora) && JUNK.every((x) => { const g = reopen5(w, (o) => { o.album.flora = x }).album.state.flora; return (g.known & 1) === 1 && g.clues.length === 12 }))
   check('una partida anterior conserva sus ginkgos', (() => { const v = reopen5(w, (o) => { delete o.album.flora }); return v.park.enclosure('trex').flora === 1 && plantCount(v.album.state.flora) === 1 })())
+}
+
+if (section('Lista 5 · 61. Diarios del equipo')) {
+  const { DIARY_LEVELS, SPECIALIST_IDS, pagesAt, unreadPages, hasNews } = m
+  check('cinco páginas, en los niveles pedidos', DIARY_LEVELS.join() === '10,25,40,60,80' && [1, 9, 10, 24, 25, 40, 60, 80, 100].map(pagesAt).join() === '0,0,1,1,2,3,4,5,5')
+  const w = park5([], 211)
+  run5(w, 2)
+  check('al principio no hay nada escrito', SPECIALIST_IDS.every((id) => w.squad.pages[id] === 0) && !w.novelty.team)
+  w.toasts.items.length = 0
+  w.team.member('tracker').level = 26
+  run5(w, 2.2)
+  check('subir de nivel escribe la página y avisa', w.squad.pages.tracker === 2 && w.squad.pages.vet === 0 && w.novelty.team && unreadPages(w.squad) === 2 && w.toasts.items.some((x) => x.title === m.t('toast.diary', { who: m.specialistName('tracker') })))
+  w.seeNovelty('team')
+  check('entrar en la pestaña no las da por leídas; abrir el diario, sí', w.novelty.team && (w.openDiary('tracker'), !w.novelty.team && !hasNews(w.squad, 'tracker')))
+  const n = w.toasts.items.length
+  run5(w, 3)
+  check('cada página se avisa una sola vez', w.toasts.items.filter((x) => x.title === m.t('toast.diary', { who: m.specialistName('tracker') })).length <= 1 && w.toasts.items.length <= n + 1)
+  w.team.member('tracker').level = 41
+  run5(w, 1.2)
+  const v = reopen5(w)
+  check('lo leído y lo escrito se guardan', v.squad.pages.tracker === 3 && v.squad.read.tracker === 2 && (v.refreshNovelty(), v.novelty.team))
+  const old = reopen5(w, (o) => { delete o.squad })
+  check('una partida anterior recibe sus páginas sin avisos ni puntos', old.squad.pages.tracker === 3 && !hasNews(old.squad, 'tracker') && !old.novelty.team && !old.toasts.items.some((x) => x.title === m.t('toast.diary', { who: m.specialistName('tracker') })))
+  check('nada roto entra por el guardado', JUNK.every((x) => { const g = reopen5(w, (o) => { o.squad = x }); return SPECIALIST_IDS.every((id) => g.squad.pages[id] >= 0 && g.squad.pages[id] <= 5 && g.squad.read[id] <= g.squad.pages[id]) }))
+  const all = new Set()
+  for (const id of SPECIALIST_IDS) for (let i = 1; i <= 5; i++) { const s = m.t(`diary.${id}.${i}`); if (s.length > 20 && s.length <= 170) all.add(s) }
+  check('treinta páginas distintas y cortas', all.size === 30, String(all.size))
+}
+
+if (section('Lista 5 · 62. Frase de regreso')) {
+  const { HOMECOMING, RETURN, PRESENCE } = m
+  const back = (away, edit = () => {}) => {
+    const w = park5([], 212)
+    w.settings = { ...w.settings, weatherEnabled: false }
+    edit(w)
+    w.presence.armed = true
+    let now = run5(w, 5)
+    now = run5(w, PRESENCE.minutes * 60 + 2, now, 0.5)
+    now += Math.max(0, away - 60) * 1000
+    now = run5(w, 60, now, 0.5)
+    const slept = w.resting
+    w.presence.seen()
+    now = run5(w, 0.1, now)
+    return { w, now, slept }
+  }
+  const a = back(600)
+  check('al volver, quien lidera dice su frase ante el campamento', a.slept && !a.w.resting && a.w.homecoming.left > 0 && a.w.homecoming.who === a.w.team.leader && a.w.campShown)
+  check('mientras habla, los clics no tocan la escena', !a.w.isInteractiveAt(600, 90))
+  run5(a.w, HOMECOMING.seconds + 0.3, a.now)
+  check('y en unos segundos salen hacia la isla', a.w.homecoming.left <= 0 && !a.w.campShown)
+  const long = back(RETURN.awaySeconds + 600)
+  check('tras una ausencia larga la frase es otra', long.w.homecoming.line === HOMECOMING.lines + 1 && a.w.homecoming.line <= HOMECOMING.lines)
+  check('sin frases en Ajustes, en modo Enfoque o con el juego oculto, ni una palabra', back(600, (w) => { w.settings.banter = false }).w.homecoming.left <= 0 && back(600, (w) => { w.settings.viewMode = 'focus' }).w.homecoming.left <= 0)
+  const lines = new Set(m.SPECIALIST_IDS.flatMap((id) => Array.from({ length: HOMECOMING.lines + 1 }, (_, i) => m.t(`homecoming.${id}.${i + 1}`))))
+  check('cada cual con sus palabras, en una línea', lines.size === 6 * (HOMECOMING.lines + 1) && [...lines].every((s) => s.length <= 60), String(Math.max(...[...lines].map((s) => s.length))))
+}
+
+if (section('Lista 5 · 63. Recuerdos del campamento')) {
+  const { KEEPSAKE } = m
+  const w = park5([], 213)
+  w.park.state.level = 1
+  check('al empezar, el claro está desnudo', w.keepsakes === 0)
+  for (let i = 0; i < KEEPSAKE.skeletons - 1; i++) w.lab.state.skeletons[m.SKELETON_IDS[i]] = 31
+  check('con cuatro esqueletos, aún no', w.lab.completeCount === KEEPSAKE.skeletons - 1 && w.keepsakes === 0)
+  w.lab.state.skeletons[m.SKELETON_IDS[KEEPSAKE.skeletons - 1]] = 31
+  check('con cinco aparece la caja de fósiles', w.keepsakes === 1)
+  w.park.state.level = KEEPSAKE.reserveLevel
+  check('la canoa luce el escudo', w.keepsakes === (1 | 4))
+  w.park.state.level = KEEPSAKE.parkLevel
+  check('y desde el Parque Nv. 6, los faroles', w.keepsakes === 7)
+  w.park.state.level = 1; w.prestige.count = 1
+  check('una Nueva Reserva no se lleva los recuerdos', (w.keepsakes & 6) === 6)
+}
+
+if (section('Lista 5 · 64. Mascotas libres')) {
+  const { strollAt, newStrollPose, PET_IDS } = m
+  const s = { a: 100, b: 220, speed: 30, rest: 6, phase: 2.5 }
+  const out = newStrollPose()
+  let px = NaN, jump = 0, lo = Infinity, hi = -Infinity, still = 0, wrong = 0
+  for (let t = 0; t < 200; t += 0.05) {
+    strollAt(s, t, out)
+    if (!Number.isNaN(px)) { jump = Math.max(jump, Math.abs(out.x - px)); if (out.moving && Math.abs(out.x - px) > 1e-6 && Math.sign(out.x - px) !== out.dir) wrong++ }
+    px = out.x; lo = Math.min(lo, out.x); hi = Math.max(hi, out.x); if (!out.moving) still++
+  }
+  check('pasean sin saltos y sin salirse', jump <= 30 * 0.05 + 1e-6 && lo >= 100 && hi <= 220 && hi - lo > 118, `${jump.toFixed(2)} ${lo} ${hi}`)
+  check('miran hacia donde andan', wrong === 0, String(wrong))
+  check('y descansan más o menos lo que dicen', Math.abs(still / 4000 - 12 / 20) < 0.05, String(still / 4000))
+  const w = park5([], 214)
+  for (const id of PET_IDS) w.album.state.entries[id].rescued = 0
+  check('sin crías rescatadas no hay ninguna', w.firePet === null)
+  w.album.state.entries[PET_IDS[1]].rescued = 1; w.album.state.entries[PET_IDS[2]].rescued = 1
+  check('junto a la fogata duerme la primera que haya', w.firePet === PET_IDS[1])
+  w.park.state.favorite = PET_IDS[2]
+  check('o la favorita', w.firePet === PET_IDS[2])
+  w.setPet(PET_IDS[1])
+  check('o la que acompaña al equipo', w.firePet === PET_IDS[1])
+}
+
+if (section('Lista 5 · 65. Gestos de maestría')) {
+  const { MASTERY_HATCH, SPECIALIST, SPECIALIST_IDS, emoteOf, emoteRank, emotePose, EMOTE_FRAMES, specialistRank } = m
+  const w = park5([], 215)
+  for (const id of SPECIALIST_IDS) w.team.member(id).level = 1
+  const base = w.incubatorSpeed(true)
+  check('sin rangos, nada', w.masteryHatch === 0)
+  w.team.member('vet').level = SPECIALIST.masteryLevels[0]
+  check('cada rango, +2 % de incubación con alguien trabajando', MASTERY_HATCH === 0.02 && near4(w.incubatorSpeed(true) - base, 0.02))
+  check('y nada en la ausencia', near4(w.incubatorSpeed(false), base) || w.incubatorSpeed(false) < w.incubatorSpeed(true))
+  for (const id of SPECIALIST_IDS) w.team.member(id).level = SPECIALIST.masteryLevels[2]
+  check('el equipo entero de leyendas suma 36 %', near4(w.masteryHatch, 0.36))
+  check('tres gestos según el rango', [1, 2, 3].map(emoteOf).join() === 'emote1,emote2,emote3' && [1, 2, 3].every((r) => emoteRank(emoteOf(r)) === r) && emoteRank('walk') === 0 && specialistRank(SPECIALIST.masteryLevels[1]) === 2)
+  const seen = new Set()
+  let smooth = 0
+  for (const id of SPECIALIST_IDS) {
+    seen.add(JSON.stringify(Array.from({ length: EMOTE_FRAMES }, (_, i) => emotePose(id, i, 1))))
+    const nums = ({ beat: _, ...p }) => { const o = []; JSON.stringify(p, (_, v) => { if (typeof v === 'number') o.push(v); return v }); return o }
+    const a = nums(emotePose(id, 0, 1)), z = nums(emotePose(id, EMOTE_FRAMES - 1, 1))
+    smooth = Math.max(smooth, ...a.map((v, k) => Math.abs(v - (z[k] ?? 0))))
+  }
+  check('seis gestos distintos, que acaban como empiezan', seen.size === 6 && smooth < 1.5, `${seen.size} ${smooth}`)
+}
+
+if (section('Lista 5 · 66. Retratos vivos')) {
+  const { kitNow, inGoodSpirits } = m
+  const w = park5([], 216)
+  const kits = m.BIOME_IDS.map((b) => { w.expedition.state.biome = b; return kitNow(w) })
+  check('el retrato lleva la ropa de la isla', new Set(kits).size >= 10 && kits.every((k, i) => k === m.kitOf(m.BIOME_IDS[i])), kits.join())
+  check('cara de siempre en un día normal', !inGoodSpirits(w))
+  w.streak.state.restedLeft = 60
+  check('y feliz si el equipo ha descansado bien', inGoodSpirits(w))
+}
+
+if (section('Lista 5 · 67. Cartas de la Dra. Mar Arce')) {
+  const { LETTER, LETTER_IDS, letterCount } = m
+  check('las metas son las del encargo', LETTER.crystal === 1 && LETTER.species === 50 && LETTER.focus === 100 && LETTER.mine === 10 && LETTER.sky === 5)
+  const w = park5([], 217)
+  run5(w, 1.5)
+  check('al empezar no hay cartas', letterCount(w.squad) === 0)
+  const seenAll = Object.values(w.album.state.entries)
+  seenAll.forEach((e, i) => { e.seen = i < 49 })
+  w.endgame.archive.focusSeconds = 99.9 * 3600
+  run5(w, 1.5)
+  const none = letterCount(w.squad)
+  seenAll[49].seen = true
+  w.endgame.archive.focusSeconds = 100 * 3600
+  w.toasts.items.length = 0
+  run5(w, 1.2)
+  check('llegan justo al cumplirse, con aviso, fecha y punto en la Crónica', none === 0 && Object.keys(w.squad.letters).sort().join() === 'focus,species' && /^\d{4}-\d{2}-\d{2}$/.test(w.squad.letters.focus) && w.toasts.items.some((x) => x.title === m.t('toast.letter')) && w.novelty['map.chronicle'], JSON.stringify(w.squad.letters))
+  w.seeNovelty('map.chronicle')
+  check('al leer la Crónica se apaga', !w.novelty['map.chronicle'])
+  const v = reopen5(w)
+  check('se guardan con su fecha y no vuelven a llegar', JSON.stringify(v.squad.letters) === JSON.stringify(w.squad.letters) && (run5(v, 1.5), letterCount(v.squad) === 2))
+  const old = reopen5(w, (o) => { delete o.squad })
+  check('una partida anterior las recibe sin fecha ni avisos', letterCount(old.squad) === 2 && Object.values(old.squad.letters).every((d) => d === '') && !old.novelty['map.chronicle'])
+  check('una fecha rota se queda en blanco', reopen5(w, (o) => { o.squad.letters = { focus: '<b>', nadie: '2026-01-01', mine: 7 } }).squad.letters.focus === '')
+  check('cinco cartas con título y texto', LETTER_IDS.every((id) => m.t(`letter.${id}.title`).length > 3 && m.t(`letter.${id}.text`).length > 80))
+}
+
+if (section('Lista 5 · 68. Nombres propios')) {
+  const { cleanName, SQUAD_NAME_MAX, specialistName, specialistTrade } = m
+  check('se limpian y se recortan', cleanName('  Nilo\u0007 \u202e ') === 'Nilo' && [...cleanName('ñ'.repeat(99))].length === SQUAD_NAME_MAX && cleanName('{who}<b>|') === 'whob' && cleanName(' \n ') === '')
+  const w = park5([], 218)
+  check('sin nombre, el de su oficio', specialistName('tracker') === specialistTrade('tracker'))
+  run5(w, 1.5)
+  w.renameSpecialist('tracker', 'Nilo')
+  check('con nombre, se usa en los textos', specialistName('tracker') === 'Nilo' && specialistTrade('tracker') !== 'Nilo')
+  w.team.member('tracker').level = 12
+  w.toasts.items.length = 0
+  run5(w, 1.5)
+  check('también en los avisos', w.toasts.items.some((x) => x.title.includes('Nilo')))
+  const v = reopen5(w)
+  check('se guarda', v.squad.names.tracker === 'Nilo' && specialistName('tracker') === 'Nilo')
+  v.renameSpecialist('tracker', '')
+  check('«Restaurar» devuelve el del oficio', specialistName('tracker') === specialistTrade('tracker') && !('tracker' in v.squad.names))
+  check('lo guardado roto no pasa', JUNK.every((x) => Object.keys(reopen5(w, (o) => { o.squad.names = x }).squad.names).length === 0) && reopen5(w, (o) => { o.squad.names = { tracker: 'x'.repeat(500), nadie: 'Ana', vet: 5 } }).squad.names.tracker.length === SQUAD_NAME_MAX)
+  newWorld(1)
+  check('una partida nueva empieza con los nombres del oficio', specialistName('tracker') === specialistTrade('tracker'))
+}
+
+if (section('Lista 5 · 69. Quien lidera, al volante')) {
+  const src = (f) => readFileSync(path.join(root, f), 'utf8')
+  check('jeep, submarino, helicóptero y jeep de emergencia llevan a quien lidera', /led/.test(src('src/render/FieldVehicles.ts')) && /'drive'/.test(src('src/render/vehicles/JeepCrew.ts')) && /'pilot'/.test(src('src/render/vehicles/HeliRenderer.ts')) && /JeepCrew/.test(src('src/render/EmergencyRenderer.ts')))
+  const w = park5([], 219)
+  const seats = new Set()
+  for (const id of m.SPECIALIST_IDS) { w.team.setLeader(id); seats.add(w.formation()[0]) }
+  check('al cambiar de líder cambia quien conduce', seats.size === 6, [...seats].join())
+}
+
+if (section('Lista 5 · 70. Insignias de servicio')) {
+  const { SERVICE, SERVICE_GOAL, SERVICE_STATS, SPECIALIST_IDS, medalCount, hasMedal } = m
+  check('tres por persona, todas distintas', SPECIALIST_IDS.every((id) => SERVICE[id].length === 3) && new Set(SERVICE_STATS).size === 18)
+  check('las del encargo, con su cifra', SERVICE_GOAL.stars3 === 100 && SERVICE_GOAL.blocks === 1000 && SERVICE_GOAL.rescues === 50 && SERVICE_GOAL.contained === 25)
+  // Ninguna puede pedir más de lo que hay en el mundo.
+  const top = { sectors: m.BIOME_IDS.length * m.SECTORS, portraits: m.SPECIES_IDS.length, inclusions: m.INCLUSION_IDS.length, techs: m.TECH_IDS.length, studies: m.SPECIES_IDS.length * 3, digs: m.BIOME_IDS.length }
+  check('todas se pueden alcanzar', Object.entries(top).every(([k, max]) => SERVICE_GOAL[k] <= max * 0.9), JSON.stringify(top))
+  const w = park5([], 220)
+  run5(w, 1.5)
+  check('al empezar no hay ninguna', SPECIALIST_IDS.every((id) => w.squad.medals[id] === 0))
+  w.album.state.threeStar = 99; w.mine.tiles = 1000; w.emergency.state.contained = 25
+  w.toasts.items.length = 0
+  run5(w, 1.2)
+  check('se prenden al llegar a la cifra y no antes', !hasMedal(w.squad, 'photographer', 0) && hasMedal(w.squad, 'paleontologist', 0) && hasMedal(w.squad, 'ranger', 0) && w.toasts.items.some((x) => x.title === m.t('toast.medal', { name: m.t('medal.blocks') })))
+  check('la cuenta se ve en la ficha', w.serviceCount('stars3') === 99 && w.serviceCount('blocks') === 1000)
+  w.mine.tiles = 0
+  run5(w, 1.2)
+  check('ganada, no se pierde aunque la cuenta vuelva a cero', hasMedal(w.squad, 'paleontologist', 0) && medalCount(w.squad, 'paleontologist') === 1)
+  check('se guardan', reopen5(w).squad.medals.ranger === 1 && reopen5(w, (o) => { o.squad.medals = { ranger: 999, vet: -4 } }).squad.medals.ranger === (999 & 7))
+  for (const k of SERVICE_STATS) if (m.t(`medal.${k}`) === `medal.${k}` || m.t(`medal.${k}.need`, { n: 5 }).includes('{')) check(`texto de ${k}`, false)
 }
 
 if (section('8. Textos con clave numérica o de catálogo (5 idiomas)')) {

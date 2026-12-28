@@ -6,6 +6,7 @@ import { driverArt, DRIVER_HIP } from './people/drivers'
 import { moveFrame } from './people/moves'
 import { drawStrip, type MoveStrip } from './people/sheets'
 import type { SceneLight } from './SceneLight'
+import { viewWidth } from './screen'
 import { fill, otri } from './sprites/hdDraw'
 import { createCanvas, ctx2d } from './sprites/pixelArt'
 import { OUTLINE } from './sprites/sheet'
@@ -38,6 +39,12 @@ const DRONE_Y = GROUND_Y - 85
 /** Lado de cada faro; el foco del submarino va en el centro. */
 const PAIR = [-1, 1] as const
 const CENTRE = [0] as const
+/** El pico de los bocadillos. */
+function tailArt(): HTMLCanvasElement {
+  const c = createCanvas(9, 7)
+  otri(ctx2d(c), 1, 0, 4, 5, 7, 0, '#f8fafc')
+  return c
+}
 const CONE_H = GROUND_Y - 2 - (DRONE_Y + DRONE_H - 2)
 
 /** Plazas de atrás: columna de la lámina de lado y hacia qué costado (px desde el centro; negativo, el lejano yendo al este). */
@@ -85,6 +92,7 @@ export class FieldVehicles {
   private readonly halo: HTMLCanvasElement[] = []
   private turning: { readonly sub: boolean; readonly level: number; readonly lit: boolean; readonly paint: PaintId; readonly rev: number; readonly led: boolean; readonly art: TurnArt } | null = null
   private readonly bubbles = new Map<string, HTMLCanvasElement>()
+  private tail: HTMLCanvasElement | null = null
 
   private paint: PaintId = 'classic'
   private livery: Livery = liveryOf('classic')
@@ -304,10 +312,12 @@ export class FieldVehicles {
     ctx.drawImage(this.light.of(this.drone[mode][f] ??= droneArt(f, LED[mode], false)), xx - DRONE_W / 2, y)
   }
 
-  /** Burbuja de diálogo centrada en `x` con la base en `y`. */
+  /** Burbuja de diálogo sobre `x` con la base en `y`: entera dentro de la vista, con el pico hacia quien habla. */
   drawBubble(ctx: CanvasRenderingContext2D, text: string, x: number, y: number, color: string, name = ''): void {
     const b = this.bubbleArt(text, color, name)
-    ctx.drawImage(b, Math.round(x - b.width / 2), Math.round(y - b.height))
+    const left = Math.max(2, Math.min(viewWidth(ctx) - b.width - 2, Math.round(x - b.width / 2)))
+    ctx.drawImage(b, left, Math.round(y - b.height - 5))
+    ctx.drawImage((this.tail ??= tailArt()), Math.max(left + 3, Math.min(left + b.width - 12, Math.round(x) - 4)), Math.round(y) - 6)
   }
 
   /** (L5·68) `name`: el nombre propio de quien habla, en una pestaña de su color sobre el bocadillo. */
@@ -319,7 +329,7 @@ export class FieldVehicles {
     probe.font = BUBBLE_FONT
     const tag = name === '' ? 0 : Math.ceil(probe.measureText(name).width) + 8
     const w = Math.min(220, Math.max(tag + 6, Math.ceil(probe.measureText(text).width) + 10))
-    const h = 18
+    const h = 13
     const up = tag > 0 ? 10 : 0
     const c = createCanvas(w, h + up)
     const g = ctx2d(c)
@@ -333,16 +343,15 @@ export class FieldVehicles {
       g.fillText(name, 7, up / 2 + 1)
       g.translate(0, up)
     }
-    fill(g, 1, 0, w - 2, h - 5, OUTLINE)
-    fill(g, 0, 1, w, h - 7, OUTLINE)
-    fill(g, 2, 1, w - 4, h - 7, '#f8fafc')
-    fill(g, 1, 2, w - 2, h - 9, '#f8fafc')
-    fill(g, 1, h - 6, w - 2, 1, color)
-    otri(g, Math.floor(w / 2) - 3, h - 6, Math.floor(w / 2), h - 1, Math.floor(w / 2) + 3, h - 6, '#f8fafc')
+    fill(g, 1, 0, w - 2, h, OUTLINE)
+    fill(g, 0, 1, w, h - 2, OUTLINE)
+    fill(g, 2, 1, w - 4, h - 2, '#f8fafc')
+    fill(g, 1, 2, w - 2, h - 4, '#f8fafc')
+    fill(g, 1, h - 1, w - 2, 1, color)
     g.font = BUBBLE_FONT
     g.fillStyle = '#1f2937'
     g.textBaseline = 'middle'
-    g.fillText(text, 5, (h - 5) / 2 + 0.5, w - 10)
+    g.fillText(text, 5, h / 2 + 0.5, w - 10)
     if (this.bubbles.size > 64) this.bubbles.clear()
     this.bubbles.set(key, c)
     return c

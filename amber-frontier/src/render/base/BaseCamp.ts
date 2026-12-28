@@ -53,6 +53,8 @@ const FREE: Readonly<Record<PetId, PetPath>> = {
 /** Dónde se planta quien deja la silla, y el primer paso de la despedida. */
 const UP: Readonly<Record<SpecialistId, number>> = { tracker: SPOT.hammock + 8, paleontologist: SPOT.reader + 6, vet: SPOT.tea + 8, photographer: SPOT.photo - 8, ranger: SPOT.guitar - 8, engineer: SPOT.cot - 22 }
 const WALK_OFF = 1.5
+/** Con la vista estrecha, a cuánto del borde se para a hablar quien lidera y desde cuánto más allá viene andando (px). */
+const ASIDE = { edge: 30, from: 44 } as const
 /** Claves de lo que dice quien lidera (la última, tras una ausencia larga). */
 const WORDS = Object.fromEntries(SPECIALIST_IDS.map((id) => [id, [`homecoming.${id}.1`, `homecoming.${id}.2`, `homecoming.${id}.3`] as const])) as Readonly<Record<SpecialistId, readonly [`homecoming.${SpecialistId}.1`, `homecoming.${SpecialistId}.2`, `homecoming.${SpecialistId}.3`]>>
 const FAREWELL: readonly Move[] = ['wave', 'chat', 'thumbs', 'walk']
@@ -197,12 +199,18 @@ export class BaseCamp {
     ctx.drawImage(this.light.of(cloth.front), c.x + SPOT.hammock - HAMMOCK.w / 2, BASE + 4 - HAMMOCK.h)
     ctx.drawImage(this.light.of(this.blankets[0] ??= blanketArt(0).canvas()), c.x + SPOT.cot - 13, COT_AXIS - 13)
     const lead = team.indexOf(h.who)
-    for (let k = 0; k < team.length; k++) {
+    const boss = this.podium(c, h.who)
+    const seat = c.x + UP[h.who]
+    // El rincón de quien lidera no se ve: en vez de levantarse, llega andando desde fuera, por delante de los demás.
+    const coming = boss === seat ? 0 : boss > seat ? 1 : -1
+    for (let n = 0; n < team.length; n++) {
+      const k = coming === 0 ? n : n === team.length - 1 ? lead : n < lead ? n : n + 1
       const id = team[k]
       if (id === undefined) continue
+      const comes = k === lead && coming !== 0
       // Quien lidera se levanta primero; los demás, por turno.
       const order = k === lead ? 0 : k < lead ? k + 1 : k
-      const u = (t0 - order * HOMECOMING.step) / HOMECOMING.rise
+      const u = comes ? 1 : (t0 - order * HOMECOMING.step) / HOMECOMING.rise
       if (u < 1) {
         ctx.globalAlpha = u <= 0 ? 1 : 1 - u
         this.drawOne(ctx, w, c, id, time, 0)
@@ -211,18 +219,24 @@ export class BaseCamp {
       if (u <= 0) continue
       const off = t0 - (HOMECOMING.seconds - WALK_OFF) - order * 0.1
       const walked = Math.max(0, off) * CREW_STAGE.gait.walk
-      const me = c.x + UP[id]
-      const boss = c.x + UP[h.who]
-      const want: Move = off > 0 ? 'walk' : k === lead ? (t0 < HOMECOMING.talk + 1.5 ? 'wave' : 'chat') : t0 > HOMECOMING.talk + 1.2 + order * 0.25 ? (order % 2 ? 'thumbs' : 'wave') : 'idle'
+      const left = comes ? Math.max(0, ASIDE.edge + ASIDE.from - t0 * CREW_STAGE.gait.walk) : 0
+      const me = (comes ? boss : c.x + UP[id]) - left * coming
+      const want: Move = off > 0 || left > 0 ? 'walk' : k === lead ? (t0 < HOMECOMING.talk + 1.5 ? 'wave' : 'chat') : t0 > HOMECOMING.talk + 1.2 + order * 0.25 ? (order % 2 ? 'thumbs' : 'wave') : 'idle'
       const s = this.dolls.strip(id, w.team.member(id), w.wardrobe[id], null, want)
-      const f = s.move === 'walk' ? moveFrame('walk', 0, 1, walked) : moveFrame(s.move, t0 + k * 0.37, 1, 0)
+      const f = s.move === 'walk' ? moveFrame('walk', 0, 1, walked - left) : moveFrame(s.move, t0 + k * 0.37, 1, 0)
       // Al incorporarse crece desde el asiento hasta quedar de pie.
       const lift = u < 1 ? Math.round((1 - u) * (1 - u) * 12) : 0
-      const flip = off > 0 || (k !== lead && boss < me) || (k === lead && me > c.x + SPOT.fire)
+      const flip = off > 0 || (left > 0 ? coming < 0 : (k !== lead && boss < me) || (k === lead && me > c.x + SPOT.fire))
       ctx.globalAlpha = Math.min(1, u)
       drawStrip(ctx, this.light.of(s.canvas), f, Math.round(me - walked), BASE - SOLE + lift, flip)
       ctx.globalAlpha = 1
     }
+  }
+
+  /** (L5·62) Dónde habla quien lidera: donde descansaba o, si ese rincón no cabe en la vista, en el borde del claro. */
+  private podium(c: Camp, id: SpecialistId): number {
+    const x = c.x + UP[id]
+    return Math.max(ASIDE.edge, Math.min(this.width - ASIDE.edge, x))
   }
 
   /** (L5·62) Lo que dice quien lidera, por delante de todo. */
@@ -232,7 +246,7 @@ export class BaseCamp {
     if (h.left <= 0 || t0 < HOMECOMING.talk) return
     ctx.globalAlpha = Math.min(1, (t0 - HOMECOMING.talk) * 5, h.left * 3)
     const walked = Math.max(0, t0 - (HOMECOMING.seconds - WALK_OFF)) * CREW_STAGE.gait.walk
-    vehicles.drawBubble(ctx, t(WORDS[h.who][h.line - 1] ?? WORDS[h.who][0]), Math.round(c.x + UP[h.who] - walked), BASE - 72, SPECIALIST_COLOR[h.who], w.squad.names[h.who])
+    vehicles.drawBubble(ctx, t(WORDS[h.who][h.line - 1] ?? WORDS[h.who][0]), Math.round(this.podium(c, h.who) - walked), BASE - 72, SPECIALIST_COLOR[h.who], w.squad.names[h.who])
     ctx.globalAlpha = 1
   }
 

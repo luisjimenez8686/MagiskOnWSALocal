@@ -194,7 +194,7 @@ export function jeepHalf(x: number, y: number): number {
 }
 
 const DASH = [-26, 26, 0] as const
-const HELM_SEAT = [-20, -3, 0] as const
+const HELM_SEAT = [3, 20, 0] as const
 const BENCH = [-21, 21, 0] as const
 const TRIPOD = [8, 12, 0] as const
 const BOXES = [2, 17, 0] as const
