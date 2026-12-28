@@ -80,6 +80,7 @@ const MODULES = [
   'src/game/world/Depths', 'src/game/world/Heights', 'src/game/world/RailLine', 'src/game/StalkSystem', 'src/game/Standoff', 'src/game/RescuePair', 'src/game/ContainmentRig', 'src/game/world/Scatter', 'src/game/nocturnal', 'src/game/SideFork', 'src/game/world/SeaRoutes', 'src/game/FieldRisk', 'src/game/Spill', 'src/game/StudyActs', 'src/game/world/CrewStage', 'src/game/HerdScene',
   'src/game/text', 'src/game/paleoFlora', 'src/game/paleoTime', 'src/game/DailyQuizSystem', 'src/game/continents', 'src/game/SafariStrip', 'src/game/sanctuary/pieceGuide',
   'src/game/crew/SquadLife', 'src/game/crew/PetStroll', 'src/render/people/emotes', 'src/ui/livePortrait', 'src/render/people/kits',
+  'shared/csv', 'src/game/PomodoroSystem', 'src/game/FocusReportSystem', 'src/game/wellbeing/QuietHours', 'src/game/wellbeing/focusRows', 'src/game/MiniWalk', 'src/render/softLight', 'src/render/LevelSign', 'src/ui/quietBlock',
 ]
 if (isMainThread) {
   const { build } = await import('vite')
@@ -3162,7 +3163,7 @@ if (section('Isla continua: el mundo sale de la semilla y cada cosa tiene su sit
 
 if (section('Tamaño de la franja: medidas, guardado y nitidez')) {
   const { STRIP_SIZES, STRIP_HEIGHTS, DEFAULT_STRIP, windowHeight, sanitizeWindowPrefs, isTrayPref, parseSettings, WINDOW_PROFILES, profileOf, densityFor } = m
-  check('cuatro tamaños, de menor a mayor', STRIP_SIZES.map((id) => STRIP_HEIGHTS[id]).join() === '96,140,175,210')
+  check('cinco tamaños, de menor a mayor', STRIP_SIZES.map((id) => STRIP_HEIGHTS[id]).join() === '48,96,140,175,210')
   check('de serie, la franja grande', DEFAULT_STRIP === 'large' && parseSettings({}).strip === 'large' && sanitizeWindowPrefs(null).strip === 'large')
   check('quien tenía la franja compacta la conserva', parseSettings({ compact: true }).strip === 'compact' && sanitizeWindowPrefs({ compact: true }).strip === 'compact')
   check('quien no la tenía estrena la grande', parseSettings({ compact: false }).strip === 'large')
@@ -3196,7 +3197,7 @@ if (section('Modo Esquina: ventana, equipo a la vista, mina, cielo y franja comp
   check('la franja completa, las mitades y el centro miden lo de siempre', all.every(({ p, area, b }) => CORNERS.includes(p.anchor) || b.width === was(p.anchor, area.width)))
   const corner = all.filter(({ p }) => CORNERS.includes(p.anchor))
   check('en la esquina caben la Tableta y una escena entera', corner.every(({ p, area, b }) => b.width === area.width || (b.width >= CORNER_PANEL * p.uiScale && (b.width * 140) / STRIP_HEIGHTS[p.strip] >= CORNER_SCENE - 1)))
-  check('a escala 100 %: 376, 480, 600 y 720 px de ancho', STRIP_SIZES.map((strip) => overlayBounds(sanitizeWindowPrefs({ anchor: 'cornerRight', strip }), areas[0]).width).join() === '376,480,600,720')
+  check('a escala 100 %: 376 (también la cinta), 480, 600 y 720 px de ancho', STRIP_SIZES.map((strip) => overlayBounds(sanitizeWindowPrefs({ anchor: 'cornerRight', strip }), areas[0]).width).join() === '376,376,480,600,720')
   // El ajuste.
   check('se guarda, llega a la ventana y se elige desde la bandeja', CORNERS.every((a) => ANCHORS.includes(a) && parseSettings(JSON.parse(JSON.stringify(parseSettings({ anchor: a })))).anchor === a && sanitizeWindowPrefs({ anchor: a }).anchor === a && isTrayPref({ kind: 'anchor', value: a })))
   check('de serie, la franja completa; uno inventado vuelve a ella', parseSettings({}).anchor === 'full' && ['corner', 'esquina', 4, null].every((a) => parseSettings({ anchor: a }).anchor === 'full' && sanitizeWindowPrefs({ anchor: a }).anchor === 'full' && !isTrayPref({ kind: 'anchor', value: a })))
@@ -4803,7 +4804,7 @@ if (section('Fase 9: gramola, capa Apex, campanas, accesos rápidos, tu día, Po
     check('recién instalado: sin media y sin NaN', fresh.days === 0 && Object.values(fresh).every((x) => x === 0))
     for (let k = 0; k < 500; k++) log.add(m.dayKeyAt(today, -k), 'rescued')
     check('el diario no crece sin límite', log.days.length === m.FOCUS_LOG.keepDays && log.days.at(-1).day === key(0))
-    check('un diario roto se limpia', JSON.stringify(m.parseDayLog([null, { day: 'ayer' }, { day: '2026-06-01', pomodoros: -4, rescued: 2.9 }, { day: '2026-06-01', pomodoros: 9 }, { day: '2026-05-30', pomodoros: Infinity }])) === '[{"day":"2026-05-30","pomodoros":0,"rescued":0},{"day":"2026-06-01","pomodoros":0,"rescued":2}]' && m.parseDayLog('x').length === 0)
+    check('un diario roto se limpia', JSON.stringify(m.parseDayLog([null, { day: 'ayer' }, { day: '2026-06-01', pomodoros: -4, rescued: 2.9 }, { day: '2026-06-01', pomodoros: 9 }, { day: '2026-05-30', pomodoros: Infinity }])) === '[{"day":"2026-05-30","pomodoros":0,"rescued":0,"hatched":0},{"day":"2026-06-01","pomodoros":0,"rescued":2,"hatched":0}]' && m.parseDayLog('x').length === 0)
     const w = newWorld(6)
     w.dayLog.add(m.dateKey(new Date()), 'rescued', 2)
     const back = parseSaveText(saveText(w))
@@ -8948,9 +8949,297 @@ if (section('Lista 5 · 70. Insignias de servicio')) {
   for (const k of SERVICE_STATS) if (m.t(`medal.${k}`) === `medal.${k}` || m.t(`medal.${k}.need`, { n: 5 }).includes('{')) check(`texto de ${k}`, false)
 }
 
+if (section('Lista 5 · 71. Reloj en la escena y 75. Noche de oficina')) {
+  const w = newWorld(301), at = (h, min = 0) => new Date(2026, 5, 10, h, min).getTime()
+  check('los dos vienen apagados y se guardan', !w.settings.sceneClock && !w.settings.softNight && (() => { w.settings = { ...w.settings, sceneClock: true, softNight: true }; const s = reopen5(w).settings; return s.sceneClock && s.softNight })())
+  check('un ajuste roto vuelve a apagado', JUNK.filter((x) => x !== true).every((x) => !m.parseSettings({ sceneClock: x }).sceneClock && !m.parseSettings({ softNight: x }).softNight))
+  w.update(0.1, at(14, 37))
+  check('la hora del cartel es la de la computadora', w.localMinute === 14 * 60 + 37, String(w.localMinute))
+  // El reloj del cartel sigue en marcha aunque la historia espere.
+  w.presence.armed = true; w.presence.report(0, true)
+  w.update(0.1, at(14, 38)); w.update(0.1, at(14, 39))
+  check('también en el campamento, con el juego en espera', w.resting && w.localMinute === 14 * 60 + 39, String(w.localMinute))
+  check('el rótulo de nivel tiene la palabra al llegar y luego la cede', m.titleUp(0) && m.titleUp(3) && !m.titleUp(6) && !m.titleUp(-1))
+  // Noche de oficina: de 21:00 a 06:00, y solo con el ajuste.
+  const n = newWorld(302)
+  n.settings = { ...n.settings, softNight: true }
+  const soft = (h, min) => { n.update(0.1, at(h, min)); return n.softLight }
+  check('suaviza de 21:00 a 06:00', [[20, 59, false], [21, 0, true], [23, 59, true], [0, 0, true], [5, 59, true], [6, 0, false], [12, 0, false]].every(([h, min, on]) => soft(h, min) === on))
+  soft(23, 0)
+  n.settings = { ...n.settings, softNight: false }
+  check('apagado, la noche es la de siempre', soft(23, 1) === false)
+  m.setSoft(true)
+  const low = { ...m.soft }
+  m.setSoft(false)
+  check('relámpagos, flashes y faros bajan a menos de la mitad y vuelven', [low.bolt, low.flash, low.beam].every((v) => v > 0 && v < 0.5) && m.soft.bolt === 1 && m.soft.flash === 1 && m.soft.beam === 1)
+}
+
+if (section('Lista 5 · 72. Focos encadenados y 77. Pausa y atajos')) {
+  const { PomodoroSystem, POMODORO, chainBoost } = m
+  check('+35, +45 y +55 %; la serie de cuatro repite el último', [1, 2, 3, 4].map((k) => Math.round(chainBoost(k) * 100)).join() === '35,45,55,55' && chainBoost(0) === 0.35 && chainBoost(NaN) > 0)
+  const p = new PomodoroSystem()
+  const walk = (links) => { p.start(1500, 0, 300, links); const seen = []; for (let s = 0; s < 12000 && p.state !== 'idle'; s++) { const r = p.update(s * 1000); if (r) seen.push(`${r}@${s}`) } return seen }
+  check('una serie de tres: foco, descanso y otra vez, sin tocar nada', walk(3).join() === 'completed@1500,nextFocus@1800,completed@3300,nextFocus@3600,completed@5100,breakOver@5400')
+  check('uno suelto acaba como siempre', walk(1).join() === 'completed@1500,breakOver@1800' && !p.chained)
+  check('la serie no pasa de cuatro', (() => { p.start(1500, 0, 300, 99); const n = p.links; p.cancel(); return n === 4 && p.links === 1 && POMODORO.chain.max === 4 })())
+  // En el mundo: el huevo avanza más con cada foco y solo la serie entera deja la Medalla.
+  const w = park5(['trex'], 303)
+  w.settings = { ...w.settings, autoParkBreak: false, eyeBreak: false }
+  w.team.addTeamXp = () => []
+  let now = NOW
+  const boosts = [], real = w.incubator.pomodoroCompleted.bind(w.incubator)
+  w.incubator.pomodoroCompleted = (b) => { boosts.push(b); return real(b) }
+  const live = (secs) => { for (let i = 0; i < secs; i++) { w.presence.seen(); w.update(0.1, (now += 1000)) } }
+  const had = w.contracts.state.medals
+  w.pomodoro.start(10, now, 10, 3)
+  live(12)
+  check('el primer foco no da Medalla', boosts.join() === '0.35' && w.contracts.state.medals === had)
+  live(46)
+  check('al acabar la serie: tres empujones crecientes y una Medalla', boosts.join() === '0.35,0.45,0.55' && w.contracts.state.medals === had + 1 && w.pomodoro.completed === 3, `${boosts} ${w.contracts.state.medals - had}`)
+  check('cada foco cuenta como un Pomodoro del día', w.dayLog.days.at(-1).pomodoros === 3 && w.focusLog.days.at(-1).done.reduce((a, b) => a + b) === 3)
+  live(12)
+  boosts.length = 0
+  w.pomodoro.start(10, now, 10, 1); live(12)
+  check('un Pomodoro suelto ni da Medalla ni empuja más', boosts.join() === '0.35' && w.contracts.state.medals === had + 1)
+  w.pomodoro.cancel()
+  w.pomodoro.start(10, now, 10, 2); live(5); w.cancelPomodoro(); live(30)
+  check('cancelar a mitad no paga nada', boosts.length === 1 && w.contracts.state.medals === had + 1 && w.pomodoro.state === 'idle')
+  check('la elección se guarda y la rota vuelve a uno', [2, 3, 4].every((k) => { w.settings = { ...w.settings, pomoChain: k }; return reopen5(w).settings.pomoChain === k }) && [0, 5, '2', null, 2.5].every((v) => m.parseSettings({ pomoChain: v }).pomoChain === 1))
+
+  // Pausa a mano (la del atajo).
+  const q = newWorld(304)
+  now = NOW
+  const beat = (secs) => { for (let i = 0; i < secs; i++) { q.presence.seen(); q.update(0.1, (now += 1000)) } }
+  check('un gesto lo inicia', q.pomodoroToggle(now) === 'start' && q.pomodoro.isFocus)
+  beat(60)
+  check('otro lo pausa', q.pomodoroToggle(now) === 'pause' && q.pomodoro.paused && !q.pomodoro.isFocus && q.pomodoro.rewardMult === 1)
+  const left = q.pomodoro.remaining(now), logged = JSON.stringify(q.focusLog.days)
+  beat(600)
+  check('en pausa ni corre ni se anota', q.pomodoro.remaining(now) === left && JSON.stringify(q.focusLog.days) === logged && q.pomodoro.state === 'focus')
+  check('y otro lo sigue por donde iba', q.pomodoroToggle(now) === 'resume' && Math.abs(q.pomodoro.remaining(now) - left) < 0.01)
+  beat(Math.ceil(left) + 1)
+  const total = q.focusLog.days.reduce((n, d) => n + d.secs.reduce((a, b) => a + b, 0), 0)
+  check('al final se anotan justo los minutos enfocados', q.pomodoro.state === 'break' && Math.abs(total - POMODORO.defaultSeconds) <= 1, String(total))
+  check('en el descanso de uno suelto, empieza otro', q.pomodoroToggle(now) === 'start' && q.pomodoro.isFocus && q.pomodoro.link === 1)
+  q.pomodoro.start(20, now, 300, 2); beat(21)
+  check('en el de una serie, salta ya al foco siguiente', q.pomodoro.state === 'break' && q.pomodoroToggle(now) === 'start' && (beat(1), q.pomodoro.isFocus && q.pomodoro.link === 2))
+
+  // Atajos globales: listas cerradas, sin teclas de escritura y sin que dos hagan lo mismo.
+  const lists = [m.MEETING_ACCELERATORS, m.DUCK_ACCELERATORS, m.POMO_ACCELERATORS, m.SHOT_ACCELERATORS]
+  const all = lists.flatMap((l) => Object.values(l)).filter((x) => x !== null)
+  check('ninguna combinación se repite entre los cuatro atajos ni pisa Ctrl+Shift+H', new Set(all).size === all.length && !all.includes('CommandOrControl+Shift+H'))
+  check('los nuevos son teclas de función con Ctrl+Shift', [m.POMO_KEYS, m.SHOT_KEYS].every((l) => l.at(-1) === 'none' && l.slice(0, -1).every((k) => /^ctrl_shift_f\d+$/.test(k))))
+  check('de serie, ninguno de los dos', m.DEFAULT_SETTINGS.pomoKey === 'none' && m.DEFAULT_SETTINGS.shotKey === 'none' && m.sanitizeWindowPrefs({}).pomoKey === 'none')
+  check('uno inventado no pasa ni al guardar ni a la ventana', ['F1', 'CommandOrControl+A', 'toString', '__proto__', 7, null].every((k) => m.parseSettings({ pomoKey: k, shotKey: k }).pomoKey === 'none' && m.sanitizeWindowPrefs({ pomoKey: k, shotKey: k }).shotKey === 'none'))
+  check('el aviso de atajo ocupado llega limpio', JUNK.every((x) => { const r = m.parseExtraKeys(x); return r.pomo === true && r.shot === true }) && m.parseExtraKeys({ pomo: false }).pomo === false)
+  const src = files('electron', /\.ts$/).map((f) => [path.basename(f), readFileSync(f, 'utf8')])
+  check('solo registran atajos los dos archivos de siempre', src.filter(([, s]) => /globalShortcut\.register\(/.test(s)).map(([f]) => f).sort().join() === 'bossKey.ts,meetingKey.ts')
+  const main = src.find(([f]) => f === 'preload.ts')[1]
+  check('por el puente llega solo el aviso, sin tecla', /PomodoroKey, (?:\(\) =>|listener|fn|handler|on)/.test(main) || !/PomodoroKey[^\n]*(key|code)\b/i.test(main))
+}
+
+if (section('Lista 5 · 73. Boletín semanal de enfoque')) {
+  const day = (d, h = 10) => new Date(2026, 5, d, h)      // 1, 8, 15 y 22 de junio de 2026 son lunes.
+  const focus = [
+    { day: '2026-05-27', secs: [1200, 0, 0, 0] },
+    { day: '2026-06-01', secs: [3600, 0, 600, 0] }, { day: '2026-06-03', secs: [0, 7200, 0, 0] }, { day: '2026-06-07', secs: [600, 0, 0, 0] },
+    { day: '2026-06-08', secs: [9999, 0, 0, 0] },
+  ]
+  const tallies = [{ day: '2026-06-01', pomodoros: 2, rescued: 1, hatched: 1 }, { day: '2026-06-07', pomodoros: 1, rescued: 0, hatched: 2 }, { day: '2026-06-08', pomodoros: 9, rescued: 9, hatched: 9 }]
+  check('cada día sabe su lunes', [[1, '2026-06-01'], [7, '2026-06-01'], [8, '2026-06-08'], [14, '2026-06-08']].every(([d, k]) => m.mondayOf(day(d)) === k))
+  const r = m.weekReport('2026-06-08', focus, tallies)
+  check('suma de lunes a domingo, ni un día más', r.days.length === 7 && r.days[0].day === '2026-06-01' && r.days[6].day === '2026-06-07' && r.seconds === 12000 && r.pomodoros === 3 && r.hatched === 3, JSON.stringify([r.seconds, r.pomodoros, r.hatched]))
+  check('la etiqueta con más minutos y la semana de antes', r.best === m.FOCUS_TAGS[1] && r.bestSeconds === 7200 && r.before === 1200)
+  const sys = new m.FocusReportSystem()
+  check('el lunes sale; sin cerrarlo no se repite', sys.check(day(8), focus, tallies) && !sys.check(day(9), focus, tallies) && sys.ready.seconds === 12000)
+  sys.dismiss()
+  check('cerrado, no vuelve en toda la semana', sys.ready === null && [8, 9, 14].every((d) => !sys.check(day(d), focus, tallies)))
+  check('ni atrasando el reloj', [1, 3, 7].every((d) => !sys.check(day(d), focus, tallies)) && sys.state.seen === '2026-06-08')
+  check('al lunes siguiente sale el nuevo', sys.check(day(16), focus, tallies) && sys.ready.monday === '2026-06-15' && sys.ready.seconds === 9999)
+  const none = new m.FocusReportSystem()
+  check('una semana vacía se salta sin molestar', !none.check(day(8), [], []) && none.ready === null && none.state.seen === '2026-06-08')
+  const far = new m.FocusReportSystem()
+  far.state = { seen: '2031-01-06' }
+  far.check(day(3), focus, tallies)
+  check('un reloj que estuvo adelantado no lo apaga para siempre', far.state.seen === '2026-06-01' && far.check(day(8), focus, tallies))
+  check('lo guardado se limpia', JUNK.concat([{ seen: 5 }, { seen: 'ayer' }]).every((x) => m.parseFocusReport(x).seen === ''))
+  // En el juego: aparece solo, avisa una vez y se cierra desde la Tableta.
+  const w = newWorld(305)
+  w.focusLog.days.push({ day: '2026-06-03', secs: [3000, 0, 0, 0] })
+  w.toasts.items.length = 0
+  run5(w, 2.5, day(8).getTime())
+  check('avisa y espera en la Tableta', w.bulletin.ready?.seconds === 3000 && w.toasts.items.filter((x) => x.title === m.t('toast.bulletin')).length === 1)
+  check('si no se cierra, al volver a abrir sigue ahí', (() => { const v = reopen5(w, () => {}, day(8).getTime()); run5(v, 1.5, day(8).getTime() + 5000); return v.bulletin.ready !== null })())
+  w.bulletin.dismiss()
+  check('cerrado, se recuerda', (() => { const v = reopen5(w, () => {}, day(8).getTime()); run5(v, 1.5, day(8).getTime() + 5000); return v.bulletin.ready === null && v.bulletin.state.seen === '2026-06-08' })())
+  check('una partida anterior carga sin la sección', reopen5(w, (o) => { delete o.focusReport }).bulletin.state.seen === '' && JUNK.every((x) => reopen5(w, (o) => { o.focusReport = x })?.bulletin.state.seen === ''))
+  const h = park5([], 306)
+  h.incubator.state.dna.triceratops = 500
+  h.incubator.prepare('triceratops', false)
+  h.handleIncubator(h.incubator.boost(1.01))
+  check('las eclosiones se anotan en su día', h.dayLog.days.at(-1)?.hatched === 1, JSON.stringify(h.dayLog.days))
+}
+
+if (section('Lista 5 · 74. Horario tranquilo')) {
+  const S = (o = {}) => ({ on: true, from: 540, to: 600, mode: 'meeting', work: false, ...o })
+  const off = S({ on: false })
+  const at = (slots, min, day = 3) => m.quietSlotAt(slots, min, day)?.mode ?? null
+  check('dentro sí; el minuto final ya no', at([S(), off], 540) === 'meeting' && at([S(), off], 599) === 'meeting' && at([S(), off], 600) === null && at([S(), off], 539) === null)
+  check('pasa de medianoche', [[1410, true], [0, true], [359, true], [360, false], [1200, false]].every(([k, on]) => (at([S({ from: 1380, to: 360 }), off], k) !== null) === on))
+  check('misma hora de principio y fin: nunca', [0, 540, 1439].every((k) => at([S({ to: 540 }), off], k) === null))
+  check('de lunes a viernes', [1, 2, 3, 4, 5].every((d) => at([S({ work: true }), off], 550, d)) && [0, 6].every((d) => !at([S({ work: true }), off], 550, d)))
+  const night = [S({ from: 1380, to: 360, work: true }), off]
+  check('la madrugada del sábado es aún del viernes; la del lunes, del domingo', at(night, 100, 6) !== null && at(night, 100, 1) === null && at(night, 1400, 5) !== null && at(night, 1400, 0) === null)
+  check('si coinciden, manda la reunión', at([S({ mode: 'peaceful' }), S()], 550) === 'meeting' && at([S(), S({ mode: 'peaceful' })], 550) === 'meeting')
+  // En el juego.
+  const T = (h, min = 0) => new Date(2026, 5, 10, h, min).getTime()
+  const go = (w, h, min) => { w.update(0.1, T(h, min)); return w.settings }
+  const w = newWorld(307)
+  w.settings = { ...w.settings, quiet: [S(), S({ from: 840, to: 960, mode: 'peaceful' })] }
+  go(w, 8, 50)
+  check('antes, nada', !w.settings.meeting && w.quietSlot === null)
+  check('a su hora se enciende y a su hora se apaga', go(w, 9, 1).meeting && w.quietSlot?.to === 600 && !go(w, 10, 1).meeting && w.settings.quietAuto === 'none')
+  check('la segunda franja, con su propio modo', go(w, 14, 5).peaceful && !w.settings.meeting && !go(w, 16, 5).peaceful)
+  const b = newWorld(308)
+  b.settings = { ...b.settings, quiet: [S(), off], meeting: true }
+  go(b, 8, 50); go(b, 9, 5)
+  check('lo que ya estaba encendido a mano no lo apaga el horario', go(b, 10, 5).meeting)
+  const c = newWorld(309)
+  c.settings = { ...c.settings, quiet: [S(), off] }
+  go(c, 8, 50); go(c, 9, 5)
+  c.settings = { ...c.settings, meeting: false }
+  check('apagado a mano a mitad, no se vuelve a encender ese día', !go(c, 9, 10).meeting && !go(c, 9, 50).meeting && !go(c, 10, 5).meeting && c.settings.quietAuto === 'none')
+  const e = newWorld(310)
+  e.settings = { ...e.settings, quiet: [S(), off] }
+  go(e, 9, 5)
+  const v = reopen5(e, () => {}, T(9, 6))
+  check('cerrar el juego dentro de la franja no la deja encendida para siempre', v.settings.meeting && v.settings.quietAuto === 'meeting' && !go(v, 12, 0).meeting)
+  const g = newWorld(311)
+  g.settings = { ...g.settings, quiet: [S(), off] }
+  g.presence.armed = true; g.presence.report(0, true)
+  go(g, 8, 50)
+  check('también cuenta con el equipo en la base', g.resting && go(g, 9, 5).meeting && !go(g, 10, 5).meeting)
+  g.quietHold = true
+  check('mientras se eligen las horas no cambia nada', !go(g, 9, 5).meeting && (g.quietHold = false, go(g, 9, 6).meeting))
+  check('de serie, dos franjas apagadas', m.DEFAULT_SETTINGS.quiet.length === 2 && m.DEFAULT_SETTINGS.quiet.every((s) => !s.on))
+  check('lo guardado vuelve igual y lo roto, a fábrica', JSON.stringify(reopen5(w).settings.quiet) === JSON.stringify(w.settings.quiet) && JUNK.every((x) => { const q = m.parseQuietSlots(x); return q.length === 2 && q.every((s) => !s.on && s.from >= 0 && s.to < 1440) }))
+  const odd = m.parseQuietSlots([{ on: true, from: -50, to: 1e9, mode: 'fiesta', work: 'no' }, { on: 1, from: 547, to: NaN }])
+  check('las horas imposibles se acercan a un cuarto de hora del día', odd[0].from === 0 && odd[0].to < 1440 && odd[0].mode === 'meeting' && odd[1].from === 540 && !odd[1].on, JSON.stringify(odd))
+  check('del campo de hora al minuto', m.fromField('09:30') === 570 && m.fromField('23:59') === 0 && m.fromField('9:07') === 540 && ['', '24:00', 'ab', '7'].every((x) => m.fromField(x) === null))
+}
+
+if (section('Lista 5 · 76. Cinta mínima y 78. Claro del cursor')) {
+  const { MiniWalk, MINI_STRIP, STRIP_HEIGHTS } = m
+  check('48 px, la primera de la lista y nunca la de serie', STRIP_HEIGHTS.mini === 48 && m.STRIP_SIZES[0] === 'mini' && m.DEFAULT_STRIP !== 'mini')
+  check('recuerda a qué tamaño volver', m.parseSettings({ strip: 'mini', stripBack: 'huge' }).stripBack === 'huge' && ['mini', 'xl', null].every((x) => m.parseSettings({ stripBack: x }).stripBack === m.DEFAULT_STRIP))
+  // El paseo: siempre dentro, sin saltos, sin patinar y con vida propia (una hora de cada uno).
+  const STEPS = 72000, full = STEPS * 0.05 * 14
+  for (const gait of ['land', 'air', 'sea']) {
+    const w = new MiniWalk(rngOf(5)), acts = new Set(), sides = new Set()
+    for (let i = 0; i < 20; i++) w.step(0.1, 14, gait)
+    const early = w.x
+    w.room(40, 700)
+    let bad = '', lx = -1, run = 0
+    for (let i = 0; i < STEPS; i++) {
+      const ph = w.phase
+      w.step(0.05, 14, gait)
+      acts.add(w.act); sides.add(w.dir)
+      if (w.x < 40 || w.x > 700) bad = `fuera ${w.x}`
+      if (lx >= 0 && Math.abs(w.x - lx) > 14 * 0.05 + 1e-6) bad = `salto ${w.x - lx}`
+      if (gait === 'land' && lx >= 0 && w.x !== lx && w.phase === ph) bad = 'patina'
+      run += lx >= 0 ? Math.abs(w.x - lx) : 0
+      lx = w.x
+    }
+    check(`${gait}: sin saltos, sin patinar y dentro de su sitio`, bad === '' && early === -1 && sides.size === 2, bad)
+    check(gait === 'land' ? 'land: anda, pasta, otea y descansa' : `${gait}: no se para en el aire ni en el agua`, gait === 'land' ? acts.size === 4 && run < full * 0.92 : acts.size === 1 && run > full * 0.92, `${[...acts]} ${Math.round(run)}`)
+  }
+  const a = new MiniWalk(rngOf(6))
+  a.room(40, 700)
+  for (let i = 0; i < 100; i++) a.step(0.1, 14, 'land')
+  for (let i = 0; i < 100; i++) a.step(0.1, 14, 'land', true)
+  const was = a.x
+  for (let i = 0; i < 100; i++) a.step(0.1, 14, 'land', true)
+  check('con una alarma en el Parque se queda mirando', a.act === 'look' && a.x === was && a.pace === 0)
+  a.room(40, 90)
+  check('si la ventana encoge, entra en ella', a.x >= 40 && a.x <= 90)
+  // Quién sale y qué pasa con el resto del juego.
+  const w = park5(['triceratops', 'trex'], 312)
+  w.park.state.enclosures.trex.trust = 40; w.park.state.enclosures.triceratops.trust = 5
+  check('sin favorito, con quien más vínculo hay; con él, él', w.miniSpecies === 'trex' && (w.toggleFavorite('triceratops'), w.miniSpecies === 'triceratops'))
+  check('sin dinosaurios no sale nadie y no falla', (() => { const v = newWorld(313); v.settings = { ...v.settings, strip: 'mini' }; run5(v, 5); return v.miniSpecies === null })())
+  const play = (strip) => { const v = newWorld(314); v.settings = { ...v.settings, strip, weatherEnabled: false }; for (let i = 0; i < 6000; i++) { v.presence.seen(); v.update(0.1, NOW + i * 100) } return [v.funds, v.expedition.distance, JSON.stringify(v.expedition.state.level), v.team.member('tracker').xp].join('|') }
+  check('es solo otra forma de mirar: el juego avanza exactamente igual', play('mini') === play('large'))
+  check('cada animal cabe en la cinta', MINI_STRIP.tall + MINI_STRIP.soil < STRIP_HEIGHTS.mini * MINI_STRIP.density)
+  // Atenuado al pasar el cursor: tres opciones, y quien usaba la antigua la conserva.
+  check('de serie no hace nada', m.DEFAULT_SETTINGS.hoverDim === 'off' && m.HOVER_DIMS.join() === 'off,strip,spot')
+  check('quien atenuaba la franja entera lo sigue haciendo', m.parseSettings({ dimOnHover: true }).hoverDim === 'strip' && m.parseSettings({ dimOnHover: false }).hoverDim === 'off' && m.parseSettings({ dimOnHover: true, hoverDim: 'spot' }).hoverDim === 'spot')
+  check('una opción rota vuelve a la de serie', ['todo', 1, null, {}].every((x) => m.parseSettings({ hoverDim: x }).hoverDim === 'off'))
+  check('el claro deja algo de escena y no llega a tapar la franja', m.HOVER_SPOT.rest > 0 && m.HOVER_SPOT.rest < 0.3 && m.HOVER_SPOT.radius * 2 < 140)
+}
+
+if (section('Lista 5 · 79. Diario de enfoque en CSV')) {
+  const { csvCell, toCsv, parseCsvRows, focusRows, FOCUS_TAGS } = m
+  // Lector mínimo de RFC 4180, para comprobar que lo escrito se lee igual.
+  const read = (text) => {
+    const rows = [[]]
+    let cell = '', q = false
+    for (let i = 0; i < text.length; i++) {
+      const c = text[i]
+      if (q) { if (c === '"') { if (text[i + 1] === '"') { cell += '"'; i++ } else q = false } else cell += c }
+      else if (c === '"') q = true
+      else if (c === ',') { rows.at(-1).push(cell); cell = '' }
+      else if (c === '\r' && text[i + 1] === '\n') { rows.at(-1).push(cell); cell = ''; rows.push([]); i++ }
+      else cell += c
+    }
+    rows.pop()
+    return rows
+  }
+  const nasty = ['hola', 'a,b', 'dice "sí"', 'dos\nlíneas', 'con\r\nretorno', '', ' espacio ', 'ñandú · 32 %']
+  check('comas, comillas y saltos se leen igual que se escribieron', JSON.stringify(read(toCsv([nasty]).slice(1))) === JSON.stringify([nasty]))
+  const evil = ['=1+1', '+cmd', '-2+3', '@SUM(A1)', '\t=1', '\r=1', '  =HYPERLINK("x")', '\u00a0=1', '＝1+1', '＠x', '\n@a']
+  check('ninguna celda puede ser una fórmula', evil.every((x) => /^"?'/.test(csvCell(x)) && read(`${csvCell(x)}\r\n`)[0][0] === `'${x}`), evil.filter((x) => !/^"?'/.test(csvCell(x))).join('|'))
+  check('lo normal queda intacto', ['2026-06-01', '25', 'Trabajo', 'a=b', '3-4'].every((x) => csvCell(x) === x))
+  check('lleva la marca que hace legibles los acentos y acaba en salto', toCsv([['a']]) === '\ufeffa\r\n')
+  check('por el puente solo pasa una tabla de textos', JUNK.concat([[['a', 1]], [['a', null]], [Array(13).fill('a')], Array(4001).fill(['a']), [[{}]]]).every((x) => parseCsvRows(x) === null) && parseCsvRows([['a', 'b'], ['x'.repeat(999), '']])[1][0].length === 200)
+  const head = ['Fecha', 'Minutos', 'Etiqueta', 'Pomodoros']
+  const focus = [{ day: '2026-06-02', secs: [1500, 0, 3000, 0], done: [1, 0, 1, 0] }, { day: '2026-06-01', secs: [600, 1800, 0, 0] }]
+  const tallies = [{ day: '2026-06-01', pomodoros: 2, rescued: 0, hatched: 0 }, { day: '2026-06-02', pomodoros: 3, rescued: 1, hatched: 0 }, { day: '2026-05-30', pomodoros: 1, rescued: 0, hatched: 0 }]
+  const rows = focusRows(focus, tallies, head, (t) => t)
+  check('una fila por día y etiqueta, en orden', JSON.stringify(rows) === JSON.stringify([head, ['2026-05-30', '0', '', '1'], ['2026-06-01', '10', FOCUS_TAGS[0], '0'], ['2026-06-01', '30', FOCUS_TAGS[1], '2'], ['2026-06-02', '25', FOCUS_TAGS[0], '1'], ['2026-06-02', '50', FOCUS_TAGS[2], '2']]), JSON.stringify(rows))
+  check('los Pomodoros de cada día cuadran con el diario', tallies.every((d) => rows.filter((r) => r[0] === d.day).reduce((n, r) => n + Number(r[3]), 0) === d.pomodoros))
+  check('sin nada anotado, solo la cabecera', focusRows([], [], head, String).length === 1)
+  check('un año entero cabe por el puente', m.FOCUS_LOG.keepDays * FOCUS_TAGS.length + 1 <= m.CSV_MAX_ROWS)
+  check('los Pomodoros por etiqueta se guardan y se limpian', JSON.stringify(m.parseFocusLog([{ day: '2026-06-01', secs: [60, 0, 0, 0], done: [2, -1, NaN, 5000] }])[0].done) === '[2,0,0,999]' && m.parseFocusLog([{ day: '2026-06-01', secs: [60, 0, 0, 0] }])[0].done === undefined)
+}
+
+if (section('Lista 5 · 80. Con batería: música y paisaje más ligeros')) {
+  check('de serie, encendido, y se guarda', m.DEFAULT_SETTINGS.batterySaver === true && (() => { const w = newWorld(315); w.settings = { ...w.settings, batterySaver: false }; return reopen5(w).settings.batterySaver === false })())
+  // La misma pieza con menos voces: se comprueba en todas, de día, de noche, en calma y en batalla.
+  let kept = 0, total = 0, bad = ''
+  const lead = (bar) => bar.reduce((n, x) => Math.max(n, x.midi), 0), low = (bar) => bar.reduce((n, x) => Math.min(n, x.midi), 999)
+  for (const id of Object.keys(m.THEMES)) {
+    const c = new m.Composer(rngOf(9), id)
+    for (let k = 0; k < 24; k++) {
+      const bar = c.next(k % 2 ? 'field' : 'calm', k % 3 === 0, k / 24).notes
+      const light = m.lightNotes(bar)
+      total += bar.length; kept += light.length
+      const pitched = (l) => l.filter((x) => !m.UNPITCHED.has(x.voice))
+      if (light.some((x) => !bar.includes(x))) bad = `${id}: inventa notas`
+      if (pitched(bar).length && (lead(pitched(light)) !== lead(pitched(bar)) || low(pitched(light)) !== low(pitched(bar)))) bad = `${id}: pierde la melodía o el bajo`
+      if (light.some((x) => ['tick', 'shaker', 'bells', 'cymbal'].includes(x.voice))) bad = `${id}: conserva adornos`
+    }
+  }
+  check('conserva melodía y bajo de todas las piezas', bad === '', bad)
+  check('y ahorra una parte de las notas', kept < total * 0.92 && kept > total * 0.4, `${kept}/${total}`)
+  const beds = m.bedsFor('fern_valley', 'storm', true), few = m.lightBeds(beds), on = (b) => Object.values(b).filter((v) => v > 0).length
+  check('del paisaje quedan las dos capas que más suenan', on(few) === 2 && on(beds) > 2 && Object.keys(few).every((k) => few[k] === 0 || few[k] === beds[k]) && few.rain === beds.rain, JSON.stringify(few))
+  check('un lugar tranquilo se queda como está', (() => { const q = m.bedsFor('mine', 'clear', false); return on(m.lightBeds(q)) === Math.min(2, on(q)) })())
+}
+
 if (section('8. Textos con clave numérica o de catálogo (5 idiomas)')) {
   const upTo = (n, f) => Array.from({ length: n }, (_, i) => f(i + 1))
   const families = {
+    'escritorio': [...m.STRIP_SIZES.map((k) => `strip.${k}`), ...m.HOVER_DIMS.map((k) => `hover.${k}`), ...m.QUIET_MODES.map((k) => `quiet.${k}`), ...m.FOCUS_TAGS.map((k) => `focus.${k}`)],
     'niveles del parque': upTo(m.PARK.maxParkLevel, (n) => `parkLevel.${n}`),
     'capítulos de la Crónica': upTo(m.CHAPTERS, (n) => [`chronicle.ch${n}.title`, `chronicle.ch${n}.text`, ...(n > 1 ? [`chronicle.req.${n}`] : [])]).flat(),
     'notas de la Crónica': upTo(m.NOTES, (n) => `chronicle.note${n}`),
