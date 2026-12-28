@@ -23,9 +23,9 @@ const SCENE_W = 450
 const SCENE_H = 140
 const GROUND = 112
 const CREW_STEP = 35
-const FONT = '"Consolas", "Courier New", monospace'
+export const FONT = '"Consolas", "Courier New", monospace'
 
-function frame(ctx: CanvasRenderingContext2D, img: HTMLCanvasElement, sheet: BakedSheet, anim: string, cx: number, bottom: number, flip: boolean): void {
+export function frame(ctx: CanvasRenderingContext2D, img: HTMLCanvasElement, sheet: BakedSheet, anim: string, cx: number, bottom: number, flip: boolean): void {
   const row = sheet.rows[anim] ?? 0
   const fw = sheet.frameWidth
   const fh = sheet.frameHeight
@@ -53,7 +53,7 @@ function stars(ids: readonly SpeciesId[], medium: 'land' | 'air' | 'water', max:
 }
 
 /** Recorta un texto a `max` px, con puntos suspensivos si no cabe. */
-function fit(ctx: CanvasRenderingContext2D, text: string, max: number): string {
+export function fit(ctx: CanvasRenderingContext2D, text: string, max: number): string {
   if (ctx.measureText(text).width <= max) return text
   let s = [...text]
   while (s.length > 1 && ctx.measureText(`${s.join('')}\u2026`).width > max) s = s.slice(0, -1)

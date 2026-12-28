@@ -323,7 +323,7 @@ export class ParkRenderer {
       habitat: e?.habitat ?? 'forest', fence: e?.fence ?? 1, amphibious: c.key !== null && AMPHIBIOUS.has(c.key), enrich: (e?.enrich ?? false) || (m?.enrich ?? false),
       fenceL: this.fence(c.prev), fenceR: this.fence(c.next), prev: c.prev?.kind ?? null, next: c.next?.kind ?? null,
       cafe: s?.cafe ?? 0, shop: s?.shop ?? 0, museum: SKELETON_IDS.filter((_, i) => ((x?.museumMask ?? 0) & (1 << i)) !== 0),
-      minerals: this.park?.minerals ?? 0, aerial: (e?.aerial ?? false) || (m?.aerial ?? false), flora: Math.max(e?.flora ?? 0, m?.flora ?? 0), honour: this.park?.honoured ? this.park.honour : NO_PIECES,
+      minerals: this.park?.minerals ?? 0, aerial: (e?.aerial ?? false) || (m?.aerial ?? false), flora: e?.flora || (m?.flora ?? 0), honour: this.park?.honoured ? this.park.honour : NO_PIECES,
       festival: x?.festival ?? null, decor: x?.decor ?? 0, dome: x?.dome ?? false,
       tech: x?.tech ?? 0, docked: x?.docked ?? false,
       district, districtName: district && c.key && this.park?.isDistrictHead(c.key) ? t(`district.${district}`) : null,

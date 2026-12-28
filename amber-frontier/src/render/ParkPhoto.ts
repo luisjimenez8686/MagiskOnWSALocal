@@ -10,7 +10,7 @@ export const PHOTO_ZOOMS = [1, 1.5, 2] as const
 const FONT = '"Consolas", "Courier New", monospace'
 
 /** Cielo opaco por fase: en el juego, el cielo de la franja es transparente (se ve el escritorio). */
-const SKY: Readonly<Record<DayPhase, readonly [string, string, string]>> = {
+export const SKY: Readonly<Record<DayPhase, readonly [string, string, string]>> = {
   dawn: ['#6d7fb0', '#e8a9a0', '#ffd9a8'],
   day: ['#6fb7de', '#a9d8ea', '#dff1e6'],
   dusk: ['#4b4a86', '#c9727a', '#f7b26a'],

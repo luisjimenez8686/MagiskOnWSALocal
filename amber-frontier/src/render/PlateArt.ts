@@ -1,6 +1,6 @@
-import { mapRuns, MAP_H, MAP_W } from '../game/worldMap'
+import { continentAt, CONTINENT_IDS, mapRuns, MAP_H, MAP_W, type ContinentId } from '../game/worldMap'
 import { PALEO, SPECIES, SPECIES_IDS, type SpeciesId } from '../game/speciesCatalog'
-import { mix, Painter, rgb, type RGB } from './art/Painter'
+import { hex, mix, Painter, rgb, type RGB } from './art/Painter'
 import { dinoDrawing } from './sprites/HdDinosaurs'
 import { fill } from './sprites/hdDraw'
 import { createCanvas, ctx2d } from './sprites/pixelArt'
@@ -11,11 +11,12 @@ import { createCanvas, ctx2d } from './sprites/pixelArt'
  */
 export const PLATE_W = 312
 export const PLATE_H = 156
-const GROUND = 128
+export const PLATE_GROUND = 128
+const GROUND = PLATE_GROUND
 
-const PAPER = rgb('#efe3c6')
+export const PAPER = rgb('#efe3c6')
 const STAIN = rgb('#dcc79a')
-const INK = rgb('#6b4f2c')
+export const INK = rgb('#6b4f2c')
 const SOFT = rgb('#a58858')
 
 type Medium = 'land' | 'water' | 'air'
@@ -100,23 +101,43 @@ function coral(p: Painter, x: number, y: number, h: number, c: RGB, seed: number
   }
 }
 
+/** Papel con manchas de humedad y grano. */
+export function parchment(p: Painter, n: number): void {
+  p.area(0, 0, PLATE_W, PLATE_H, (x, y) => mix(PAPER, STAIN, Math.max(0, p.fbm(x, y, 46, n) - 0.35) * 0.9 + (p.noise(x, y, 1.4, 3) - 0.5) * 0.08))
+}
+
+/** Hasta dónde llega la aguada: se deshace en los bordes como una mancha de acuarela (0 = papel). */
+export function washEdge(p: Painter, x: number, y: number, n: number): number {
+  const d = Math.min((x - 9) / 26, (PLATE_W - 10 - x) / 26, (y - 8) / 16, (PLATE_H - 9 - y) / 10)
+  return Math.min(1, Math.max(0, d + (p.fbm(x, y, 13, n + 5) - 0.5) * 0.9))
+}
+
+/** Marco de tinta doble con escuadras. */
+export function plateFrame(p: Painter): void {
+  for (const [m, col, a] of [[3, INK, 0.85], [6, SOFT, 0.7]] as const) {
+    p.rect(m, m, PLATE_W - m * 2, 1, col, a)
+    p.rect(m, PLATE_H - 1 - m, PLATE_W - m * 2, 1, col, a)
+    p.rect(m, m, 1, PLATE_H - m * 2, col, a)
+    p.rect(PLATE_W - 1 - m, m, 1, PLATE_H - m * 2, col, a)
+  }
+  for (const x of [3, PLATE_W - 8]) for (const y of [3, PLATE_H - 8]) {
+    p.rect(x, y, 5, 5, INK)
+    p.rect(x + 1, y + 1, 3, 3, PAPER)
+    p.put(x + 2, y + 2, INK)
+  }
+}
+
 export function naturalPlate(id: SpeciesId): HTMLCanvasElement {
   const p = new Painter(PLATE_W, PLATE_H)
   const n = SPECIES_IDS.indexOf(id)
   const medium = mediumOf(id)
   const c = WASH[medium]
   const period = PALEO[id][0]
-  // Papel con manchas de humedad y grano.
-  p.area(0, 0, PLATE_W, PLATE_H, (x, y) => mix(PAPER, STAIN, Math.max(0, p.fbm(x, y, 46, n) - 0.35) * 0.9 + (p.noise(x, y, 1.4, 3) - 0.5) * 0.08))
-  // Aguada: se deshace en los bordes como una mancha de acuarela.
-  const edge = (x: number, y: number): number => {
-    const d = Math.min((x - 9) / 26, (PLATE_W - 10 - x) / 26, (y - 8) / 16, (PLATE_H - 9 - y) / 10)
-    return Math.min(1, Math.max(0, d + (p.fbm(x, y, 13, n + 5) - 0.5) * 0.9))
-  }
+  parchment(p, n)
   const sea = medium === 'water'
   const horizon = sea ? 0 : medium === 'air' ? 104 : 88
   for (let y = 8; y < PLATE_H - 8; y++) for (let x = 9; x < PLATE_W - 9; x++) {
-    const e = edge(x, y)
+    const e = washEdge(p, x, y, n)
     if (e <= 0) continue
     const f = y / GROUND
     let col = mix(c.top, c.low, Math.min(1, f))
@@ -176,18 +197,7 @@ export function naturalPlate(id: SpeciesId): HTMLCanvasElement {
     const by = Math.max(12, ay) - 4 - i * 6
     if (by > 12) for (const [dx, dy] of [[0, -1], [-1, 0], [1, 0], [0, 1]] as const) p.put(bx + dx, by + dy, PAPER, 0.8)
   }
-  // Marco de tinta doble con escuadras.
-  for (const [m, col, a] of [[3, INK, 0.85], [6, SOFT, 0.7]] as const) {
-    p.rect(m, m, PLATE_W - m * 2, 1, col, a)
-    p.rect(m, PLATE_H - 1 - m, PLATE_W - m * 2, 1, col, a)
-    p.rect(m, m, 1, PLATE_H - m * 2, col, a)
-    p.rect(PLATE_W - 1 - m, m, 1, PLATE_H - m * 2, col, a)
-  }
-  for (const x of [3, PLATE_W - 8]) for (const y of [3, PLATE_H - 8]) {
-    p.rect(x, y, 5, 5, INK)
-    p.rect(x + 1, y + 1, 3, 3, PAPER)
-    p.put(x + 2, y + 2, INK)
-  }
+  plateFrame(p)
   return p.canvas()
 }
 
@@ -198,14 +208,19 @@ const MAP_EDGE = '#6f9080'
 /** Tonos de ámbar alternos, para distinguir dos países vecinos. */
 const MAP_HIT = ['#f59e0b', '#fcd34d', '#fb923c', '#eab308'] as const
 
-/** Mapamundi con los países donde se han hallado sus fósiles en ámbar y un aro en los más pequeños. */
-export function fossilMap(at: readonly string[]): HTMLCanvasElement {
+/** Mar con paralelos y meridianos cada 30°. */
+function chart(): { c: HTMLCanvasElement; g: CanvasRenderingContext2D } {
   const c = createCanvas(MAP_W, MAP_H)
   const g = ctx2d(c)
   fill(g, 0, 0, MAP_W, MAP_H, MAP_SEA)
-  // Paralelos y meridianos cada 30°.
   for (let i = 1; i < 12; i++) fill(g, Math.round((MAP_W * i) / 12), 0, 1, MAP_H, MAP_LINE)
   for (let lat = 60; lat >= -60; lat -= 30) fill(g, 0, Math.round(((81 - lat) / 159) * MAP_H), MAP_W, 1, lat === 0 ? '#28525f' : MAP_LINE)
+  return { c, g }
+}
+
+/** Mapamundi con los países donde se han hallado sus fósiles en ámbar y un aro en los más pequeños. */
+export function fossilMap(at: readonly string[]): HTMLCanvasElement {
+  const { c, g } = chart()
   const runs = mapRuns()
   for (const r of runs) fill(g, r.x, r.y + 1, r.w, 1, '#0e232b')
   for (const r of runs) {
@@ -229,5 +244,56 @@ export function fossilMap(at: readonly string[]): HTMLCanvasElement {
     const y = Math.round(sy / n)
     for (let a = 0; a < 40; a++) fill(g, Math.round(x + Math.cos((a / 20) * Math.PI) * 6), Math.round(y + Math.sin((a / 20) * Math.PI) * 6), 1, 1, '#fde68a')
   })
+  return c
+}
+
+/** Medalla de bronce, plata u oro (o su hueco): cinta de dos colores y disco con brillo. */
+const MEDAL = [
+  ['#33505a', '#2a434c', '#1d333b', '#24404a'],
+  ['#e0a070', '#b5713f', '#7c4524', '#8a3f3a'],
+  ['#ffffff', '#c3d0da', '#7f93a2', '#3f6f96'],
+  ['#fff6c0', '#fbbf24', '#b26a10', '#b8432f'],
+] as const
+
+export const MEDAL_SIZE = 15
+export function continentMedal(rank: number, into?: { g: CanvasRenderingContext2D; x: number; y: number }): HTMLCanvasElement {
+  const c = createCanvas(MEDAL_SIZE, MEDAL_SIZE + 3)
+  const g = ctx2d(c)
+  const [hi, mid, low, band] = MEDAL[rank] ?? MEDAL[0]
+  for (const [x, w] of [[3, 3], [9, 3]] as const) for (let y = 0; y < 6; y++) fill(g, x + (x < 7 ? 1 : -1) * Math.floor(y / 2), y, w, 1, y === 0 ? '#0e232b' : band)
+  for (let y = -6; y <= 6; y++) for (let x = -6; x <= 6; x++) {
+    const d = Math.hypot(x, y)
+    if (d > 6.2) continue
+    const lit = (-x - y) / 9
+    fill(g, 7 + x, 11 + y, 1, 1, d > 5.2 ? '#0e1f26' : d > 4 ? (lit > 0.2 ? hi : low) : lit > 0.45 ? hi : lit < -0.4 ? low : mid)
+  }
+  // Una huella de tres dedos en el centro.
+  for (const [x, y, h] of [[-2, -2, 2], [0, -3, 3], [2, -2, 2]] as const) fill(g, 7 + x, 11 + y, 1, h, rank > 0 ? low : '#1a2f37')
+  fill(g, 6, 11, 3, 2, rank > 0 ? low : '#1a2f37')
+  if (into) into.g.drawImage(c, Math.round(into.x), Math.round(into.y))
+  return c
+}
+
+/** Dónde va la medalla de cada continente (px del mapa). */
+const SEAT: Readonly<Record<ContinentId, readonly [number, number]>> = { america: [62, 40], europe: [160, 13], asia: [218, 22], africa: [160, 52], oceania: [256, 72] }
+const COLD = rgb('#4d6b60')
+const WARM = rgb('#f2a72c')
+const BRIGHT = rgb('#ffcf5c')
+
+/** (L5·56) El mismo mapamundi con cada continente encendido en ámbar según lo que se conoce de él, y su medalla encima. */
+export function continentMap(known: Readonly<Record<ContinentId, number>>, ranks: Readonly<Record<ContinentId, number>>): HTMLCanvasElement {
+  const { c, g } = chart()
+  const runs = mapRuns()
+  for (const r of runs) fill(g, r.x, r.y + 1, r.w, 1, '#0e232b')
+  for (const r of runs) {
+    // Cada casilla mira su continente: una misma fila puede cruzar la frontera.
+    for (let x = r.x; x < r.x + r.w; x++) {
+      const id = continentAt(x, r.y, r.at)
+      const k = known[id]
+      const col = k >= 1 ? BRIGHT : mix(COLD, WARM, k * 0.9)
+      fill(g, x, r.y, 1, 1, x === r.x ? hex(mix(col, rgb('#ffffff'), 0.22)) : hex(col))
+    }
+  }
+  for (const id of CONTINENT_IDS) continentMedal(ranks[id], { g, x: SEAT[id][0] - 7, y: SEAT[id][1] })
   return c
 }

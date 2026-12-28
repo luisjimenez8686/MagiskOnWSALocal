@@ -381,13 +381,13 @@ export class Painter {
     for (let y = 0; y < this.h; y++) for (let x = 0; x < this.w; x++) if (fn(x, y)) this.buf[(y * this.w + x) * 4 + 3] = 0
   }
 
-  /** Pone otro lienzo del mismo tamaño encima de este. */
-  over(q: Painter): void {
+  /** Pone otro lienzo del mismo tamaño encima de este, entero o a medio velar. */
+  over(q: Painter, alpha = 1): void {
     if (q.life.length > 0) this.life = [...this.life, ...q.life]
     const a = this.buf
     const b = q.buf
     for (let i = 0; i < a.length; i += 4) {
-      const t = (b[i + 3] ?? 0) / 255
+      const t = ((b[i + 3] ?? 0) / 255) * alpha
       if (t <= 0) continue
       const u = ((a[i + 3] ?? 0) / 255) * (1 - t)
       const o = t + u
