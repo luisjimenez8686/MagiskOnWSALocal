@@ -458,7 +458,7 @@ const PLATE_RW = 640
 const PLATE_RH = 330
 
 /** El animal dibujado de nuevo a gran tamaño (no ampliado) para que llene `maxW` × `maxH` px: láminas de la Enciclopedia. */
-export function dinoDrawing(id: SpeciesId, maxW: number, maxH: number): HTMLCanvasElement {
+export function dinoDrawing(id: SpeciesId, maxW: number, maxH: number, rare = false): HTMLCanvasElement {
   const a = ART[id]
   const r = new Raster(PLATE_RW, PLATE_RH)
   const land = a.by === 'stature'
@@ -489,7 +489,7 @@ export function dinoDrawing(id: SpeciesId, maxW: number, maxH: number): HTMLCanv
   const ctx = c.getContext('2d')
   if (ctx) {
     const img = ctx.createImageData(w, h)
-    r.paint(colorTable(a.n), img.data, b.x0, b.y0, w, h)
+    r.paint(colorTable(rare ? a.r : a.n), img.data, b.x0, b.y0, w, h)
     ctx.putImageData(img, 0, 0)
   }
   return c

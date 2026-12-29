@@ -6,7 +6,7 @@
   "main": "dist-electron/main.js",
   "scripts": {
     "dev": "vite",
-    "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.game.json",
+    "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.game.json && tsc --noEmit -p tsconfig.scripts.json",
     "build": "npm run typecheck && vite build",
     "start": "electron .",
     "dist:win": "npm run build && electron-builder --win",
@@ -15,6 +15,7 @@
     "test:balance": "node scripts/test-sim.mjs --balance",
     "check:i18n": "node scripts/check-i18n.mjs",
     "build:demo": "npm run typecheck && AF_DEMO=1 vite build",
+    "steam:kit": "node scripts/steam-kit.mjs",
     "verify:release": "node scripts/verify-release.mjs"
   },
   "devDependencies": {

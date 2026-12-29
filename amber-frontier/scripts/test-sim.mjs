@@ -10006,6 +10006,84 @@ if (section('Lista 5 · 100. Contrato de ampliación: las semillas no cambian'))
   check('el azar de cada ampliación es suyo', twice === 0, `${twice}`)
 }
 
+if (section('Lista 5 · 91. Kit de imágenes para Steam')) {
+  const { loadKit } = await import('./steam-kit.mjs')
+  const { inflateSync } = await import('node:zlib')
+  const { createHash } = await import('node:crypto')
+  const kit = await loadKit()
+  const dir = mkdtempSync(path.join(os.tmpdir(), 'af-kit-'))
+  try {
+    const files = kit.generateSteamKit(dir)
+    const at = (f) => readFileSync(path.join(dir, f))
+    // Lector de PNG propio, para no fiarse del que las escribe.
+    const pngOf = (f) => {
+      const b = at(f)
+      const [w, h] = [b.readUInt32BE(16), b.readUInt32BE(20)]
+      const idat = []
+      for (let i = 8; i < b.length; i += 12 + b.readUInt32BE(i)) if (b.toString('latin1', i + 4, i + 8) === 'IDAT') idat.push(b.subarray(i + 8, i + 8 + b.readUInt32BE(i)))
+      const raw = inflateSync(Buffer.concat(idat))
+      const px = Buffer.alloc(w * h * 4)
+      for (let y = 0; y < h; y++) for (let x = 0; x < w * 4; x++) px[y * w * 4 + x] = raw[y * (w * 4 + 1) + 1 + x] + (raw[y * (w * 4 + 1)] === 2 && y > 0 ? px[(y - 1) * w * 4 + x] : 0)
+      return { w, h, px, ok: b.readUInt32BE(0) === 0x89504e47 && b[25] === 6 && raw.length === (w * 4 + 1) * h }
+    }
+    const api = m.ACHIEVEMENT_IDS.map((id) => m.STEAM_ACHIEVEMENTS[id])
+    const names = files.map((f) => f.file)
+    check('65 logros en color y en gris, 5 emoticonos en dos tamaños, 3 fondos, los textos y la guía', files.length === 145 && new Set(names).size === 145
+      && api.every((a) => names.includes(`achievements/${a}_ACHIEVED.png`) && names.includes(`achievements/${a}_UNACHIEVED.png`)) && names.includes('achievements.csv') && names.includes('LEEME.md')
+      && files.every((f) => at(f.file).length === f.bytes), names.length)
+    const on = api.map((a) => pngOf(`achievements/${a}_ACHIEVED.png`))
+    const off = api.map((a) => pngOf(`achievements/${a}_UNACHIEVED.png`))
+    const every = (p, fn) => { for (let i = 0; i < p.px.length; i += 4) if (!fn(p.px[i], p.px[i + 1], p.px[i + 2], p.px[i + 3])) return false; return true }
+    check('los iconos miden 256 × 256 y no tienen huecos transparentes', [...on, ...off].every((p) => p.ok && p.w === 256 && p.h === 256 && every(p, (r, g, b, a) => a === 255)))
+    check('el bloqueado es gris de verdad y el conseguido tiene color', off.every((p) => every(p, (r, g, b) => r === g && g === b)) && on.every((p) => !every(p, (r, g, b) => Math.abs(r - b) < 40)))
+    check('el bloqueado es el mismo dibujo, más apagado', on.every((p, k) => {
+      let [sum, light, dark] = [0, 0, 0]
+      for (let i = 0; i < p.px.length; i += 4 * 97) { const y = 0.299 * p.px[i] + 0.587 * p.px[i + 1] + 0.114 * p.px[i + 2]; sum += Math.abs(y * 0.78 + 8 - off[k].px[i]); light += y; dark += off[k].px[i] }
+      return sum / (p.px.length / 388) < 4 && dark < light
+    }))
+    const print = (p) => createHash('sha1').update(p.px).digest('hex')
+    check('ningún logro repite dibujo', new Set(on.map(print)).size === 65)
+    // Dos distintos de verdad: que cambie al menos una décima parte de la imagen entre cualquiera de ellos.
+    const far = (a, b) => { let n = 0; for (let i = 0; i < a.px.length; i += 4 * 61) if (Math.abs(a.px[i] - b.px[i]) + Math.abs(a.px[i + 1] - b.px[i + 1]) + Math.abs(a.px[i + 2] - b.px[i + 2]) > 60) n++; return n / (a.px.length / 244) }
+    let near = 1
+    for (let i = 0; i < 65; i++) for (let j = i + 1; j < 65; j++) near = Math.min(near, far(on[i], on[j]))
+    check('y se distinguen a simple vista', near > 0.1, near.toFixed(2))
+
+    const emotes = names.filter((f) => f.startsWith('emoticons/')).map((f) => [f, pngOf(f)])
+    check('los emoticonos salen a 18 y 54 px, con el fondo transparente y el dibujo lleno', emotes.length === 10 && emotes.every(([f, p]) => {
+      const size = Number(/_(\d+)\.png$/.exec(f)[1])
+      let solid = 0
+      for (let i = 3; i < p.px.length; i += 4) if (p.px[i] > 200) solid++
+      const corner = (x, y) => p.px[(y * size + x) * 4 + 3]
+      return p.ok && p.w === size && p.h === size && [18, 54].includes(size) && Math.max(corner(0, 0), corner(size - 1, 0), corner(size - 1, size - 1)) === 0 && solid / (size * size) > 0.45 && solid / (size * size) < 0.95
+    }))
+    check('con nombres que Steam admite', emotes.every(([f]) => /^emoticons\/[A-Za-z0-9_]+_(18|54)\.png$/.test(f)))
+    const jpgs = names.filter((f) => f.startsWith('backgrounds/'))
+    check('los fondos son JPG de 1920 × 1080 y pesan menos de 350 KB', jpgs.length === 3 && jpgs.every((f) => {
+      const b = at(f)
+      const sof = b.indexOf(Buffer.from([0xff, 0xc0]))
+      return b.readUInt16BE(0) === 0xffd8 && b.readUInt16BE(b.length - 2) === 0xffd9 && b.readUInt16BE(sof + 5) === 1080 && b.readUInt16BE(sof + 7) === 1920 && b.length < 350_000 && b.length > 150_000
+    }), jpgs.map((f) => at(f).length).join(' '))
+    const back = kit.withSoftCanvas(() => kit.profile('fern_falls'))
+    const lum = (x, y) => { const o = (y * back.width + x) * 4; return back.data[o] + back.data[o + 1] + back.data[o + 2] }
+    check('y se apagan hasta el negro por los lados y por abajo', back.width === 480 && back.height === 270 && Array.from({ length: 270 }, (_, y) => Math.max(lum(0, y), lum(479, y))).every((v) => v < 45) && Array.from({ length: 480 }, (_, x) => lum(x, 269)).every((v) => v < 24) && lum(240, 60) > 120)
+
+    // Los textos para copiar en Steamworks: una fila por logro y los cinco idiomas.
+    const rows = at('achievements.csv').toString('utf8').replace(/^\ufeff/, '').trim().split('\r\n').map((l) => [...l.matchAll(/("(?:[^"]|"")*"|[^,]*)(?:,|$)/g)].map((x) => x[1].replace(/^"|"$/g, '').replaceAll('""', '"')).slice(0, 14))
+    check('el CSV trae los 65 logros con su nombre y su texto en los cinco idiomas', rows.length === 66 && rows[0].slice(4).join() === ['spanish', 'english', 'brazilian', 'french', 'german'].flatMap((l) => [`${l}_name`, `${l}_description`]).join()
+      && m.ACHIEVEMENT_IDS.every((id, i) => { const r = rows[i + 1]; return r[0] === api[i] && r[3] === String(m.achievementNeed(id)) && m.LOCALES.every((l, k) => r[4 + k * 2] === m.tIn(l, `ach.${id}.name`) && r[5 + k * 2] === m.tIn(l, `ach.${id}.text`)) }))
+    const guide = at('LEEME.md').toString('utf8')
+    check('la guía nombra los emoticonos, los fondos y cómo volver a generarlo', emotes.every(([f]) => guide.includes(`:${/\/(.*)_\d+\.png$/.exec(f)[1]}:`)) && jpgs.every((f) => guide.includes(path.basename(f))) && guide.includes('npm run steam:kit') && !guide.includes('undefined'))
+    const again = kit.withSoftCanvas(() => kit.pixelsOf(kit.achievementPicture('first_rescue').p.canvas()))
+    check('volver a dibujar da la misma imagen', Array.from({ length: 128 }, (_, i) => (i * 128 + i) * 4).every((o) => { const j = (((o / 4 / 129) | 0) * 2 * 256 + ((o / 4 / 129) | 0) * 2) * 4; return again.data[o] === on[0].px[j] && again.data[o + 1] === on[0].px[j + 1] }))
+    check('y no deja un navegador de mentira detrás', globalThis.document === undefined && globalThis.ImageData === undefined)
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+  const pkg = JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf8'))
+  check('hay un comando para generarlo, y ni el kit ni su carpeta van en el instalador', pkg.scripts['steam:kit'] === 'node scripts/steam-kit.mjs' && readFileSync(path.join(root, '.gitignore'), 'utf8').split('\n').includes('dist-steam-kit') && !JSON.stringify(pkg.build?.files ?? []).includes('steam-kit') && !JSON.stringify(pkg.build?.files ?? []).includes('scripts'))
+}
+
 if (section('8. Textos con clave numérica o de catálogo (5 idiomas)')) {
   const upTo = (n, f) => Array.from({ length: n }, (_, i) => f(i + 1))
   const families = {
