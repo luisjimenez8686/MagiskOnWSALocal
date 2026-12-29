@@ -1,17 +1,21 @@
-import { CREW_STAGE as CS, MINE, RELAY, ROOTS, SUNKEN, VAULT } from '../config'
+import type { Command } from '../Command'
+import { COMMAND, CREW_STAGE as CS, MINE, RELAY, ROOTS, SUNKEN, VAULT } from '../config'
 import { SPECIALIST_IDS, type SpecialistId } from '../SpecialistSystem'
 import { mulberry } from './AtlasSystem'
-import type { MineVault } from './Depths'
+import { bare, rootShown, type MineVault } from './Depths'
 import { CrewMember, type CrewMove } from './CrewStage'
-import { act, byDepth, stride } from './Hands'
-import { colOf, floorRow, mineIndex, rowOf, topRow, type MineField } from './Mine'
+import { act, byDepth, stride, turn } from './Hands'
+import { drop, Helm, spring, type HelmRoom } from './Helm'
+import { colAt, colOf, floorRow, mineIndex, rowOf, topRow, type MineField } from './Mine'
+import type { MineUse } from './MineVisit'
 
 /**
  * El equipo bajo tierra: dos pican en el frente, alguien palea hacia la vagoneta, otro la lleva hasta el ascensor, y los
  * demás entiban, cuelgan antorchas, limpian huesos, dibujan, hacen fotos o descansan. Se relevan: nadie pica todo el
- * rato. A diferencia de la superficie, aquí el trabajo es de verdad: cada golpe de pico cuenta.
+ * rato. A diferencia de la superficie, aquí el trabajo es de verdad: cada golpe de pico cuenta. A uno de ellos lo puede
+ * llevar el jugador (`helm`): anda, salta, pica donde quiera y cambia de nivel; los demás siguen a lo suyo.
  */
-type Task = 'none' | 'dig' | 'shovel' | 'cart' | 'torch' | 'frame' | 'brush' | 'spare' | 'board' | 'ride' | 'crack' | 'fossil' | 'root' | 'rest'
+type Task = 'none' | 'dig' | 'shovel' | 'cart' | 'torch' | 'frame' | 'brush' | 'spare' | 'board' | 'ride' | 'crack' | 'fossil' | 'root' | 'rest' | 'helm'
 
 /** Lo que la visita (`MineVisit`) le cuenta al equipo y lo que el equipo hace en ella. */
 export interface MineSite {
@@ -46,6 +50,24 @@ export interface MineSite {
   ram(power: number): void
   tend(dt: number): void
   pluck(root: number): void
+  /** El jugador lleva a alguien aquí abajo (null si no), y lo que ha hecho con la herramienta: vale lo que un clic. */
+  readonly command: Command | null
+  handle(use: MineUse, tile: number, x: number, y: number): void
+  /** Sube o baja un nivel (o a la superficie). */
+  shift(by: 1 | -1): void
+  /** ¿Hace falta una antorcha en esa columna? */
+  dark(c: number): boolean
+}
+
+/** Lo que tiene a mano quien va al mando. */
+export interface MineReach {
+  use: MineUse | null
+  tile: number
+  /** Dónde está, en px de la mina. */
+  x: number
+  y: number
+  /** Está junto al ascensor: arriba y abajo cambian de nivel. */
+  lift: boolean
 }
 
 export interface MineCart {
@@ -105,6 +127,12 @@ export class MineCrew {
   readonly members: readonly CrewMember[] = this.hands.map((h) => h.m)
   readonly depth: CrewMember[] = [...this.members]
   private readonly rng = mulberry(0x3d1b)
+  private readonly helm = new Helm()
+  private readonly room: HelmRoom = { lo: 0, hi: 0, top: COMMAND.walk, jump: COMMAND.low, gravity: COMMAND.gravity }
+  /** Lo que alcanza ahora mismo quien va al mando. */
+  readonly reach: MineReach = { use: null, tile: -1, x: 0, y: 0, lift: false }
+  /** Está dando un golpe (o colgando una antorcha): se acaba aunque se suelte la tecla. */
+  private busy = false
 
   private hand(id: SpecialistId): Hand | undefined {
     return this.hands.find((h) => h.m.id === id)
@@ -163,7 +191,7 @@ export class MineCrew {
 
   /** Alegría de todos por un gran hallazgo. */
   cheer(seconds: number): void {
-    for (const h of this.hands) if (h.arrived && h.task !== 'ride' && h.task !== 'board') h.glad = seconds
+    for (const h of this.hands) if (h.arrived && h.task !== 'ride' && h.task !== 'board' && h.task !== 'helm') h.glad = seconds
   }
 
   /** Cambio de planes para todos (al puesto de relevo, o de vuelta al tajo). */
@@ -213,13 +241,22 @@ export class MineCrew {
       if (m.spin > 0) m.spin = Math.max(0, m.spin - dt)
       m.clock += dt
       if (h.rest > 0) h.rest -= dt
+      const led = s.command?.who === m.id
+      if (!led || h.task === 'ride' || h.task === 'board') drop(m, dt)
       if (h.task === 'ride') continue
+      if (led) h.glad = 0
       if (h.glad > 0) {
         h.glad -= dt
         act(m, h.glad > 0 ? 'cheer' : 'idle')
         continue
       }
       if (s.gathering && h.task !== 'board') this.toCage(h)
+      if (led && s.command && h.task !== 'board') {
+        this.steer(h, s, f, s.command, dt)
+        continue
+      }
+      // Ya no lo lleva nadie: vuelve a lo suyo.
+      if (h.task === 'helm') this.free(h)
       if (h.lag > 0) {
         h.lag -= dt
         continue
@@ -229,6 +266,170 @@ export class MineCrew {
       else if (stride(h, dt)) this.work(h, s, f, dt)
     }
     byDepth(this.depth)
+  }
+
+  // ---------------------------------------------------------------- con el jugador al mando
+
+  private free(h: Hand): void {
+    h.task = 'none'
+    h.tile = -1
+    h.arrived = false
+    h.lag = 0.4
+    this.idle(h)
+  }
+
+  /** Nada a mano. */
+  private idle(h: Hand): void {
+    if (h.tile >= 0 && h.task !== 'dig') h.tile = -1
+    this.busy = false
+    this.reach.use = null
+    this.reach.lift = false
+  }
+
+  /** Quien lleva el jugador: anda, salta, usa la herramienta con lo que tenga delante y toma el ascensor. */
+  private steer(h: Hand, s: MineSite, f: MineField, k: Command, dt: number): void {
+    const m = h.m
+    const g = s.gallery
+    if (h.task !== 'helm') {
+      h.task = 'helm'
+      h.lag = h.rest = 0
+      this.idle(h)
+      this.helm.begin(m)
+    }
+    const r = this.room
+    r.lo = (f.west[g] ?? 0) * T - T / 2 + COMMAND.wall
+    r.hi = (f.east[g] ?? 0) * T + T / 2 - COMMAND.wall
+    // Donde se ha abierto el techo hay sitio para saltar de verdad.
+    spring(r, f.open(colAt(m.x), topRow(g) - 1) ? 'land' : 'roof')
+    const lane = this.busy ? -1 : 0
+    m.z += Math.max(-CS.depthSpeed * dt, Math.min(CS.depthSpeed * dt, lane - m.z))
+    const reach = this.reach
+    reach.lift = Math.abs(m.x) <= MINE.lift.halfW
+    if (reach.lift && !this.busy) {
+      if (k.tap('up')) s.shift(-1)
+      else if (k.tap('down')) s.shift(1)
+      if (s.gathering) return
+    }
+    if (!this.busy) this.look(h, s, f, k)
+    // Con el pico en alto no se anda; en cuanto se pide andar y ya ha caído el golpe, se deja.
+    this.helm.move(m, dt, this.busy ? 0 : k.dir, !this.busy && k.tap('jump'), r)
+    // Una antorcha gasta madera: hace falta pedirla, no basta con seguir pulsando después de picar.
+    if (!this.busy && this.helm.steady && reach.use !== null && (reach.use === 'wall' ? k.tap('use') : k.has('use'))) {
+      this.busy = true
+      h.tile = reach.tile
+      if (Math.abs(reach.x - m.x) > 6) turn(m, reach.x > m.x ? 1 : -1)
+      act(m, this.grip(g))
+      m.span = COMMAND.torch
+      m.clock = reach.use === 'wall' ? 0 : MINE.swing.secs * COMMAND.from
+    }
+    if (!this.busy) {
+      this.helm.pose(m, 'idle', false)
+      return
+    }
+    m.speed = 0
+    if (reach.use === 'wall') {
+      if (m.clock < COMMAND.torch) return
+      s.handle('wall', reach.tile, reach.x, reach.y)
+      this.busy = false
+      return
+    }
+    const { secs, hit } = MINE.swing
+    // La misma animación de los demás, con más brío.
+    const was = m.clock - dt
+    m.clock += dt * (secs / COMMAND.swing - 1)
+    const lap = (t: number): number => Math.floor(t / secs - hit)
+    if (lap(m.clock) > lap(was)) {
+      if (reach.use !== null) s.handle(reach.use, reach.tile, reach.x, reach.y)
+      this.aside(h)
+      // Si queda algo que picar desde ahí, sigue sin perder el compás.
+      if (!this.look(h, s, f, k) || this.atWall) this.busy = false
+      else {
+        h.tile = reach.tile
+        m.move = this.grip(g)
+      }
+      return
+    }
+    // Entre un golpe y el siguiente se puede parar.
+    const u = (m.clock / secs) % 1
+    if (u > hit + 0.12 ? k.dir !== 0 || !k.has('use') : u < COMMAND.from && k.dir !== 0) this.busy = false
+  }
+
+  /** Dos picando y quien va al mando no caben en el mismo frente: el que menos tenga por delante le deja el sitio. */
+  private aside(h: Hand): void {
+    let n = 0
+    let out: Hand | null = null
+    for (const q of this.hands) {
+      if (q === h || q.m.aboard || q.task !== 'dig' || Math.abs(q.m.x - h.m.x) > 90) continue
+      n++
+      if (out === null || q.left < out.left) out = q
+    }
+    if (n > 1 && out) this.tire(out)
+  }
+
+  /** ¿Va a picar el jugador en el mismo frente? */
+  private crowded(x: number): boolean {
+    for (const q of this.hands) if (q.task === 'helm' && this.busy && Math.abs(q.m.x - x) < 90) return true
+    return false
+  }
+
+  private spot(use: MineUse, tile: number, x: number, y: number): true {
+    const R = this.reach
+    R.use = use
+    R.tile = tile
+    R.x = x
+    R.y = y
+    return true
+  }
+
+  private rock(f: MineField, g: number, c: number, r: number): boolean {
+    if (Math.abs(c) > MINE.half || c < (f.west[g] ?? 0) - 1 || c > (f.east[g] ?? 0) + 1 || !f.exposed(c, r)) return false
+    return this.spot('rock', mineIndex(c, r), c * T, r * T + T / 2)
+  }
+
+  private root(f: MineField, g: number, x: number): boolean {
+    for (let i = 0; i < f.depths.roots.length; i++) {
+      const q = f.depths.roots[i]
+      if (q && q.gallery === g && Math.abs(q.c * T - x) <= COMMAND.near.root && rootShown(f, i)) return this.spot('root', i, q.c * T, topRow(g) * T + 10)
+    }
+    return false
+  }
+
+  /** Busca lo que tiene a mano: la losa, un fósil, la roca de delante (arriba, el techo; abajo, el suelo), una raíz o un tramo a oscuras. */
+  private look(h: Hand, s: MineSite, f: MineField, k: Command): boolean {
+    const x = h.m.x
+    const g = s.gallery
+    this.reach.use = null
+    this.reach.tile = -1
+    const v = f.depths.vault
+    if (v.gallery === g && !f.isle.vault.open && bare(f, v) && Math.abs(this.mid(v) - x) <= (v.w * T) / 2 + COMMAND.near.vault) return this.spot('vault', 0, this.mid(v), floorRow(g) * T - 38)
+    const q = f.depths.lakes[s.fossil]
+    if (q && Math.abs(this.mid(q) - x) <= COMMAND.near.lake) return this.spot('lake', s.fossil, this.mid(q), floorRow(g) * T - 30)
+    const ahead = colAt(x + h.m.face * P.under)
+    const up = topRow(g) - 1
+    const low = floorRow(g)
+    const lift = this.reach.lift
+    if (!lift && k.has('up') && (this.root(f, g, x) || this.rock(f, g, ahead, up))) return true
+    if (!lift && k.has('down') && this.rock(f, g, ahead, low)) return true
+    // La pared del tajo, de arriba abajo.
+    const face = h.m.face === 1 ? (f.east[g] ?? 0) + 1 : (f.west[g] ?? 0) - 1
+    if (Math.abs(face * T - x) - T / 2 <= COMMAND.reach) for (let n = 0; n < MINE.tall; n++) if (this.rock(f, g, face, topRow(g) + n)) return true
+    // Algo que brilla en el techo o en el suelo.
+    for (let c = ahead - 1; c <= ahead + 1; c++) for (let n = 0; n < 2; n++) {
+      const r = n === 0 ? up : low
+      if (Math.abs(c) <= MINE.half && (f.what[mineIndex(c, r)] ?? 0) !== 0 && this.rock(f, g, c, r)) return true
+    }
+    if (this.root(f, g, x)) return true
+    return !lift && s.dark(ahead) && this.spot('wall', mineIndex(ahead, topRow(g) + 1), ahead * T, (topRow(g) + 1.5) * T)
+  }
+
+  private get atWall(): boolean {
+    return this.reach.use === 'wall'
+  }
+
+  /** Cómo coge la herramienta para lo que tiene a mano. */
+  private grip(g: number): CrewMove {
+    const { use, tile } = this.reach
+    return use === 'wall' ? 'light' : use === 'root' || (use === 'rock' && rowOf(tile) <= topRow(g)) ? 'hew' : 'dig'
   }
 
   // ---------------------------------------------------------------- qué hacer
@@ -294,7 +495,7 @@ export class MineCrew {
         return
       }
     }
-    const need = s.marks.length > 0 ? MINE.diggersBusy : MINE.diggers
+    const need = s.marks.length > 0 ? MINE.diggersBusy : this.crowded(this.face(s, f)) ? MINE.diggers - 1 : MINE.diggers
     if (digging < need && (h.rest <= 0 || digging === 0) && this.aim(h, s, f)) {
       h.task = 'dig'
       h.left = this.range(MINE.shift)
@@ -332,6 +533,7 @@ export class MineCrew {
     this.spare(h, s, f)
   }
 
+  /** x del centro de un tramo. */
   private mid(q: { readonly c: number; readonly w: number } | undefined): number {
     return q ? (q.c + q.w / 2 - 0.5) * T : 0
   }
@@ -432,7 +634,7 @@ export class MineCrew {
   }
 
   private taken(i: number, h: Hand): boolean {
-    for (const q of this.hands) if (q !== h && q.task === 'dig' && q.tile === i) return true
+    for (const q of this.hands) if (q !== h && (q.task === 'dig' || (q.task === 'helm' && this.busy)) && q.tile === i) return true
     return false
   }
 
@@ -465,6 +667,7 @@ export class MineCrew {
     h.lag = this.rng() * 1.2
     h.arrived = false
     h.glad = 0
+    this.idle(h)
   }
 
   // ---------------------------------------------------------------- hacerlo

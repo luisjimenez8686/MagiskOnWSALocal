@@ -15,7 +15,7 @@ import { isWorkIcon, WORK_ICONS, type WorkIconId } from './workIcons'
  */
 export type IconId =
   | `relic_${RelicId}` | `drone_${DroneMode}` | 'overcharge' | 'repairkit' | 'turret' | 'vehicle'
-  | 'map' | 'team' | 'park' | 'lab' | 'album' | 'settings' | 'tablet'
+  | 'gamepad' | 'map' | 'team' | 'park' | 'lab' | 'album' | 'settings' | 'tablet'
   | 'funds' | 'dna' | 'egg' | 'leader' | 'timer' | 'flame' | 'expedition' | 'rotate'
   | 'stamp' | 'crest' | 'tag'
   | 'lock_closed' | 'lock_open' | 'camera' | 'fence' | 'trophy' | 'card'
@@ -724,6 +724,18 @@ const DRAW: Readonly<Record<Exclude<IconId, FindIcon | WorkIconId | MineIconId |
     oval(ctx, 8, 8, 3, 3, '#0ea5e9')
     oval(ctx, 8, 8, 1, 1, '#0b1210')
     px(ctx, 7, 7, '#ffffff')
+  },
+  gamepad: (ctx) => {
+    // Mando: cruceta a un lado y dos botones al otro.
+    ooval(ctx, 4, 9, 3, 4, '#5b6b86')
+    ooval(ctx, 12, 9, 3, 4, '#5b6b86')
+    orect(ctx, 4, 5, 9, 6, '#7186a6')
+    fill(ctx, 2, 7, 13, 3, '#7186a6')
+    fill(ctx, 4, 5, 9, 1, '#a9bbd4')
+    fill(ctx, 3, 7, 5, 1, O)
+    fill(ctx, 5, 6, 1, 3, O)
+    fill(ctx, 11, 6, 2, 2, '#fbbf24')
+    fill(ctx, 9, 8, 2, 2, '#5eead4')
   },
   briefcase: (ctx) => {
     orect(ctx, 6, 2, 5, 3, '#a16207')

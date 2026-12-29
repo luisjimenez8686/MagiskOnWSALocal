@@ -1,4 +1,4 @@
-import { ATTACK, STALK, TRUST } from './config'
+import { ATTACK, COMMAND, STALK, TRUST } from './config'
 import { Standoff, type AttackPlan } from './Standoff'
 import type { Rng } from './types'
 import { TRUST_OF, type SpeciesId, type Trust } from './speciesCatalog'
@@ -37,6 +37,8 @@ export type StalkBeat =
   | 'sniff' | 'look'
   /** Nadie se ha movido, o se ha partido una rama. */
   | 'safe' | 'snap'
+  /** Con el jugador al mando: ha aguantado quieto, que vale lo mismo que dar la orden. */
+  | 'still'
   /** Hay bastante anotado: empieza lo que se vino a ver. Los ha descubierto. */
   | 'study' | 'spotted'
   /** (De cerca) Se arrima a curiosear. */
@@ -114,6 +116,9 @@ export class Stalk {
   snaps = 0
   shots = 0
   private shotCd = 0
+  /** Con el jugador al mando, si se está moviendo quien lleva (null: nadie al mando). Y desde qué momento de la mirada se le vuelve a oír. */
+  noise: boolean | null = null
+  private ear = 0
   /** De −1 (de cara: no los huele) a 1 (les da por la espalda: los delata). */
   wind = 0
   private windGoal = 0
@@ -340,6 +345,7 @@ export class Stalk {
     this.moodT = 0
     this.moodFor = this.between(range)
     this.pending = mood === 'look'
+    this.ear = STALK.reflex * (this.trust === 'elusive' ? COMMAND.shy : 1)
   }
 
   /** El viento va cambiando despacio: puede acabar delatándolos. */
@@ -407,26 +413,55 @@ export class Stalk {
       if (this.frozen > 0) this.pending = false
       return 'look'
     }
-    // Mira: pasado un momento se sabe si alguien se ha movido.
-    if (this.pending && this.moodT >= STALK.reflex) {
-      this.pending = false
-      if (this.rng() >= this.chance(hidden, skill)) {
-        this.snaps++
-        this.snapT = 0
-        this.alarm += this.between(STALK.alarm.snap)
-        if (this.alarm >= 1) {
-          this.alarm = 1
-          return 'spotted'
-        }
-        // Sospecha: se queda mirando un rato más.
-        this.moodFor += STALK.mood.doubt
-        return 'snap'
+    // Con el jugador al mando no hay suerte que valga: hay que estarse quieto hasta que baje la cabeza.
+    if (this.noise !== null && this.moodT >= this.ear) {
+      if (this.noise) {
+        this.pending = false
+        this.ear = this.moodT + STALK.reflex
+        return this.crack()
       }
+      if (this.pending) {
+        this.pending = false
+        this.obey()
+        return 'still'
+      }
+    }
+    // Mira: pasado un momento se sabe si alguien se ha movido.
+    if (this.noise === null && this.pending && this.moodT >= STALK.reflex) {
+      this.pending = false
+      if (this.rng() >= this.chance(hidden, skill)) return this.crack()
       this.frozen = Math.max(this.frozen, this.moodFor - this.moodT)
       return 'safe'
     }
     if (this.moodT >= this.moodFor) this.settle('feed', STALK.mood.feed)
     return 'none'
+  }
+
+  /** Una rama partida. */
+  private crack(): 'spotted' | 'snap' {
+    this.snaps++
+    this.snapT = 0
+    this.alarm += this.between(STALK.alarm.snap)
+    if (this.alarm >= 1) {
+      this.alarm = 1
+      return 'spotted'
+    }
+    // Sospecha: se queda mirando un rato más.
+    this.moodFor += STALK.mood.doubt
+    return 'snap'
+  }
+
+  /** Todos quietos: da tiempo a fijarse en algo más y el animal se calma. */
+  private obey(): void {
+    this.stills++
+    this.frozen = this.mood === 'sniff' ? this.moodFor - this.moodT + STALK.mood.look[1] : this.moodFor - this.moodT
+    this.study = Math.min(1, this.study + STALK.still.study)
+    this.alarm = Math.max(0, this.alarm - STALK.still.alarm)
+  }
+
+  /** ¿Queda carrete (y tiempo) para otra foto a escondidas, o le apetece otro bocado? */
+  get handy(): boolean {
+    return this.phase === 'watch' && this.mood === 'feed' && this.shotCd <= 0 && this.study < 1 && (this.open || this.shots < STALK.shot.max)
   }
 
   /**
@@ -448,10 +483,7 @@ export class Stalk {
     if (this.mood !== 'feed') {
       if (this.frozen > 0 || (this.mood === 'look' && !this.pending)) return 'hush'
       this.pending = false
-      this.stills++
-      this.frozen = this.mood === 'sniff' ? this.moodFor - this.moodT + STALK.mood.look[1] : this.moodFor - this.moodT
-      this.study = Math.min(1, this.study + STALK.still.study)
-      this.alarm = Math.max(0, this.alarm - STALK.still.alarm)
+      this.obey()
       return 'still'
     }
     if (this.shotCd > 0 || this.shots >= STALK.shot.max) return 'hush'

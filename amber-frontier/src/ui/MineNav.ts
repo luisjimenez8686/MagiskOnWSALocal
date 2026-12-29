@@ -4,6 +4,7 @@ import type { GameWorld } from '../game/GameWorld'
 import { levelText } from '../game/world/Levels'
 import { t } from '../i18n'
 import { MINE_BAR_H, MINE_BAR_W, paintMineBar } from '../render/mine/MineMap'
+import { CommandButton } from './commandButton'
 import { button, el, setDisabled, setText, tip } from './dom'
 import { holdArrow } from './holdArrow'
 import { LevelDial } from './LevelDial'
@@ -24,6 +25,7 @@ export class MineNav {
   private readonly next: HTMLButtonElement
   private readonly home: HTMLButtonElement
   private readonly exit: HTMLButtonElement
+  private readonly command: CommandButton
   private readonly track: HTMLDivElement
   private readonly map: HTMLCanvasElement
   private readonly thumb: HTMLDivElement
@@ -60,7 +62,8 @@ export class MineNav {
       if (v.leaving) v.travel(v.gallery)
       else v.leave()
     }, 'lift_up', 'hud-btn')
-    this.root.append(...this.dial.parts, this.time, this.home, this.prev, this.track, this.next, this.exit)
+    this.command = new CommandButton(world)
+    this.root.append(this.command.node, ...this.dial.parts, this.time, this.home, this.prev, this.track, this.next, this.exit)
     this.root.addEventListener('wheel', (e) => {
       e.preventDefault()
       step(e.deltaY + e.deltaX > 0 ? 1 : -1)
@@ -78,6 +81,7 @@ export class MineNav {
     tip(this.next, t('ui.isle.next'))
     tip(this.track, t('ui.mine.track'))
     tip(this.home, t('ui.isle.home'))
+    this.command.relabel()
   }
 
   /** Cada fotograma: el tramo que se mira y el tajo. */
@@ -96,6 +100,7 @@ export class MineNav {
     const show = w.mineShown && !w.settings.meeting && f !== null
     this.root.classList.toggle('hidden', !show)
     if (!show) return
+    this.command.update()
     const busy = v.phase !== 'work' && v.phase !== 'gather'
     const level = v.level
     const name = level === 0 ? t('level.surface') : t('level.name', { n: levelText(level) })

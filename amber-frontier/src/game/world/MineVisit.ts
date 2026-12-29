@@ -1,9 +1,10 @@
-import { MINE, RELAY, ROOTS, SUNKEN, VAULT } from '../config'
+import type { Command } from '../Command'
+import { COMMAND, MINE, RELAY, ROOTS, SUNKEN, VAULT } from '../config'
 import type { SkeletonId } from '../sanctuary/Lab'
 import type { SpecialistId } from '../SpecialistSystem'
 import type { SpeciesId } from '../speciesCatalog'
 import type { PlayableBiomeId } from './biomes'
-import type { CrewStage } from './CrewStage'
+import type { CrewMember, CrewStage } from './CrewStage'
 import { bare, canCrack, linked, rootShown, type MineVault, type VaultPrize } from './Depths'
 import { mineLevel } from './Levels'
 import { MineCrew, type MineCart, type MineSite } from './MineCrew'
@@ -36,6 +37,8 @@ export type MineEvent =
   | { type: 'root'; x: number; y: number; seeds: number }
   | { type: 'relay'; stage: 'rest' | 'back' }
   | { type: 'lift'; stage: 'start' | 'stop' }
+  // Con el jugador al mando: pide una antorcha (cuesta madera), da con una losa que aún no pueden abrir o quiere bajar a donde no llega el pozo.
+  | { type: 'helm'; what: 'torch' | 'hard' | 'deep'; tile: number; x: number; y: number }
 
 /** Lo que se puede hacer con el ratón en un punto: picar, colgar una antorcha, dar a la losa, sacar un fósil o recoger semillas. */
 export type MineUse = 'rock' | 'wall' | 'vault' | 'lake' | 'root'
@@ -72,6 +75,8 @@ export class MineVisit implements MineSite {
   readonly marks: number[] = []
   /** La ha pedido el jugador: se quedan hasta que diga (o hasta que lleve un buen rato sin tocar nada). */
   manual = false
+  /** El jugador lleva a alguien aquí abajo (lo pone `GameWorld`). */
+  command: Command | null = null
   /** s dentro, s desde que llegaron a este nivel, s en esta fase y s que faltan para subir solos. */
   time = 0
   here = 0
@@ -473,13 +478,23 @@ export class MineVisit implements MineSite {
     const F = MINE.view.front
     let x = -this.mouthX
     const v = this.crack
-    if (this.phase === 'work' && this.resting > 0 && this.crew.lounging) x = RELAY.at - this.width / 2
+    const led = this.phase === 'work' ? this.led : null
+    // Con el jugador al mando, la vista va con esa persona, y solo cuando se acerca a un lado.
+    if (led) x = Math.max(led.x - this.width * COMMAND.view[1], Math.min(led.x - this.width * COMMAND.view[0], this.view.x))
+    else if (this.phase === 'work' && this.resting > 0 && this.crew.lounging) x = RELAY.at - this.width / 2
     // Con la losa a medio abrir, la vista está con quienes golpean.
     else if (this.phase === 'work' && v && this.crew.ramming) x = (v.c + v.w / 2 - 0.5) * T - this.width * (v.c > 0 ? 0.55 : 0.45)
     else if (this.phase === 'work' || (this.phase === 'gather' && this.to >= 0)) x = this.faceX - this.width * (this.side === 1 ? F : 1 - F)
     else if (this.phase === 'ride' && this.to >= 0 && this.view.y > 60) x = this.stationX
     this.view.update(dt, x, this.width)
     this.view.y = this.phase === 'work' || this.phase === 'gather' ? floorY(this.gallery) : this.liftY
+  }
+
+  /** La persona que lleva el jugador. */
+  private get led(): CrewMember | null {
+    const who = this.command?.who
+    if (who) for (const m of this.crew.members) if (m.id === who && !m.aboard) return m
+    return null
   }
 
   /** Bajando, la vista ya se va hacia el lado en el que se va a trabajar. */
@@ -553,9 +568,11 @@ export class MineVisit implements MineSite {
       if (back >= 0 && back !== this.gallery) this.gather(back)
       return
     }
-    // El camino de vuelta también cuenta.
-    this.left -= dt
-    if (this.left <= Math.min(24, Math.abs(this.faceX) / 60)) {
+    // El camino de vuelta también cuenta. Con el jugador al mando nadie recoge ni cambia de galería por su cuenta.
+    const led = this.command !== null
+    if (led) this.moving = 0
+    else this.left -= dt
+    if (!led && this.left <= Math.min(24, Math.abs(this.faceX) / 60)) {
       if (this.shelter) this.relieve()
       else this.gather(-1)
       return
@@ -571,7 +588,7 @@ export class MineVisit implements MineSite {
     const done = this.side === 1 ? (f.east[g] ?? 0) >= MINE.half : (f.west[g] ?? 0) <= -MINE.half
     if (!done) return
     if (f.finished(g)) {
-      if (this.marks.length > 0) return
+      if (led || this.marks.length > 0) return
       const next = this.bestGallery(f)
       if (next !== g) this.gather(next)
       else this.gather(-1)
@@ -720,6 +737,35 @@ export class MineVisit implements MineSite {
 
   // ---------------------------------------------------------------- el jugador
 
+  /** Lo que hace quien va al mando con la herramienta: vale lo mismo que un clic en el mismo sitio. */
+  handle(use: MineUse, tile: number, x: number, y: number): void {
+    this.touch()
+    if (use === 'lake') this.salvage(tile)
+    else if (use === 'root') this.pluck(tile)
+    else if (use === 'wall') this.out.push({ type: 'helm', what: 'torch', tile, x, y })
+    else if (use === 'vault') {
+      if (this.crack) this.ram(MINE.click)
+      else this.out.push({ type: 'helm', what: 'hard', tile, x, y })
+    } else {
+      this.toward(tile)
+      this.strike(tile, MINE.click)
+    }
+  }
+
+  /** Quien va al mando toma el ascensor: un nivel arriba o abajo, o a la superficie. */
+  shift(by: 1 | -1): void {
+    const g = this.gallery + by
+    if (g < 0) this.leave()
+    else if (!this.travel(g)) this.out.push({ type: 'helm', what: 'deep', tile: 0, x: 0, y: floorY(this.gallery) - 40 })
+  }
+
+  /** ¿Está a oscuras ese tramo, y cabe una antorcha? */
+  dark(c: number): boolean {
+    const f = this.field
+    const r = topRow(this.gallery) + 1
+    return f !== null && Math.abs(c) > MINE.shaft && f.open(c, r) && !this.lit(c, this.gallery) && this.canLight(mineIndex(c, r))
+  }
+
   /** Qué hay en un punto de la mina: algo que recoger o abrir, roca que se puede picar, pared en la que colgar una antorcha o nada. */
   at(x: number, y: number): { tile: number; use: MineUse } | null {
     const f = this.field
@@ -771,15 +817,18 @@ export class MineVisit implements MineSite {
 
   private mark(i: number): void {
     this.marks.push(i)
-    // Si está al otro lado, se pasan al otro frente.
-    const c = colOf(i)
-    const f = this.field
-    if (f) {
-      if (c > (f.east[this.gallery] ?? 0)) this.flank(1)
-      else if (c < (f.west[this.gallery] ?? 0)) this.flank(-1)
-    }
+    this.toward(i)
     this.moving = 0
     this.crew.call()
+  }
+
+  /** Si lo que hay que picar está al otro lado, se pasan al otro frente. */
+  private toward(i: number): void {
+    const f = this.field
+    if (!f) return
+    const c = colOf(i)
+    if (c > (f.east[this.gallery] ?? 0)) this.flank(1)
+    else if (c < (f.west[this.gallery] ?? 0)) this.flank(-1)
   }
 
   private unmark(i: number): void {

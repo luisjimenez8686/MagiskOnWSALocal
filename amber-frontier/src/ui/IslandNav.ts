@@ -6,6 +6,7 @@ import { around, forkKey, ISLAND_LENGTH, mod } from '../game/world/Island'
 import { t } from '../i18n'
 import { iconImg, type IconId } from '../render/IconArt'
 import { ISLE_ICON, ISLE_MAP_H, ISLE_MAP_W, paintIslandMap } from '../render/IslandMap'
+import { CommandButton } from './commandButton'
 import { button, el, setText, tip } from './dom'
 import { FORK_ICON } from './forkPrompt'
 import { holdArrow } from './holdArrow'
@@ -21,6 +22,7 @@ export class IslandNav {
   private readonly prev: HTMLButtonElement
   private readonly next: HTMLButtonElement
   private readonly dial: LevelDial
+  private readonly command: CommandButton
   private readonly send: HTMLButtonElement
   private readonly home: HTMLButtonElement
   private readonly cancel: HTMLButtonElement
@@ -63,7 +65,8 @@ export class IslandNav {
     this.send = button('', () => world.orderHere(), 'vehicle', 'hud-btn')
     this.home = button('', () => world.view.home(world.width), 'team', 'hud-btn')
     this.dial = new LevelDial(() => world.orderSky(), () => world.orderMine())
-    this.root.append(...this.dial.parts, this.goal, this.cancel, this.send, this.home, this.prev, this.track, this.next)
+    this.command = new CommandButton(world)
+    this.root.append(this.command.node, ...this.dial.parts, this.goal, this.cancel, this.send, this.home, this.prev, this.track, this.next)
     this.root.addEventListener('wheel', (e) => {
       e.preventDefault()
       step(e.deltaY + e.deltaX > 0 ? 1 : -1)
@@ -83,6 +86,7 @@ export class IslandNav {
     tip(this.track, t('ui.isle.track'))
     tip(this.home, t('ui.isle.home'))
     tip(this.cancel, t('ui.isle.cancel'))
+    this.command.relabel()
     this.lastGoal = ''
   }
 
@@ -104,6 +108,7 @@ export class IslandNav {
     const show = w.mode === 'expedition' && !w.settings.meeting && !w.resting && !w.voyage.on && ex.raid === null && !w.mineShown && !w.skyShown
     this.root.classList.toggle('hidden', !show)
     if (!show) return
+    this.command.update()
     this.dial.set(0, t('level.surface'), w.canSky, w.canMine, t('ui.sky.send'), t('ui.mine.send'))
     const away = w.view.away
     this.root.classList.toggle('away', away)

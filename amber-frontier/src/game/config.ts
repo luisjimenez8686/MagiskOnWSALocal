@@ -1654,6 +1654,56 @@ export const CREW_STAGE = {
 } as const
 
 /**
+ * «Tomar el mando» (`Command.ts`): el juego va solo, y quien quiera lleva a una persona con el teclado un rato, en la mina o en
+ * un safari. No se gana ni más ni menos: un golpe vale lo que un clic y la foto, lo que la foto. A escala: 35 px = 1 m.
+ */
+export const COMMAND = {
+  /** s sin tocar una tecla hasta que vuelve sola a lo suyo, y s antes de eso en los que se avisa. */
+  idle: 20,
+  warn: 6,
+  /** s que se recuerda una pulsación: saltar o golpear un instante antes de poder también vale. */
+  buffer: 0.14,
+  /** Paso a pie (1,7 m/s) y agachado; lo que tarda en arrancar y en parar (px/s²) y cuántas veces más deprisa se da la vuelta. */
+  walk: 60,
+  sneak: 24,
+  accel: 300,
+  brake: 360,
+  turn: 2.2,
+  /** Salto: 9,8 m/s², 46 cm de alto; en una galería, lo que deja el techo; bajo el agua, más despacio y más alto. s de flexión al caer. */
+  gravity: 343,
+  jump: 16,
+  low: 7,
+  water: { gravity: 60, jump: 22 },
+  land: 0.16,
+  /** px/s a los que vuelve al suelo si se suelta el mando a medio salto. */
+  drop: 90,
+  /** En la mina: s entre golpe y golpe con la tecla pulsada, en qué momento de la vuelta empieza el primero, y a cuántos px se llega con el pico. */
+  swing: 1.2,
+  from: 0.3,
+  reach: 50,
+  /** Hasta dónde se arrima a la pared, a cuántos px del centro se llega a una losa, a un fósil o a una raíz, y s que se tarda en colgar una antorcha. */
+  wall: 24,
+  near: { vault: 40, lake: 40, root: 30 },
+  torch: 1.3,
+  /** La vista: entre qué partes del ancho se mueve quien va al mando sin que la cámara lo siga. */
+  view: [0.36, 0.62] as readonly [number, number],
+  /** En un safari: px que se puede adelantar a los demás y que se puede quedar atrás; px/s a partir de los que se oye y s que dura una seña. */
+  ahead: 40,
+  behind: 40,
+  loud: 6,
+  sign: 1.6,
+  /** Cada foto a mano, desde otro ángulo (px); lo cerca que hay que estar para ofrecer un bocado (px). */
+  angle: 22,
+  offer: 60,
+  /** s quieto con los que una manada que los ha visto se tranquiliza, s para pensárselo ante una carga y con una especie esquiva, parte del margen normal para quedarse quieto. */
+  hold: 0.6,
+  think: 0.5,
+  shy: 0.78,
+  /** s sin poder usarse (entre un animal y el siguiente) hasta que se suelta solo. */
+  grace: 1.5,
+} as const
+
+/**
  * Px por debajo del borde del suelo (`GROUND_Y`) en los que pisa quien va por el carril `z` (`CREW_STAGE.back`…`front`).
  * El fondo de la escena son carriles, no altura: por atrás que se vaya, los pies siempre quedan dentro de la franja de tierra.
  */

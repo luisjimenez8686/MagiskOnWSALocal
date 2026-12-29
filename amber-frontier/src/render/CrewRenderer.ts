@@ -126,7 +126,9 @@ export class CrewRenderer {
       const fired = o.shots === null ? 0 : recoilOf(o.shots, id)
       const x = Math.round(c.x - c.face * fired * 3) + push
       const sole = c.hung ? 0 : Math.round(o.foot ? o.foot(c.x, c.z) : laneY(c.z))
-      const dz = sole - Math.round(c.rise) + o.drop
+      const ground = sole - Math.round(c.rise) + o.drop
+      // En pleno salto sube el cuerpo; la sombra se queda en el suelo.
+      const dz = ground - Math.round(c.hop)
       // Dándose la vuelta; en plena acción (disparo, golpe) se gira de una vez.
       const spun = c.spin > 0 && fired === 0 && o.hurt <= 0 ? 1 - c.spin / CREW_STAGE.turn : -1
       // (L5·65) Tras un Hito Apex, cada uno su gesto de maestría.
@@ -140,9 +142,9 @@ export class CrewRenderer {
       const flip = turning ? turnFlip(spun, c.face) : c.face < 0
       // La sombra bajo las botas: es lo que dice que pisan el suelo.
       if (!o.wet && !c.hung) {
-        ctx.globalAlpha = o.alpha
+        ctx.globalAlpha = o.alpha * (1 - Math.min(0.45, c.hop / 40))
         // (En una tarima, la sombra cae sobre ella.)
-        ctx.drawImage(this.shade, x - (SHADE_W >> 1), GROUND_Y + dz - (SHADE_H >> 1))
+        ctx.drawImage(this.shade, x - (SHADE_W >> 1), GROUND_Y + ground - (SHADE_H >> 1))
       }
       ctx.globalAlpha = o.alpha
       drawStrip(ctx, this.light.of(s.canvas), i, x, SPEC_TOP + dz, flip)
@@ -175,14 +177,16 @@ export class CrewRenderer {
         }
       }
       ctx.globalAlpha = 1
+      const helm = w.command.on && w.command.who === id
+      if (helm) helmMark(ctx, x, GROUND_Y - 78 + dz + lampDrop(s.move) + (Math.floor(w.time * 2) % 2), w.command.use !== null, w.command.has('use'))
       if (!o.bars) continue
       ctx.globalAlpha = o.alpha
       // Energía de la habilidad bajo los pies (parpadea llena).
       const m = w.team.member(id)
       const full = m.energy >= 100
-      fill(ctx, x - 9, GROUND_Y + dz + 2, 18, 3, OUTLINE)
-      if (!full || Math.floor(w.time * 4) % 2 === 0) fill(ctx, x - 8, GROUND_Y + dz + 3, Math.round(16 * m.energy / 100), 1, SPECIALIST_COLOR[id])
-      if (id === lead) leaderMark(ctx, x, GROUND_Y - 78 + dz + (Math.floor(w.time * 2) % 2))
+      fill(ctx, x - 9, GROUND_Y + ground + 2, 18, 3, OUTLINE)
+      if (!full || Math.floor(w.time * 4) % 2 === 0) fill(ctx, x - 8, GROUND_Y + ground + 3, Math.round(16 * m.energy / 100), 1, SPECIALIST_COLOR[id])
+      if (id === lead && !helm) leaderMark(ctx, x, GROUND_Y - 78 + dz + (Math.floor(w.time * 2) % 2))
       ctx.globalAlpha = 1
     }
   }
@@ -203,6 +207,33 @@ function recoilOf(shots: readonly Shot[], id: SpecialistId): number {
 /** Px que baja la cabeza (y la linterna) en cada postura. */
 const LAMP_DROP: Partial<Record<Move, number>> = { duck: 21, fall: 24, brush: 15, inspect: 15, lurk: 14, measure: 14, plaster: 13, sit: 12, stake: 11, sneak: 10, brace: 9, push: 7, snap: 6, work: 6, dig: 3, shovel: 3, sift: 3, feed: 2, pour: 2 }
 export const lampDrop = (move: Move): number => LAMP_DROP[move] ?? 0
+
+/** Quien lleva el jugador: una flecha clara y, si tiene algo a mano, la tecla con la que se usa. */
+function helmMark(ctx: CanvasRenderingContext2D, x: number, y: number, ready: boolean, down: boolean): void {
+  fill(ctx, x - 5, y - 4, 11, 3, OUTLINE)
+  fill(ctx, x - 4, y - 1, 9, 1, OUTLINE)
+  fill(ctx, x - 3, y, 7, 1, OUTLINE)
+  fill(ctx, x - 2, y + 1, 5, 1, OUTLINE)
+  fill(ctx, x - 1, y + 2, 3, 1, OUTLINE)
+  fill(ctx, x - 4, y - 3, 9, 1, HELM)
+  fill(ctx, x - 3, y - 2, 7, 1, HELM)
+  fill(ctx, x - 2, y - 1, 5, 1, HELM)
+  fill(ctx, x - 1, y, 3, 1, HELM)
+  px(ctx, x, y + 1, HELM)
+  if (!ready) return
+  // La tecla, hundida mientras se pulsa.
+  const k = y - 17 + (down ? 1 : 0)
+  fill(ctx, x - 6, k, 13, 12 - (down ? 1 : 0), OUTLINE)
+  fill(ctx, x - 5, k + 1, 11, 8, KEYCAP)
+  if (!down) fill(ctx, x - 5, k + 9, 11, 2, KEYCAP_SIDE)
+  fill(ctx, x - 2, k + 2, 1, 6, OUTLINE)
+  fill(ctx, x - 1, k + 2, 4, 1, OUTLINE)
+  fill(ctx, x - 1, k + 4, 3, 1, OUTLINE)
+  fill(ctx, x - 1, k + 7, 4, 1, OUTLINE)
+}
+const HELM = '#5eead4'
+const KEYCAP = '#f4efe2'
+const KEYCAP_SIDE = '#b9ad96'
 
 function leaderMark(ctx: CanvasRenderingContext2D, x: number, y: number): void {
   fill(ctx, x - 3, y - 3, 7, 1, OUTLINE)

@@ -414,7 +414,7 @@ export type ExpeditionOutcome =
   | { type: 'spooked'; species: SpeciesId; funds: number; dna: number; xp: number; x: number }
 
 /** Lo que va pasando en un acecho. */
-export type StalkStep = 'ambush' | 'face' | 'stand' | 'gather' | 'rush' | 'held' | 'slip' | 'calm' | 'trail' | 'creep' | 'watch' | 'sniff' | 'look' | 'safe' | 'snap' | 'greet' | 'study' | 'climax' | 'spotted' | 'run' | 'halt' | 'lost' | 'hit' | 'snatch' | 'cage' | 'landed'
+export type StalkStep = 'ambush' | 'face' | 'stand' | 'gather' | 'rush' | 'held' | 'slip' | 'calm' | 'trail' | 'creep' | 'watch' | 'sniff' | 'look' | 'safe' | 'snap' | 'still' | 'greet' | 'study' | 'climax' | 'spotted' | 'run' | 'halt' | 'lost' | 'hit' | 'snatch' | 'cage' | 'landed'
 
 export function newExpeditionState(seed = 1): ExpeditionState {
   return {
@@ -673,6 +673,8 @@ export class ExpeditionSystem {
   strays = false
   /** Alguien asoma aún por delante del puesto. */
   exposed = false
+  /** El jugador lleva a quien abre la marcha y no quiere avanzar: nadie lo hace. */
+  leadStops = false
   /** (L4·9) Puesto de la cola marcado como objetivo prioritario (−1 = ninguno). */
   private lockSlot = -1
   /** (L4·10) Contadores de la expedición en curso. */
@@ -2303,7 +2305,7 @@ export class ExpeditionSystem {
         const floor = creep || k.open ? 0 : Math.min(STALK.creep, k.trail * 0.4)
         const accel = JOURNEY.herd.accel * dt
         const wait = this.strays && k.t < STALK.gather
-        const goal = wait ? 0 : Math.min(creep ? STALK.pace.creep : STALK.pace.trail, Math.sqrt(2 * JOURNEY.herd.accel * k.left))
+        const goal = wait || this.leadStops ? 0 : Math.min(creep ? STALK.pace.creep : STALK.pace.trail, Math.sqrt(2 * JOURNEY.herd.accel * k.left))
         this.chaseV += Math.max(-accel, Math.min(accel, goal - this.chaseV))
         const step = Math.min(k.left - floor, this.chaseV * dt)
         k.left -= step

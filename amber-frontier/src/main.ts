@@ -39,6 +39,8 @@ import { isSea } from './game/world/biomes'
 import { setPackUniforms } from './render/people/specialists'
 import { dressTheme } from './ui/packTheme'
 import { Coach } from './ui/Coach'
+import { CommandBar } from './ui/commandBar'
+import { bindCommand } from './ui/commandKeys'
 import { MiniBar } from './ui/MiniBar'
 import { DoctorCard } from './ui/DoctorCard'
 import { ReturnCard } from './ui/ReturnCard'
@@ -198,6 +200,7 @@ const BELL_SOUND: Readonly<Record<PomoBell, SoundName>> = { field: 'bellField', 
 function soundFor(e: FxEvent): SoundName | null {
   switch (e.type) {
     case 'click': return 'click'
+    case 'command': return e.on ? 'pickup' : 'click'
     case 'track': return 'pickup'
     case 'dna': return 'pickup'
     case 'photo': return 'shutter'
@@ -513,6 +516,7 @@ const parkNav = new ParkNav(uiRoot, world, (patch) => changeSettings(patch), () 
 const islandNav = new IslandNav(uiRoot, world)
 const mineNav = new MineNav(uiRoot, world)
 const skyNav = new SkyNav(uiRoot, world)
+const commandBar = new CommandBar(uiRoot, world)
 const navBars = [parkNav, islandNav, mineNav, skyNav] as const
 function relabelBars(): void {
   hud.relabel()
@@ -523,9 +527,12 @@ function relabelBars(): void {
   islandNav.relabel()
   mineNav.relabel()
   skyNav.relabel()
+  commandBar.relabel()
 }
 const tablet = new Tablet(uiRoot, { world, actions }, (open) => {
   hud.setTabletOpen(open)
+  // Quien abre la Tableta va a otra cosa: el equipo sigue solo.
+  if (open) world.releaseCommand()
   if (open) actions.tabletOpened()
 })
 const coach = new Coach(uiRoot, world)
@@ -574,9 +581,12 @@ function openPhoto(): void {
 const tooltip = new Tooltip(uiRoot)
 /** Paneles que pueden usar el teclado: la Tableta, la cámara y los diálogos. */
 const panelOpen = (): boolean => uiRoot.querySelector('.tablet:not([hidden])') !== null
+const modalOpen = (): boolean => photo.isOpen || uiRoot.querySelector('.tb-dialog') !== null
+// (El mando va primero: mientras se lleva a alguien, Escape lo suelta.)
+bindCommand(world, modalOpen)
 bindKeys({
   tablet,
-  modal: () => photo.isOpen || uiRoot.querySelector('.tb-dialog') !== null,
+  modal: modalOpen,
   dismiss: () => {
     if (hud.dismiss()) return true
     if (doctorCard.isOpen) {
@@ -599,7 +609,17 @@ uiRoot.addEventListener('pointerdown', (e) => {
   if (e.target instanceof Element && e.target.closest('.tablet')) setKeyboard(true)
 }, { capture: true })
 // Se ha ido a otra aplicación: la próxima vez hay que volver a pedirlo.
-window.addEventListener('blur', () => setKeyboard(false))
+window.addEventListener('blur', () => {
+  world.releaseCommand()
+  setKeyboard(false)
+})
+/** El jugador toma el mando o lo suelta: solo mientras lo tiene llegan aquí las teclas. */
+function syncCommand(on: boolean): void {
+  // Un botón con el foco se quedaría con la barra espaciadora.
+  if (on && document.activeElement instanceof HTMLElement) document.activeElement.blur()
+  if (on || !panelOpen()) setKeyboard(on)
+  uiTimer = 1
+}
 
 onLocaleChange((l) => {
   document.documentElement.lang = LOCALE_INFO[l].htmlLang
@@ -736,6 +756,7 @@ function handleEvent(e: FxEvent): void {
   tablet.onEvent(e)
   if (e.type === 'vocal') sound.vocalize(e.family, world.settings.officeMode)
   if (e.type === 'choir') sound.choir(e.part, e.pan)
+  if (e.type === 'command') syncCommand(e.on)
   // (L5·87) Algo nuevo: caen unos pétalos junto a la Tableta y su botón brilla un momento.
   if (e.type === 'unlock') {
     if (world.celebrate(e.what, hud.tabletX * toGame())) hud.shine()
@@ -868,7 +889,7 @@ const loop = new GameLoop({
       doctorCard.tick(0.25)
       tablet.tick()
       tooltip.tick()
-      if (keyboardOn && !panelOpen()) setKeyboard(false)
+      if (keyboardOn && !panelOpen() && !world.command.on) setKeyboard(false)
     }
     audioTimer += dt
     if (audioTimer >= 0.2) {
@@ -895,6 +916,7 @@ const loop = new GameLoop({
     islandNav.follow()
     mineNav.follow()
     skyNav.follow()
+    commandBar.follow()
     if (import.meta.env.DEV) trailer?.afterDraw()
   },
 })

@@ -1,6 +1,8 @@
-import { CREW_STAGE as CS, FIELD_STATIONS, HERD_SCENE, HURT, JOURNEY, SIDE_FORK } from '../config'
+import { COMMAND, CREW_STAGE as CS, FIELD_STATIONS, HERD_SCENE, HURT, JOURNEY, SIDE_FORK } from '../config'
+import type { Command } from '../Command'
 import { SPECIALIST_IDS, type SpecialistId } from '../SpecialistSystem'
 import { mulberry } from './AtlasSystem'
+import { drop, Helm, spring, type HelmRoom } from './Helm'
 
 /**
  * El equipo repartido por la escena. Nadie forma en fila ni corre detrás de cada estación: cada persona elige un sitio
@@ -22,6 +24,8 @@ export type CrewMove =
   | 'lurk' | 'duck'
   // Un animal los alcanza: rueda por el suelo y se levanta; y andar con una pierna tocada.
   | 'fall' | 'limp'
+  // Con el jugador al mando: un salto.
+  | 'jump'
 /**
  * Qué pasa en la escena: estaciones de campo, de marcha hacia la siguiente, registrando la guarida, a la carrera (Fiebre),
  * reponiéndose, en guardia (la Arena y las emergencias), bajo el domo, agachados tras un depredador, de viaje en el
@@ -231,6 +235,8 @@ const GUARD: readonly (readonly [number, number])[] = [[0, 3], [0.55, -6], [1.5,
 const HIDE: readonly (readonly [number, number])[] = [[0, 3], [0.8, -4], [1.62, 2], [2.42, -5], [3.22, 3], [4, -4]]
 /** Siguiendo un rastro solo se hace lo que no hace ruido. */
 const HUSHED: ReadonlySet<CrewMove> = new Set<CrewMove>(['inspect', 'note', 'point', 'work'])
+/** Una seña empieza por lo interesante: el disparo de la cámara, el brazo ya en alto (s). */
+const SIGN_AT: Readonly<Partial<Record<CrewMove, number>>> = { snap: 2.3, point: 1, feed: 0.4 }
 /** Con una manada delante, nada de esto. */
 export const LOUD: ReadonlySet<CrewMove> = new Set<CrewMove>(['dig', 'shovel', 'stake', 'sift', 'work', 'detect', 'measure', 'plaster', 'brush', 'note', 'map', 'point', 'chat', 'wave', 'stretch', 'feed', 'pour', 'thumbs', 'cheer', 'idle'])
 /** Desde este puesto se rodea al animal (`flank`). */
@@ -316,10 +322,12 @@ export interface CrewScene {
   seam: boolean
   /** s que le faltan a cada uno para curarse: quien está herido cojea. */
   hurt: Readonly<Record<SpecialistId, number>> | null
+  /** El jugador lleva a uno de ellos (null si no). */
+  command: Command | null
 }
 
 export const crewScene = (): CrewScene => ({
-  kind: 'trail', scroll: 0, ahead: 0, front: 200, spacing: 42, count: 0, cub: 0, cx: 300, half: 40, post: -1, far: 700, look: -1, lookHalf: 0, lookId: -1, truck: 40, door: 40, away: false, width: 1280, big: false, stroll: false, flank: false, recall: false, warn: false, dodge: false, won: false, wet: false, wild: false, meet: false, covers: Array.from({ length: FIELD_STATIONS.wild.max }, () => -1e4), hush: false, still: false, rush: false, clear: 1e9, swoop: -1e4, deck: -1e4, deckOpen: false, seam: false, hurt: null,
+  kind: 'trail', scroll: 0, ahead: 0, front: 200, spacing: 42, count: 0, cub: 0, cx: 300, half: 40, post: -1, far: 700, look: -1, lookHalf: 0, lookId: -1, truck: 40, door: 40, away: false, width: 1280, big: false, stroll: false, flank: false, recall: false, warn: false, dodge: false, won: false, wet: false, wild: false, meet: false, covers: Array.from({ length: FIELD_STATIONS.wild.max }, () => -1e4), hush: false, still: false, rush: false, clear: 1e9, swoop: -1e4, deck: -1e4, deckOpen: false, seam: false, hurt: null, command: null,
   spots: Array.from({ length: MAX_SPOTS }, () => ({ kind: 'dig' as SpotKind, serial: -1, x: 0, rest: 0, half: 40, done: false })),
 })
 
@@ -330,6 +338,8 @@ export class CrewMember {
   /** Px que lleva los pies por encima del suelo (o por debajo, si es negativo) quien cuelga de un cable, y si está colgado. */
   rise = 0
   hung = false
+  /** Px que está en el aire en pleno salto: su sombra se queda en el suelo. */
+  hop = 0
   /** Está en la escalera o en la tarima de un mirador: para irse, primero hay que bajar. */
   up = false
   face: 1 | -1 = 1
@@ -400,6 +410,16 @@ export class CrewStage {
   private foundSpot = -1
   private foundZ = 0
   private post = -1
+  /** A quién lleva el jugador, cómo se mueve, por dónde puede ir y la seña que está haciendo. */
+  private led: SpecialistId | null = null
+  private readonly helm = new Helm()
+  private readonly room: HelmRoom = { lo: 0, hi: 0, top: COMMAND.walk, jump: COMMAND.jump, gravity: COMMAND.gravity }
+  private mime: CrewMove = 'idle'
+  private mimeLeft = 0
+  /** Quien lleva el jugador se está moviendo (o cae de un salto): un animal que mire lo ve. */
+  noise = false
+  /** Acaba de caer de un salto. */
+  thud = false
 
   constructor() {
     const map = {} as Record<SpecialistId, CrewMember>
@@ -422,8 +442,9 @@ export class CrewStage {
       m.toX = -1e4
       m.aboard = s.kind === 'drive'
       m.up = false
-      m.rise = 0
+      m.rise = m.hop = 0
     }
+    this.led = null
     this.riding = s.kind === 'drive'
     if (this.riding) {
       for (const m of this.members) m.x = m.toX = s.door
@@ -499,10 +520,21 @@ export class CrewStage {
     }
     this.won = s.won
     for (const m of this.members) if (m.spin > 0) m.spin = Math.max(0, m.spin - dt)
+    this.noise = this.thud = false
     for (let i = 0; i < order.length; i++) {
       const id = order[i]
       if (id === undefined) continue
       const m = this.byId[id]
+      if (s.command?.who === id && m.down <= 0 && !m.aboard && s.kind !== 'drive' && s.kind !== 'rest') {
+        this.steer(m, dt, s, s.command)
+        continue
+      }
+      drop(m, dt)
+      if (this.led === id) {
+        // Ya no lo lleva nadie (o lo han tirado al suelo): sigue con lo suyo desde donde está.
+        this.led = null
+        if (m.down <= 0 && !m.aboard && s.kind !== 'drive') this.next(m, i, s)
+      }
       if (m.down > 0) this.fallen(m, dt, s)
       else if (s.kind === 'drive' || (this.riding && m.aboard)) this.ride(m, i, dt, s)
       else this.tick(m, i, dt, s)
@@ -512,6 +544,67 @@ export class CrewStage {
       for (const m of this.members) if (m.aboard) this.riding = true
     }
     this.sort()
+  }
+
+  // ---------------------------------------------------------------- con el jugador al mando
+
+  /** Una seña con las manos, sin moverse del sitio: una foto, una orden, un bocado que se ofrece. */
+  sign(move: CrewMove): void {
+    this.mime = move
+    this.mimeLeft = COMMAND.sign
+  }
+
+  /** Quien lleva el jugador anda, se agacha y salta por la zona en la que está el equipo, sin pasar de donde pasaría nadie. */
+  private steer(m: CrewMember, dt: number, s: CrewScene, k: Command): void {
+    if (this.led !== m.id) {
+      this.led = m.id
+      this.leave(m)
+      this.helm.begin(m)
+      this.mimeLeft = 0
+      m.job = null
+      m.spot = -1
+      m.up = false
+      m.rise = 0
+      m.arrived = m.running = m.hiking = m.frozen = false
+    }
+    const r = this.room
+    const row = s.spacing * (this.members.length - 2)
+    const door = s.truck + CS.aisle
+    if (s.kind === 'stalk') {
+      r.lo = s.front - row
+      r.hi = s.front
+    } else if (s.kind === 'field') {
+      r.lo = door
+      r.hi = Math.min(s.far, s.clear, s.meet && s.clear < s.width ? s.clear : s.cx - s.half - CS.apart / 2)
+    } else {
+      r.lo = Math.max(door, s.front - row - COMMAND.behind)
+      r.hi = s.front + (s.kind === 'guard' || s.kind === 'shelter' ? CS.settleStep / 2 : COMMAND.ahead)
+    }
+    r.hi = Math.max(r.lo + CS.settleStep, Math.min(s.width - 26, r.hi))
+    const hidden = s.kind === 'stalk' || s.wild
+    const low = hidden || k.has('down')
+    r.top = low ? COMMAND.sneak : s.hurt !== null && s.hurt[m.id] > 0 ? CS.carry : COMMAND.walk
+    spring(r, s.wet ? 'water' : hidden ? 'roof' : 'land')
+    m.x -= s.scroll
+    m.glad = m.talk = m.lag = 0
+    // Fuera de sitio (el puesto está más atrás, o la marcha se lo deja): vuelve solo y no se le oye.
+    const back = m.x > r.hi + 2 ? -1 : m.x < r.lo - 2 || (s.scroll > 0 && m.x < r.lo + CS.rung) ? 1 : 0
+    if (back !== 0) r.top = Math.max(r.top, CS.stride)
+    const dir = back !== 0 ? back : k.dir
+    this.helm.move(m, dt, dir, k.tap('jump'), r)
+    m.toX = m.x
+    const z = hidden ? (HIDE[m.slot]?.[1] ?? 0) : s.meet && Math.abs(m.x - s.cx) < s.half ? -CS.shy : 1
+    m.z += Math.max(-CS.depthSpeed * dt, Math.min(CS.depthSpeed * dt, z - m.z))
+    this.thud = this.helm.landed
+    this.noise = this.thud || this.helm.airborne || (back === 0 && Math.abs(m.speed) > COMMAND.loud)
+    if (this.mimeLeft > 0) this.mimeLeft -= dt
+    if (dir !== 0 || this.helm.airborne) this.mimeLeft = 0
+    const still: CrewMove = k.has('down') || (hidden && s.still) ? (hidden ? 'duck' : 'lurk') : this.mimeLeft > 0 ? this.mime : s.kind === 'guard' ? (s.warn ? 'brace' : 'aim') : s.kind === 'shelter' ? 'brace' : hidden ? 'lurk' : 'idle'
+    const was = m.move
+    this.helm.pose(m, still, low && back === 0)
+    m.move = this.gait(m, m.move, s)
+    if (m.move === was) m.clock += dt
+    else if (m.move === this.mime) m.clock = SIGN_AT[m.move] ?? 0
   }
 
   /** Todos a la vez, cada uno donde esté: un trago o un estirón. Lo que tenían entre manos lo retoman después. */
@@ -1054,7 +1147,7 @@ export class CrewStage {
         const id = order[i]
         if (id === undefined) continue
         const m = this.byId[id]
-        if (m.aboard || m.spot === p.serial || m.job?.load || m.move === 'lift' || (m.age < CS.settle && p.kind !== 'patient')) continue
+        if (m.aboard || id === this.led || m.spot === p.serial || m.job?.load || m.move === 'lift' || (m.age < CS.settle && p.kind !== 'patient')) continue
         if (s.cub > 0 && this.find(s, m.spot)) continue
         const c = Math.abs(m.x - (k > 0 ? p.rest : s.cx)) + (m.job?.place === 'dig' ? 120 : 0) + (m.mate ? 90 : 0)
         if (c >= cost) continue

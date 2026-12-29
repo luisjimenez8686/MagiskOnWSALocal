@@ -15,6 +15,8 @@ export type ChoirPart = 'duskCall' | 'duskAnswer' | 'rainCall' | 'rainAnswer'
 
 export type GameEvent =
   | { type: 'click' }
+  /** El jugador toma el mando de una persona, o lo suelta. */
+  | { type: 'command'; on: boolean }
   /** (L2·24) Combo de sinergia (Foto de Portada y/o Muestra Intacta). */
   | { type: 'synergyProc'; cover: boolean; intact: boolean }
   | { type: 'track' }

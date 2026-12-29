@@ -24,7 +24,7 @@ import {
 import { CELEBRATE, HOMECOMING, KEEPSAKE, PARK_CHOIR, MASTERY_HATCH, SERVICE_GOAL, SOFT_NIGHT } from './config'
 import { HERD_SCENE, NIGHT_FX, NIGHT_WATCH, SIDE_FORK, SKY, STALK, TRAVERSE, TRUST, WEATHER } from './config'
 import { beginTraverse, currentLeg, endTraverse, rollLegs, wavesDone } from './world/Traverse'
-import { CREW_STAGE, ENGINEER, FIELD_PROPS, PETS, TURRET, VEHICLE_GAP } from './config'
+import { COMMAND, CREW_STAGE, ENGINEER, FIELD_PROPS, PETS, TURRET, VEHICLE_GAP } from './config'
 import { ResponseTeam } from './world/ResponseTeam'
 import { cubHalf } from './RescuePair'
 import { crewScene, CrewStage, MAX_SPOTS, type CrewMember } from './world/CrewStage'
@@ -130,6 +130,7 @@ import { levelText, mineLevel, skyLevel, skyMetres, skyY, skyZoneOf, zoneOf } fr
 import { canUpgrade, colOf, floorY, newMineState, saveMine, spendMinerals, stock, toolCost, upgradeTool, type MineField, type MineState, type MineToolId } from './world/Mine'
 import { BIOME_MINERALS, MINERAL_COLOR, MINERAL_IDS, MINERAL_TIER } from './world/Minerals'
 import { MineVisit, type MineUse } from './world/MineVisit'
+import { Command, type CommandEnd, type CommandKey, type CommandPlace, type CommandUse } from './Command'
 import { canUpgradeSky, newSkyState, saveSky, skyCost, upgradeSky, type SkyField, type SkyFind, type SkyGood, type SkyState, type SkyToolId } from './world/Sky'
 import { SkyVisit, type SkyTouch } from './world/SkyVisit'
 import { newLogFacts, ReserveLogSystem } from './ReserveLogSystem'
@@ -571,6 +572,7 @@ export class GameWorld {
   setMode(mode: GameMode): void {
     if (mode === this.mode) return
     this.visit.end()
+    this.releaseCommand('over')
     this.mode = mode
     if (mode === 'park') this.onboard('park')
     this.ambient.setKind(ambientFor(mode, this.expedition.biome))
@@ -969,9 +971,11 @@ export class GameWorld {
     ex.strays = ex.exposed = false
     const tail = this.specialistX(SPECIALIST_IDS.length - 1) - STALK.stray
     for (const m of this.cast.members) {
+      // Por quien lleva el jugador no se espera, vaya donde vaya.
+      const led = m.id === s.command?.who
       if (!m.aboard) ex.vehicleRear = Math.max(ex.vehicleRear, m.x + TEAM_LAYOUT.hitWidth / 2)
-      if (m.aboard || m.x < tail) ex.strays = true
-      if (m.x > ex.teamFrontX + TEAM_LAYOUT.hitWidth / 2) ex.exposed = true
+      if (m.aboard || (!led && m.x < tail)) ex.strays = true
+      if (!led && m.x > ex.teamFrontX + TEAM_LAYOUT.hitWidth / 2) ex.exposed = true
     }
     this.boardWait = s.kind === 'drive' && leg.waiting && !this.cast.allAboard ? this.boardWait + dt : 0
     ex.boarding = this.boardWait > 0 && this.boardWait < JOURNEY.drive.board + CREW_STAGE.boardWait
@@ -1414,6 +1418,7 @@ export class GameWorld {
     if (this.voyage.on && (this.mode !== 'expedition' || this.hidden)) this.voyage.skip()
     if (this.voyage.update(dt)) this.events.push({ type: 'landfall' })
     this.stepStalk(dt)
+    this.readyCommand()
     this.handleExpedition(this.expedition.update(this.voyage.on ? 0 : dt, this.powers))
     if (this.expedition.hasEvent && this.expedition.event.kind === 'encounter' && this.expedition.event.active) this.eat(dt)
     const scrolled = this.expedition.distance - before
@@ -1438,6 +1443,7 @@ export class GameWorld {
     this.stepFork(dt)
     if (this.levelGoal !== null) this.stepLevels(dt)
     this.stepCrew(dt, scrolled)
+    this.stepCommand(dt)
 
     const ps = this.parkStep
     ps.vetPower = this.powers.vet
@@ -1579,6 +1585,7 @@ export class GameWorld {
   }
 
   private toBase(): void {
+    this.releaseCommand('over')
     this.homecoming.left = 0
     this.sinceActivity = Infinity
     this.updateFlow(0)
@@ -2416,9 +2423,12 @@ export class GameWorld {
       case 'look':
         this.floats.spawn(t('float.stalk.look'), crew, GROUND_Y - 84, '#fde047', true)
         return
+      case 'still':
+        this.floats.spawn(t('float.stalk.still'), crew, GROUND_Y - 84, '#a7f3d0', true)
+        return
       case 'snap':
         this.floats.spawn(t('float.stalk.snap'), crew, GROUND_Y - 84, '#fb923c', true)
-        this.particles.puff(this.specialistX(2), GROUND_Y - 6, ['#8a5a34', '#d8b888', '#4d7c0f'], 7, 8)
+        this.particles.puff(this.led?.x ?? this.specialistX(2), GROUND_Y - 6, ['#8a5a34', '#d8b888', '#4d7c0f'], 7, 8)
         return
       case 'climax':
         this.floats.spawn(t(`stalk.act.${act}`), x, GROUND_Y - 108, '#fde047', true)
@@ -4168,6 +4178,13 @@ export class GameWorld {
         case 'lift':
           if (!show && e.stage === 'stop') break
           this.events.push({ type: 'mine', what: e.stage === 'start' ? 'lift' : 'stop' })
+          break
+        case 'helm':
+          if (e.what === 'torch' && this.resources.wood >= MINE.torchWood) {
+            // (Lo que anuncia la antorcha llega en esta misma vuelta.)
+            this.resources.wood -= MINE.torchWood
+            v.build('torch', e.tile)
+          } else if (show) this.floats.spawn(e.what === 'torch' ? t('float.needWood') : e.what === 'hard' ? t('float.vaultHard', { lv: VAULT.tool }) : t('float.command.deep'), e.what === 'deep' ? Math.round(-v.view.x) : at, y - 16, '#fca5a5')
           break
       }
     }
@@ -8355,6 +8372,237 @@ export class GameWorld {
     if (this.expedition.cancelVisit()) this.events.push({ type: 'progressChanged' })
   }
 
+  // ---------------------------------------------------------------- tomar el mando
+
+  /** A quién lleva el jugador con el teclado, si lleva a alguien. De serie va todo en automático y esto no se guarda. */
+  readonly command = new Command()
+  /** s sin poder usarse, px de la isla en los que se hizo la última foto a mano y s que lleva sin moverse. */
+  private commandOff = 0
+  private lastAngle = -1e9
+  private stillFor = 0
+
+  /** Dónde se puede tomar el mando ahora mismo (null: en ningún sitio). */
+  get commandPlace(): CommandPlace | null {
+    if (!this.commandSeen || this.campShown || this.visit.on || this.voyage.on || this.expedition.raid !== null || this.skyVisit.on) return null
+    const pit = this.mineVisit
+    if (pit.on) return pit.below && !pit.leaving ? 'mine' : null
+    const { stalk, hasEvent, event, trip } = this.expedition
+    if (stalk.staged) return stalk.chased || stalk.phase === 'rest' ? null : 'safari'
+    return hasEvent && event.active && event.station === 'safari' && !event.fever && !trip.there && this.crewScene.kind === 'field' ? 'safari' : null
+  }
+
+  /** La expedición está a la vista y no se ha pedido calma. */
+  private get commandSeen(): boolean {
+    return this.mode === 'expedition' && !this.hidden && !this.resting && !isCalm(this.settings) && this.settings.strip !== 'mini'
+  }
+
+  /** La persona a la que lleva, si está de pie y a mano. */
+  private get led(): CrewMember | null {
+    const { who, place } = this.command
+    if (who === null) return null
+    if (place === 'mine') return this.mineVisit.crew.members.find((m) => m.id === who && !m.aboard) ?? null
+    const m = this.cast.of(who)
+    return m.aboard || m.down > 0 ? null : m
+  }
+
+  /** La siguiente persona de la formación que esté a mano (la primera, si no se dice detrás de quién). */
+  private nextHand(after: SpecialistId | null): SpecialistId | null {
+    const order = this.formation()
+    const mine = this.commandPlace === 'mine'
+    const from = after === null ? -1 : order.indexOf(after)
+    for (let n = 1; n <= order.length; n++) {
+      const id = order[(from + n) % order.length]
+      if (id === undefined) continue
+      const m = this.cast.of(id)
+      if (mine || (!m.aboard && m.down <= 0)) return id
+    }
+    return null
+  }
+
+  /** Toma el mando de quien abre la marcha. false si aquí no se puede. */
+  takeCommand(): boolean {
+    const place = this.commandPlace
+    const who = place === null ? null : this.nextHand(null)
+    if (place === null || who === null) return false
+    this.command.take(place, who)
+    // Si se estaba mirando otro sitio, la vista vuelve con ellos.
+    if (place === 'mine') this.mineVisit.view.home()
+    else this.view.home(this.width)
+    this.mineVisit.command = place === 'mine' ? this.command : null
+    this.crewScene.command = place === 'safari' ? this.command : null
+    if (place === 'mine') this.mineVisit.touch()
+    this.commandOff = this.stillFor = 0
+    this.lastAngle = -1e9
+    this.tellCommand('float.command.on')
+    return true
+  }
+
+  /** Vuelve al automático: cada cual sigue con lo suyo desde donde está. */
+  releaseCommand(why: CommandEnd = 'asked'): void {
+    if (!this.command.on) return
+    if (this.commandSeen && why !== 'over') this.tellCommand('float.command.off')
+    this.command.release()
+    this.mineVisit.command = this.crewScene.command = null
+    this.expedition.leadStops = false
+    this.expedition.stalk.noise = null
+    this.mineHoverLeft = 0
+    this.events.push({ type: 'command', on: false })
+  }
+
+  /** Pasa el mando a la siguiente persona de la fila. */
+  passCommand(): void {
+    const c = this.command
+    const who = c.on ? this.nextHand(c.who) : null
+    if (who === null || who === c.who) return
+    c.rest()
+    c.who = who
+    this.lastAngle = -1e9
+    this.tellCommand('float.command.on')
+  }
+
+  /** Lo que se pulsa (o se suelta) con el mando tomado. */
+  commandKey(k: CommandKey, down: boolean): void {
+    this.command.key(k, down)
+  }
+
+  /** Quién va al mando, sobre su cabeza. */
+  private tellCommand(key: 'float.command.on' | 'float.command.off'): void {
+    const m = this.led
+    if (m && this.command.who) this.floats.spawn(t(key, { name: specialistName(this.command.who) }), Math.round(m.x - (this.command.place === 'mine' ? this.mineVisit.view.x : 0)), GROUND_Y - 100, '#99f6e4', true)
+    if (key === 'float.command.on') this.events.push({ type: 'command', on: true })
+  }
+
+  /** Antes de que se mueva la expedición: si quien va al mando no avanza, no avanza nadie; y si se mueve, se le oye. */
+  private readyCommand(): void {
+    const ex = this.expedition
+    const m = this.command.place === 'safari' ? this.led : null
+    ex.leadStops = m !== null && this.command.dir !== 1
+    ex.stalk.noise = m === null ? null : this.cast.noise
+  }
+
+  /** Después de moverse todos: qué tiene a mano, si lo usa y si toca soltar el mando. */
+  private stepCommand(dt: number): void {
+    const c = this.command
+    if (!c.on) return
+    const { stalk } = this.expedition
+    if (!this.commandSeen) return this.releaseCommand('over')
+    // En plena huida (o recobrando el aliento) no hay nada que llevar, pero al terminar puede seguir.
+    if (this.commandPlace === c.place || (c.place === 'safari' && stalk.staged)) this.commandOff = 0
+    else if ((this.commandOff += dt) > COMMAND.grace) return this.releaseCommand('over')
+    c.use = c.hint = null
+    const m = this.led
+    if (m) {
+      if (c.place === 'mine') this.guideMiner()
+      else this.guideTracker(m, dt)
+    }
+    if (c.update(dt)) this.releaseCommand('idle')
+  }
+
+  /** Bajo tierra pica por su cuenta (`MineCrew`): aquí solo se señala lo que tiene delante. */
+  private guideMiner(): void {
+    const { use, tile, lift } = this.mineVisit.crew.reach
+    const c = this.command
+    c.use = use === null ? null : MINE_USE[use]
+    if (c.use === null && lift) c.hint = 'lift'
+    if (use === null) return
+    this.mineAt.tile = tile
+    this.mineAt.use = use
+    this.mineHoverLeft = 0.2
+  }
+
+  /** Tras un animal: la misma orden que un clic, pero hay que estar donde toca. */
+  private guideTracker(m: CrewMember, dt: number): void {
+    const c = this.command
+    const ex = this.expedition
+    const k = ex.stalk
+    const at = ex.distance + m.x
+    this.stillFor = this.cast.noise ? 0 : this.stillFor + dt
+    if (this.cast.thud) this.particles.puff(m.x, GROUND_Y - 1, ['#8a5a34', '#d8b888', '#c2ab86'], 4, 5)
+    if (k.staged) {
+      if (k.phase === 'face' && k.awaits) {
+        c.use = 'stand'
+        c.hint = 'flee'
+        // Quien venía andando no decide sin querer: hay que pulsarlo ya con el animal delante.
+        if (k.t > COMMAND.think && c.tap('left')) return void this.chooseAttack('flee')
+      } else if (k.phase === 'stand') c.use = k.fight.prime ? 'flare' : k.fight.open ? 'dart' : null
+      else if (k.phase === 'trail' || k.phase === 'creep') c.hint = 'follow'
+      else if (k.phase === 'watch') {
+        if (k.open) {
+          if (k.handy) {
+            if (m.x > this.crewScene.clear - COMMAND.offer) c.use = 'treat'
+            else c.hint = 'near'
+          }
+        } else if (k.mood !== 'feed') c.hint = 'still'
+        else if (k.handy) {
+          if (Math.abs(at - this.lastAngle) >= COMMAND.angle) c.use = 'photo'
+          else c.hint = 'angle'
+        }
+      }
+    } else if (ex.staring) {
+      c.hint = 'still'
+      if (this.stillFor >= COMMAND.hold) this.engage()
+      return
+    } else if (this.commandPlace === 'safari' && ex.event.subdue < 0 && (ex.scene.prime || ex.event.curious > 0 || ex.squad.boostCd <= 0)) c.use = 'photo'
+    if (c.use === null || (c.use === 'stand' && k.t <= COMMAND.think) || !c.tap('use')) return
+    const { use } = c
+    if (use === 'photo') this.lastAngle = at
+    this.cast.sign(use === 'photo' ? 'snap' : use === 'treat' ? 'feed' : use === 'flare' ? 'wave' : 'point')
+    this.engage()
+  }
+
+  /** Lo que hace el equipo a la orden de quien juega: una foto, un bocado, quedarse quietos, un dardo… o echar una mano. */
+  private engage(): ReturnType<ExpeditionSystem['impulse']> {
+    const hushed = this.expedition.stalk.on || this.expedition.staring
+    if (!hushed) {
+      if (!this.team.tryImpulse()) return null
+      this.team.chargeAll(ENERGY.perPulse)
+    }
+    const r = this.expedition.impulse()
+    const e = this.expedition.event
+    this.handleExpedition(this.expedition.clicked)
+    if (r === 'parry') this.handleExpedition([{ type: 'parried', x: Math.round(e.x) }])
+    else if (r === 'counter') {
+      // (L3·6) Contragolpe al bloqueo perfecto: Adrenalina para el escuadrón.
+      this.handleExpedition([{ type: 'parried', x: Math.round(e.x) }])
+      this.floats.spawn(t('float.adrenaline'), this.specialistX(0), GROUND_Y - 104, '#fb7185', true)
+      this.particles.puff(this.specialistX(0), GROUND_Y - 24, ['#fb7185', '#fef3c7'], 8, 6)
+      this.shake.shake('light')
+    }
+    else if (r === 'perfect') {
+      // (L2·21) Calma Perfecta: destello suave, texto flotante y pequeño bono de equipo.
+      this.particles.goldenAura(e.x, GROUND_Y - 30, 14, 10)
+      this.floats.spawn(t('float.perfectCalm'), Math.round(e.x), GROUND_Y - 90, '#a7f3d0', true)
+      this.contracts.add('photo', 1)
+    }
+    else if (r === 'vein') {
+      // Veta dorada: un buen trozo de estrato de golpe.
+      this.particles.puff(e.x, GROUND_Y - 30, ['#f59e0b', '#fde68a', '#fffbeb'], 14, 10)
+      this.floats.spawn(t('float.vein', { n: Math.round(FIELD_STATIONS.vein.extract * 100) }), Math.round(e.x), GROUND_Y - 90, '#fde047', true)
+      this.shake.shake('light')
+    }
+    else if (r === 'pose') {
+      this.particles.goldenAura(e.x, GROUND_Y - 30, 14, 10)
+      this.floats.spawn(t('float.pose'), Math.round(e.x), GROUND_Y - 100, '#fde047', true)
+    }
+    else if (r === 'scene') this.floats.spawn(t('float.herd.prime'), Math.round(e.x), GROUND_Y - 100, '#fde047', true)
+    else if (r === 'boost') this.particles.puff(e.x, GROUND_Y - 8, ['#a3e635', '#fef3c7'], 5, 4)
+    else if (r === 'still') {
+      this.floats.spawn(t('float.stalk.still'), this.specialistX(1), GROUND_Y - 84, '#a7f3d0', true)
+      this.events.push({ type: 'stalk', what: 'still' })
+    }
+    else if (r === 'dart') {
+      this.floats.spawn(t('float.attack.dart'), Math.round(e.x), GROUND_Y - 96, '#a7f3d0', true)
+      this.events.push({ type: 'stalk', what: 'dart' })
+    } else if (r === 'flare') {
+      this.floats.spawn(t('float.attack.flare'), this.specialistX(1), GROUND_Y - 88, '#fde047', true)
+      this.events.push({ type: 'stalk', what: 'flare' })
+    }
+    else if (r === 'treat') this.floats.spawn(t('float.meet.treat'), this.specialistX(1), GROUND_Y - 84, '#bbf7d0', true)
+    // En el puesto no se oye ni un clic.
+    if (!hushed) this.events.push({ type: 'click' })
+    return r
+  }
+
   /** Clic del jugador en la franja. Devuelve true si hizo algo. */
   click(x: number, y: number): boolean {
     // (L5·3) Un clic en el mar salta la travesía.
@@ -8362,54 +8610,7 @@ export class GameWorld {
     const target = this.campShown || this.visit.on ? null : this.targetAt(x, y)
     if (target === null) return false
     if (target === 'leader' || target === 'event') {
-      const hushed = this.expedition.stalk.on || this.expedition.staring
-      if (!hushed) {
-        if (!this.team.tryImpulse()) return true
-        this.team.chargeAll(ENERGY.perPulse)
-      }
-      const r = this.expedition.impulse()
-      const e = this.expedition.event
-      this.handleExpedition(this.expedition.clicked)
-      if (r === 'parry') this.handleExpedition([{ type: 'parried', x: Math.round(e.x) }])
-      else if (r === 'counter') {
-        // (L3·6) Contragolpe al bloqueo perfecto: Adrenalina para el escuadrón.
-        this.handleExpedition([{ type: 'parried', x: Math.round(e.x) }])
-        this.floats.spawn(t('float.adrenaline'), this.specialistX(0), GROUND_Y - 104, '#fb7185', true)
-        this.particles.puff(this.specialistX(0), GROUND_Y - 24, ['#fb7185', '#fef3c7'], 8, 6)
-        this.shake.shake('light')
-      }
-      else if (r === 'perfect') {
-        // (L2·21) Calma Perfecta: destello suave, texto flotante y pequeño bono de equipo.
-        this.particles.goldenAura(e.x, GROUND_Y - 30, 14, 10)
-        this.floats.spawn(t('float.perfectCalm'), Math.round(e.x), GROUND_Y - 90, '#a7f3d0', true)
-        this.contracts.add('photo', 1)
-      }
-      else if (r === 'vein') {
-        // Veta dorada: un buen trozo de estrato de golpe.
-        this.particles.puff(e.x, GROUND_Y - 30, ['#f59e0b', '#fde68a', '#fffbeb'], 14, 10)
-        this.floats.spawn(t('float.vein', { n: Math.round(FIELD_STATIONS.vein.extract * 100) }), Math.round(e.x), GROUND_Y - 90, '#fde047', true)
-        this.shake.shake('light')
-      }
-      else if (r === 'pose') {
-        this.particles.goldenAura(e.x, GROUND_Y - 30, 14, 10)
-        this.floats.spawn(t('float.pose'), Math.round(e.x), GROUND_Y - 100, '#fde047', true)
-      }
-      else if (r === 'scene') this.floats.spawn(t('float.herd.prime'), Math.round(e.x), GROUND_Y - 100, '#fde047', true)
-      else if (r === 'boost') this.particles.puff(e.x, GROUND_Y - 8, ['#a3e635', '#fef3c7'], 5, 4)
-      else if (r === 'still') {
-        this.floats.spawn(t('float.stalk.still'), this.specialistX(1), GROUND_Y - 84, '#a7f3d0', true)
-        this.events.push({ type: 'stalk', what: 'still' })
-      }
-      else if (r === 'dart') {
-        this.floats.spawn(t('float.attack.dart'), Math.round(e.x), GROUND_Y - 96, '#a7f3d0', true)
-        this.events.push({ type: 'stalk', what: 'dart' })
-      } else if (r === 'flare') {
-        this.floats.spawn(t('float.attack.flare'), this.specialistX(1), GROUND_Y - 88, '#fde047', true)
-        this.events.push({ type: 'stalk', what: 'flare' })
-      }
-      else if (r === 'treat') this.floats.spawn(t('float.meet.treat'), this.specialistX(1), GROUND_Y - 84, '#bbf7d0', true)
-      // En el puesto no se oye ni un clic.
-      if (!hushed) this.events.push({ type: 'click' })
+      this.engage()
       return true
     }
     if (target === 'calf') {
@@ -8558,6 +8759,7 @@ export class GameWorld {
 
   /** Carga una partida ya validada. Con el juego cerrado solo pasa el tiempo para los huevos: lo demás sigue donde se dejó. */
   load(g: LoadedGame, now: number): void {
+    this.releaseCommand('over')
     this.settings = g.settings
     this.funds = g.funds
     this.totalFunds = Math.max(g.totalFunds, g.funds)
@@ -8682,6 +8884,8 @@ const NO_SPECIES: readonly SpeciesId[] = []
 
 /** `ref` de una visita a la mina decidida por el equipo al pasar por delante. */
 const MINE_AUTO = -2
+/** Cómo se llama en pantalla lo que se tiene a mano bajo tierra. */
+const MINE_USE: Readonly<Record<MineUse, CommandUse>> = { rock: 'pick', wall: 'torch', vault: 'vault', lake: 'fossil', root: 'seeds' }
 /** Esquirlas al picar: tierra, piedra y roca dura; ámbar y hueso; serrín y chispas. */
 const ROCK_CHIPS: readonly (readonly string[])[] = [['#b98a5a', '#8f6440', '#d8b082'], ['#a9a3ad', '#837b8b', '#cfc8d2'], ['#7f8aa6', '#5f6884', '#b4bed6']]
 /** Lo que salta al trabajar en cada hallazgo del cielo, y el color con el que se anuncia. */

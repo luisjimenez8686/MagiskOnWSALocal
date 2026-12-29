@@ -33,6 +33,8 @@ export const MOVES: Readonly<Record<Move, MoveSpec>> = {
   // Un animal lo alcanza: sale despedido, cae sentado, se sacude y se levanta. Y andar con una pierna tocada.
   fall: { n: 16, secs: 1, once: true },
   limp: { n: 12, secs: 1, stride: 40 },
+  // Con el jugador al mando: el fotograma lo elige la altura (`world/Helm.ts`).
+  jump: { n: 6, secs: 1, once: true },
   work: { n: 8, secs: 3.6, w: [1.5, 1.8, 0.5, 0.6, 1.8, 1.7, 1.2, 1.2] },
   dig: { n: 14, secs: 3, w: [1.5, 1.2, 1.1, 1.1, 1.1, 1.3, 1.9, 0.4, 0.5, 1.3, 1.5, 1.2, 1.1, 1.4] },
   shovel: { n: 14, secs: 3.6, w: [1.4, 1, 0.9, 1.4, 1.2, 1.1, 1.1, 1.1, 0.8, 0.6, 0.8, 1.4, 1.5, 1.2] },
@@ -564,6 +566,21 @@ function limp(i: number, n: number): Pose {
   }
 }
 
+/** Un salto: se estira de puntillas, sube, encoge las piernas, busca el suelo, dobla las rodillas y se endereza. */
+function jump(i: number): Pose {
+  const [hx, hy, lean, sink, n, f, hn, hf, face] = JUMP[Math.min(JUMP.length - 1, i)] ?? JUMP[0]
+  return { ...STAND, hip: [hx, hy], lean, sink, footN: n, footF: f, handN: hn, handF: hf, head: [0.6, i < 3 ? -0.6 : 0.4], face, beat: i }
+}
+type Leap = readonly [number, number, number, number, readonly [number, number, number], readonly [number, number, number], Pt, Pt, Pose['face']]
+const JUMP: readonly [Leap, ...Leap[]] = [
+  [0.4, -0.6, 1.8, 0, [-5, 0.6, 0.6], [1.4, 0.4, 0.5], [5, 6], [8.6, -1], 'focus'],
+  [0.6, -0.4, 2.2, 0, [-7.4, 3, 0.8], [3, 3.4, 0.2], [6.6, 2.4], [10.4, -5], 'happy'],
+  [0, 1, 3.2, 0.2, [-5.8, 7.2, 0.5], [5.8, 8.2, -0.1], [7.6, 6.6], [11.6, 0.6], 'happy'],
+  [-0.4, 0.2, 1.8, 0, [-3, 2, 0.1], [5.4, 2.6, -0.25], [-5.4, 11.6], [10.6, 7.6], 'focus'],
+  [-2.2, 10.2, 7.2, 1.2, [-5.6, 0, 0.3], [5.2, 0, 0], [-3, 17], [11, 14.2], 'blink'],
+  [-1, 4.6, 3.8, 0.4, [-4.4, 0, 0.1], [4, 0, 0], [0.6, 18], [6.4, 16.6], 'calm'],
+]
+
 function duck(i: number): Pose {
   const eye = i === 2
   return { ...STAND, hip: [-4, 16.4], lean: 11.4, sink: 2.4 + (i > 2 ? 0.4 : 0), footN: [-7.4, 0, 0.7], footF: [4.4, 0, 0.1], handN: [9.4, 15.6], handF: [12, 14.8], head: [1.4, -0.6], face: eye ? 'blink' : 'focus', beat: i }
@@ -778,6 +795,7 @@ export function poseOf(id: SpecialistId, move: Move, i: number): Pose {
     case 'duck': return duck(i)
     case 'fall': return fall(i)
     case 'limp': return limp(i, n)
+    case 'jump': return jump(i)
     case 'map': return map(i)
     case 'plaster': return plaster(i, n)
     case 'measure': return measure(i)
