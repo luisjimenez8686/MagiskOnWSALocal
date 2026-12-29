@@ -432,29 +432,39 @@ html.snug .attack-auto { display: none; }
 .attack-row > .tb-btn.fork-pass { flex: none; }
 html.snug .fork-pay { display: none; }
 
-/* Las teclas del mando, en la franja de tierra: bajo los pies del equipo y sin tapar la escena. */
+/* Las teclas del mando, al principio de la franja de tierra: bajo el vehículo y sin tapar a nadie. */
 .command-bar {
-  position: fixed; left: 50%; bottom: 1px; z-index: 1; transform: translateX(-50%); zoom: var(--ui-scale, 1);
+  position: fixed; left: 8px; bottom: 1px; z-index: 1; zoom: var(--ui-scale, 1);
   display: flex; align-items: center; gap: 9px; padding: 1px 8px; font: 10px/14px var(--font); color: var(--ink); white-space: nowrap;
   background: var(--hud-bg); border: 1px solid var(--edge); border-radius: 4px; pointer-events: none;
 }
 .command-bar.hidden, .command-bar .hidden { display: none; }
 .key-item, .key-pair { display: inline-flex; align-items: center; gap: 3px; }
 .key-cap {
-  display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; min-width: 14px; height: 13px; padding: 0 3px;
-  font: bold 9px/11px var(--font); color: #1a1c2c; background: #f4efe2; border: 1px solid #1a1c2c; border-bottom: 2px solid #b9ad96; border-radius: 2px;
+  display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; min-width: 14px; height: 14px; padding: 1px 3px 0;
+  font: bold 9px/10px var(--font); color: #1a1c2c; background: #f4efe2; border: 1px solid #1a1c2c; border-bottom: 2px solid #b9ad96; border-radius: 2px;
 }
-.key-cap img { width: 9px; height: 9px; }
+.key-arrow { width: 0; height: 0; border: 3.5px solid transparent; }
+.key-arrow.left { border-right: 5px solid #1a1c2c; border-left: 0; }
+.key-arrow.right { border-left: 5px solid #1a1c2c; border-right: 0; }
+.key-arrow.up { border-bottom: 5px solid #1a1c2c; border-top: 0; }
+.key-arrow.down { border-top: 5px solid #1a1c2c; border-bottom: 0; }
 .key-use { color: var(--amber); font-weight: bold; }
 .key-hint { color: #99f6e4; }
 .key-hint.urgent { color: var(--bad-soft); font-weight: bold; }
 .command-auto { color: var(--muted); }
 html.edge-top .command-bar { bottom: auto; top: calc(var(--strip, 140px) / var(--ui-scale, 1) - 19px); }
 html.photo .command-bar, html.mini .command-bar, html.meeting .command-bar { display: none; }
-html.snug .command-bar { gap: 6px; padding: 1px 4px; }
-html.snug .key-word, html.snug .key-next { display: none; }
+html.snug .command-bar { gap: 5px; padding: 1px 4px; }
+.command-bar.brief .key-word, html.snug .key-word, html.snug .key-next, html.snug .command-bar.brief .key-jump,
+html.snug .command-bar.soon :is(.key-use, .key-hint) { display: none; }
 html.snug .command-btn > .hud-label { display: none; }
-.command-btn { gap: 3px; border-color: #2dd4bf; }
+.command-btn { gap: 3px; }
+.command-btn.off { opacity: 0.55; }
+.command-btn.off:hover, .command-btn.off:focus-visible { opacity: 1; }
+/* Sin sitio de sobra, solo está cuando se puede usar. */
+html.snug .command-btn.off { display: none; }
+.key-list { display: grid; grid-template-columns: auto 1fr; gap: 4px 8px; align-items: center; justify-items: start; }
 
 /* (L5·89) «Sonando ahora»: se asoma por la esquina de abajo de la franja, tres segundos. Deja pasar los clics. */
 .now-playing {
@@ -469,7 +479,7 @@ html.snug .command-btn > .hud-label { display: none; }
 .now-head { font-size: 9px; color: var(--muted); }
 .now-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 html.edge-top .now-playing { bottom: auto; top: calc((var(--strip, 140px) - 38px) / var(--ui-scale, 1)); }
-html.photo .now-playing, html.mini .now-playing { display: none; }
+html.photo .now-playing, html.mini .now-playing, html.snug.leading .now-playing { display: none; }
 html.still .now-playing { transform: none; transition: opacity 0.2s linear, visibility 0s linear 0.2s; } html.still .now-playing.on { transition-delay: 0s; }
 
 /* Barra de recorrido del Parque: arriba a la derecha, a la altura del HUD (o en segunda fila si no cabe). */

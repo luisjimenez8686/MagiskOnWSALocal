@@ -5,6 +5,7 @@ import type { ExpeditionSystem } from '../game/ExpeditionSystem'
 import { SPECIES } from '../game/speciesCatalog'
 import type { PlayableBiomeId } from '../game/world/biomes'
 import { FieldArt } from './FieldArt'
+import { besideKeys, KEYS_ROOM } from './groundRow'
 import { bakePool, type Pool } from './HerdArt'
 import { halfOf } from '../game/HerdScene'
 import type { SceneLight } from './SceneLight'
@@ -217,7 +218,7 @@ export class HerdRenderer {
   drawBar(ctx: CanvasRenderingContext2D, exp: ExpeditionSystem): void {
     const c = exp.scene
     const bw = 60
-    const x = Math.round(Math.min(exp.width - bw / 2 - 4, c.kind === 'flyby' ? exp.event.homeX : (exp.event.x + exp.waitingX(1)) / 2))
+    const x = besideKeys(Math.round(Math.min(exp.width - bw / 2 - 4, c.kind === 'flyby' ? exp.event.homeX : (exp.event.x + exp.waitingX(1)) / 2)), KEYS_ROOM)
     const y = GROUND_Y + 2
     const text = t(`herd.tag.${c.kind}`)
     fill(ctx, x - bw / 2 - 1, y - 1, bw + 2, 6, OUTLINE)

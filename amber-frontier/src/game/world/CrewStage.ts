@@ -588,8 +588,15 @@ export class CrewStage {
     m.x -= s.scroll
     m.glad = m.talk = m.lag = 0
     // Fuera de sitio (el puesto está más atrás, o la marcha se lo deja): vuelve solo y no se le oye.
-    const back = m.x > r.hi + 2 ? -1 : m.x < r.lo - 2 || (s.scroll > 0 && m.x < r.lo + CS.rung) ? 1 : 0
+    const past = m.x > r.hi + 2
+    // Si se ha adelantado y la marcha sigue, no da la vuelta: afloja el paso y los demás lo alcanzan.
+    const ease = past && s.scroll > 0 && k.dir === 1
+    const back = ease ? 0 : past ? -1 : m.x < r.lo - 2 || (s.scroll > 0 && m.x < r.lo + CS.rung) ? 1 : 0
     if (back !== 0) r.top = Math.max(r.top, CS.stride)
+    else if (ease) {
+      r.top = Math.min(r.top, (s.scroll / dt) * COMMAND.ease)
+      r.hi = m.x + r.top * dt
+    }
     const dir = back !== 0 ? back : k.dir
     this.helm.move(m, dt, dir, k.tap('jump'), r)
     m.toX = m.x

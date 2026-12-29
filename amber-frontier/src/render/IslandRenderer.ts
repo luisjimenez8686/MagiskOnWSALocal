@@ -12,6 +12,7 @@ import { PLAYABLE_BIOMES, type PlayableBiomeId } from '../game/world/biomes'
 import { DestinationArt } from './destinations'
 import { drawRaidGauge } from './destinations/raid'
 import { FieldArt } from './FieldArt'
+import { onKeys } from './groundRow'
 import { LandmarkArt, type ScenicKind, type ScenicSpot } from './landmarks'
 import type { ForkArt } from './landmarks/forks'
 import { pinArt } from './PinArt'
@@ -327,6 +328,7 @@ export class IslandRenderer {
     if (exp.twinStanding && exp.twinX() + 40 >= cx - lw / 2 && exp.twinX() - 40 <= cx + lw / 2) return
     // Lo mismo con lo que se está haciendo: su barra y sus afinidades van en ese renglón.
     if (exp.hasEvent && exp.event.kind === 'encounter' && exp.event.active && Math.abs(exp.event.x - cx) < lw / 2 + FOOT_HALF) return
+    if (onKeys(cx, lw / 2)) return
     ctx.globalAlpha = a
     ctx.textAlign = 'center'
     ctx.lineWidth = 3

@@ -1,6 +1,7 @@
 import { t } from '../i18n'
 import { FLYER_ALTITUDE, SWIM_ALTITUDE, type GameWorld } from '../game/GameWorld'
 import { ATTACK, GAME_HEIGHT, GROUND_Y, GROWTH, STALK } from '../game/config'
+import { besideKeys, KEYS_ROOM } from './groundRow'
 import { iconCanvas } from './IconArt'
 import { SPECIES, type BodySize, type SpeciesId } from '../game/speciesCatalog'
 import type { Stalk, StalkCamp } from '../game/StalkSystem'
@@ -774,8 +775,9 @@ export class StalkRenderer {
   }
 
   /** `parts`: en cuántos trozos va dividida. `slot`: cuál de las dos que puede haber a la vez. */
-  private gauge(ctx: CanvasRenderingContext2D, cx: number, ratio: number, text: string, color: string, parts = 1, slot: 0 | 1 = 0): void {
+  private gauge(ctx: CanvasRenderingContext2D, at: number, ratio: number, text: string, color: string, parts = 1, slot: 0 | 1 = 0): void {
     const bw = 60
+    const cx = besideKeys(at, KEYS_ROOM)
     const x = cx - bw / 2
     const y = GROUND_Y + 2
     fill(ctx, x - 1, y - 1, bw + 2, 6, OUTLINE)

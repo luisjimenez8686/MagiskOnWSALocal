@@ -2,6 +2,7 @@ import { digLayer, FIELD_STATIONS, GROUND_Y, SKY_FADE, type FieldStationType } f
 import { chargeTime, telegraphs, type ExpeditionSystem, type TrailEvent } from '../game/ExpeditionSystem'
 import type { SpeciesId } from '../game/speciesCatalog'
 import { t, type TranslationKey } from '../i18n'
+import { besideKeys } from './groundRow'
 import { HazardArt } from './HazardArt'
 import { iconCanvas } from './IconArt'
 import { viewWidth } from './screen'
@@ -298,7 +299,7 @@ export class StationRenderer {
     const shield = e.maxShield > 0 && e.shield > 0
     const span = Math.max((shield ? w : this.barLabelW) + room, e.site ? (e.boss ? 140 : 88) : 92)
     // En una ventana estrecha el rótulo no se sale por la derecha.
-    const cx = (this.barX = Math.min(Math.round(e.x), viewWidth(ctx) - (span >> 1) - 2))
+    const cx = (this.barX = Math.min(besideKeys(Math.round(e.x), span >> 1), viewWidth(ctx) - (span >> 1) - 2))
     const x = cx - (w >> 1)
     const y = GROUND_Y + 2
     const left = Math.max(0, Math.min(1, e.hp / e.maxHp))

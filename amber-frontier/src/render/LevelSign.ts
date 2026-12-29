@@ -1,6 +1,7 @@
 import { getLocale, t } from '../i18n'
 import { GROUND_Y } from '../game/config'
 import { levelText, type MineZone, type SkyZone } from '../game/world/Levels'
+import { besideKeys } from './groundRow'
 import { createCanvas, ctx2d } from './sprites/pixelArt'
 import { OUTLINE } from './sprites/sheet'
 
@@ -20,6 +21,7 @@ export class LevelSign {
   private level = 0
   private lang = ''
   private text = ''
+  private half = 0
   private name = ''
   private zone = ''
 
@@ -31,12 +33,17 @@ export class LevelSign {
       this.lang = lang
       this.zone = t(area)
       this.name = t('level.name', { n: levelText(level) })
+      this.half = 0
       this.text = t('mine.gallery', { n: levelText(level), zone: this.zone, m: metres })
     }
     const x = Math.round(width / 2)
     ctx.textAlign = 'center'
     ctx.lineJoin = 'round'
-    write(ctx, this.text, x, GROUND_Y + 13, LABEL_FONT, ink, 3)
+    // Con la barra de teclas delante se aparta; si no cabe, el nivel sigue en el mando de arriba.
+    ctx.font = LABEL_FONT
+    if (this.half === 0) this.half = Math.ceil(ctx.measureText(this.text).width / 2)
+    const foot = besideKeys(x, this.half)
+    if (foot + this.half < width) write(ctx, this.text, foot, GROUND_Y + 13, LABEL_FONT, ink, 3)
     if (titleUp(here)) {
       ctx.globalAlpha = Math.min(1, here / 0.5, (TITLE - here) / 1.1)
       write(ctx, this.name, x, 48, TITLE_FONT, '#fff7e0', 5)

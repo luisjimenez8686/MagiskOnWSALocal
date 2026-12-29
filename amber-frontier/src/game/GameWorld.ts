@@ -8454,8 +8454,7 @@ export class GameWorld {
     const c = this.command
     const who = c.on ? this.nextHand(c.who) : null
     if (who === null || who === c.who) return
-    c.rest()
-    c.who = who
+    c.pass(who)
     this.lastAngle = -1e9
     this.tellCommand('float.command.on')
   }
@@ -8488,14 +8487,16 @@ export class GameWorld {
     if (!this.commandSeen) return this.releaseCommand('over')
     // En plena huida (o recobrando el aliento) no hay nada que llevar, pero al terminar puede seguir.
     if (this.commandPlace === c.place || (c.place === 'safari' && stalk.staged)) this.commandOff = 0
-    else if ((this.commandOff += dt) > COMMAND.grace) return this.releaseCommand('over')
+    else if ((this.commandOff += dt) > COMMAND.grace) return this.releaseCommand('done')
     c.use = c.hint = null
     const m = this.led
     if (m) {
       if (c.place === 'mine') this.guideMiner()
       else this.guideTracker(m, dt)
     }
-    if (c.update(dt)) this.releaseCommand('idle')
+    // Quedarse quieto también es jugar.
+    const waits = c.hint === 'still' || (c.use === null && c.hint === null && (c.place === 'mine' ? this.mineVisit.phase !== 'work' : stalk.staged && stalk.phase !== 'watch'))
+    if (c.update(dt, waits)) this.releaseCommand('idle')
   }
 
   /** Bajo tierra pica por su cuenta (`MineCrew`): aquí solo se señala lo que tiene delante. */

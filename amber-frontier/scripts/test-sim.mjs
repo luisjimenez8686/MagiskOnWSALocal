@@ -84,6 +84,7 @@ const MODULES = [
   'shared/csv', 'src/game/PomodoroSystem', 'src/game/FocusReportSystem', 'src/game/wellbeing/QuietHours', 'src/game/wellbeing/focusRows', 'src/game/MiniWalk', 'src/render/softLight', 'src/render/LevelSign', 'src/ui/quietBlock',
   'src/audio/Limiter', 'src/audio/places', 'src/audio/effects', 'src/audio/SoundSystem', 'src/audio/AmbientSoundscape', 'src/game/audio/FarVoices', 'src/game/park/ParkChoir', 'src/ui/NowPlaying',
   'electron/saveSlots', 'src/render/HelixArt', 'src/platform/SaveStore', 'src/platform/slotCarry', 'src/game/progression/Pioneer', 'src/game/world/curatedSeeds', 'src/ui/tabGuide', 'shared/scrub', 'src/platform/diagnostics', 'src/engine/FpsMeter', 'src/game/progression/Career', 'src/game/world/Expansion', 'src/game/progression/crestIds',
+  'src/game/Command', 'src/ui/commandKeys', 'src/render/groundRow',
 ]
 if (isMainThread) {
   const { build } = await import('vite')
@@ -10110,6 +10111,277 @@ if (section('Lista 5 · 91. Kit de imágenes para Steam')) {
   }
   const pkg = JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf8'))
   check('hay un comando para generarlo, y ni el kit ni su carpeta van en el instalador', pkg.scripts['steam:kit'] === 'node scripts/steam-kit.mjs' && readFileSync(path.join(root, '.gitignore'), 'utf8').split('\n').includes('dist-steam-kit') && !JSON.stringify(pkg.build?.files ?? []).includes('steam-kit') && !JSON.stringify(pkg.build?.files ?? []).includes('scripts'))
+}
+
+if (section('Modo manual: «Tomar el mando» (opcional)')) {
+  const C = m.COMMAND, KEYS = m.COMMAND_KEYS
+  const set = (w, want) => { for (const k of KEYS) if (w.command.held[k] !== !!want[k]) w.commandKey(k, !!want[k]) }
+  const pilot = (w) => (w.command.place === 'mine' ? w.mineVisit.crew.members : w.cast.members).find((q) => q.id === w.command.who)
+  const inMine = (seed, biome = 'fern_valley', width = 1280, deep = 1) => {
+    const w = field5(seed, biome)
+    w.resize(width)
+    until5(w, 200, () => w.orderMine())
+    until5(w, 300, () => w.mineVisit.on)
+    while (w.mineVisit.field.isle.deep < deep) w.mineVisit.field.deepen()
+    until5(w, 200, () => w.mineVisit.phase === 'work')
+    until5(w, 2)
+    return w
+  }
+  { // ---- de serie no hay mando
+    const w = field5(1)
+    check('de serie va solo: nadie lleva a nadie, y en el camino no se puede tomar', !w.command.on && w.commandPlace === null && !w.takeCommand() && !w.command.on)
+    for (const k of KEYS) w.commandKey(k, true)
+    w.passCommand()
+    check('las teclas no hacen nada si no se ha tomado', !w.command.on && KEYS.every((k) => !w.command.has(k)) && w.command.who === null)
+    w.releaseCommand()
+    check('soltarlo sin llevarlo no hace ni ruido', !w.events.drain().some((e) => e.type === 'command'))
+  }
+  { // ---- el teclado
+    const on = {}, eaten = [], ev = (code, key = code, more = {}) => ({ code, key, repeat: false, isComposing: false, preventDefault: () => eaten.push(code), stopImmediatePropagation: () => {}, ...more })
+    const g = globalThis, old = [g.window, g.document, g.HTMLTextAreaElement, g.HTMLInputElement]
+    class Area {}
+    class Input {}
+    g.window = { addEventListener: (type, fn) => { on[type] = fn } }
+    g.document = { activeElement: null }
+    g.HTMLTextAreaElement = Area
+    g.HTMLInputElement = Input
+    const w = inMine(3)
+    let modal = false
+    m.bindCommand(w, () => modal)
+    on.keydown(ev('ArrowRight'))
+    check('sin el mando, el juego no toca ni una tecla', eaten.length === 0 && !w.command.has('right'))
+    w.takeCommand()
+    for (const [code, k] of [['ArrowLeft', 'left'], ['KeyA', 'left'], ['ArrowRight', 'right'], ['KeyD', 'right'], ['ArrowUp', 'up'], ['KeyW', 'up'], ['ArrowDown', 'down'], ['KeyS', 'down'], ['Space', 'jump'], ['KeyE', 'use'], ['Enter', 'use']]) {
+      on.keydown(ev(code))
+      const down = w.command.held[k]
+      on.keyup(ev(code))
+      check(`${code} es ${k}, y se suelta`, down && !w.command.held[k] && eaten.at(-1) === code)
+    }
+    const n = eaten.length
+    on.keydown(ev('KeyQ'))
+    on.keydown(ev('KeyC', 'c', { ctrlKey: true }))
+    on.keydown(ev('KeyD', 'd', { ctrlKey: true }))
+    check('las demás teclas, y las combinaciones, pasan de largo', eaten.length === n && !w.command.held.right)
+    g.document.activeElement = new Area()
+    on.keydown(ev('KeyD'))
+    check('si se está escribiendo, las letras son letras', eaten.length === n && !w.command.held.right)
+    g.document.activeElement = null
+    modal = true
+    on.keydown(ev('Escape'))
+    check('con un diálogo delante, Escape es del diálogo', w.command.on)
+    modal = false
+    const who = w.command.who
+    on.keydown(ev('Tab'))
+    const next = w.command.who
+    on.keydown(ev('Tab', 'Tab', { repeat: true }))
+    check('Tab pasa a la siguiente persona (y mantenido no las recorre todas)', next !== who && next !== null && w.command.who === next)
+    on.keydown(ev('Escape'))
+    check('Escape lo suelta', !w.command.on)
+    ;[g.window, g.document, g.HTMLTextAreaElement, g.HTMLInputElement] = old
+  }
+  { // ---- en la mina
+    for (const [biome, width] of [['fern_valley', 1280], ['coral_lagoon', 300]]) {
+      const w = inMine(4, biome, width, 3), v = w.mineVisit, f = v.field
+      const hits = [], strike = v.strike.bind(v)
+      let mine = 0
+      const handle = v.handle.bind(v)
+      v.handle = (...a) => { mine++; try { return handle(...a) } finally { mine-- } }
+      v.strike = (tile, power) => { if (mine > 0) hits.push([w.now, power]); return strike(tile, power) }
+      check(`${biome} ${width}: se toma el mando de quien abre la fila`, w.commandPlace === 'mine' && w.takeCommand() && w.command.who === w.formation()[0])
+      let x = pilot(w).x, step = 0, rock = 0, seen = 0, out = 0
+      const watch = () => {
+        const q = pilot(w)
+        if (!q) return
+        step = Math.max(step, Math.abs(q.x - x)); x = q.x
+        if (v.phase !== 'work') return
+        if (!f.open(m.colAt(q.x), m.floorRow(v.gallery) - 1)) rock++
+        seen++
+        if (Math.abs(q.x - v.view.x - w.width / 2) > w.width / 2 - 10 && Math.abs(q.x - v.view.x) > w.width / 2 - 10) out++
+      }
+      const v0 = f.version
+      set(w, { right: true })
+      until5(w, 30, () => false, () => { watch(); set(w, w.command.use === 'pick' ? { use: true } : { right: true }) })
+      check(`${biome} ${width}: anda y pica con las teclas: abre galería`, f.version > v0 + 5 && hits.length > 8, `${f.version - v0} cambios, ${hits.length} golpes`)
+      check(`${biome} ${width}: cada golpe vale lo que un clic, y al ritmo del pico: ni aporreando la tecla sale a cuenta`, hits.every((h) => h[1] === m.MINE.click) && hits.every((h, i) => i === 0 || h[0] - hits[i - 1][0] >= C.swing * (1 - C.from) * 1000 - 60) && C.swing * (1 - C.from) > 4 * m.MINE.clickEvery, hits.map((h, i) => (i ? h[0] - hits[i - 1][0] : 0)).join())
+      // De un lado a otro, saltando: ni atraviesa la roca ni aparece en otro sitio.
+      until5(w, 40, () => false, () => { watch(); const p = Math.floor(w.now / 1300) % 5; set(w, { left: p < 3, right: p === 3, jump: Math.floor(w.now / 700) % 3 === 0 }) })
+      check(`${biome} ${width}: nunca dentro de la roca, ni a saltos por la pantalla`, rock === 0 && step <= C.walk * 0.05 + 0.01 && seen > 900, `${rock} dentro, paso ${step.toFixed(2)}`)
+      check(`${biome} ${width}: la cámara no lo pierde`, out === 0, out)
+      set(w, {})
+      until5(w, 1)
+      let top = 0
+      w.commandKey('jump', true)
+      until5(w, 1.4, () => false, () => { top = Math.max(top, pilot(w).hop) })
+      w.commandKey('jump', false)
+      check(`${biome} ${width}: salta y cae de pie`, top > 3 && top <= C.jump + 0.01 && pilot(w).hop === 0 && pilot(w).move !== 'jump', top.toFixed(1))
+      // El ascensor.
+      const toLift = () => until5(w, 60, () => w.command.hint === 'lift', () => { const q = pilot(w); if (q) set(w, { left: q.x > 6, right: q.x < -6 }) })
+      const g0 = v.gallery
+      check(`${biome} ${width}: junto al ascensor se ofrece cambiar de nivel`, toLift())
+      set(w, {})
+      w.commandKey('down', true)
+      until5(w, 0.2)
+      w.commandKey('down', false)
+      check(`${biome} ${width}: abajo baja un nivel y no se pierde el mando`, until5(w, 60, () => v.phase === 'work' && v.gallery === g0 + 1) && w.command.on && until5(w, 6, () => { const q = pilot(w); set(w, { right: true }); return q && !q.aboard && q.x > 8 }))
+      // Solo, de vuelta al trabajo.
+      set(w, {})
+      check(`${biome} ${width}: a los ${C.idle} s sin tocar nada vuelve solo al automático`, !until5(w, C.idle - 1, () => !w.command.on) && until5(w, 3, () => !w.command.on))
+      const who = w.formation()[0], hand = v.crew.members.find((q) => q.id === who)
+      until5(w, 8)
+      check(`${biome} ${width}: y esa persona retoma lo suyo, con los pies en el suelo`, hand.hop === 0 && v.crew.hands.every((h) => h.task !== 'helm') && v.command === null)
+    }
+    { // Una antorcha a mano cuesta la madera de siempre.
+      const w = inMine(6), turn = (w) => Math.floor(w.now / 9000) % 2 === 0
+      w.takeCommand()
+      const found = until5(w, 90, () => w.command.use === 'torch', () => set(w, { right: turn(w), left: !turn(w) }))
+      set(w, {})
+      until5(w, 0.4)
+      w.resources.wood = 100
+      const was = w.command.use
+      w.commandKey('use', true)
+      until5(w, 3, () => w.resources.wood !== 100)
+      check('una antorcha a mano gasta la madera de siempre', found && was === 'torch' && w.resources.wood === 100 - m.MINE.torchWood, `${found} ${was} ${w.resources.wood}`)
+    }
+  }
+  { // ---- tras un animal
+    const track = (seed, biome, id, width, bot, onAttack = 'stand') => {
+      const w = field5(seed, biome), ex = w.expedition, k = ex.stalk
+      w.resize(width)
+      for (const x of Object.values(w.team.state.members)) x.level = 30
+      w.settings.onAttack = onAttack
+      const r = { w, k, ex, phases: [], steps: [], shots: 0, jump: 0, drift: 0, held: 0, out: null }
+      if (!ex.orderStalk(id)) return { ...r, out: `sin encargo ${id}` }
+      const step = ex.stalkStep.bind(ex)
+      ex.stalkStep = (what, ...a) => { r.steps.push(what); return step(what, ...a) }
+      let last = null, x = null, at = 0
+      until5(w, 900, () => r.out !== null, () => {
+        if (k.phase !== last) { r.phases.push(k.phase); last = k.phase }
+        if (!w.command.on && w.commandPlace === 'safari' && k.staged) { w.takeCommand(); r.held++; x = null }
+        if (w.command.on) bot(w, k, r)
+        const q = w.command.on ? pilot(w) : null
+        // En la pantalla nadie aparece en otro sitio: ni andando ni mientras avanza el camino.
+        if (q && !q.aboard && x !== null && !k.chased) r.jump = Math.max(r.jump, Math.abs(q.x - x) - Math.abs(ex.distance - at))
+        x = q && !q.aboard ? q.x : null
+        at = ex.distance
+        if (r.phases.length > 3 && k.phase === 'off') r.out = 'fin'
+      })
+      return r
+    }
+    let flip = 1
+    const careful = (w, k) => {
+      const c = w.command, want = {}
+      if (c.hint === 'follow' || c.hint === 'near') want.right = true
+      if (c.hint === 'angle') { if (Math.floor(w.now / 1100) % 2 === 0) flip = 1; else flip = -1; want[flip > 0 ? 'right' : 'left'] = true }
+      if (c.use && Math.floor(w.now / 300) % 2 === 0) want.use = true
+      set(w, want)
+    }
+    const clumsy = (w) => set(w, { right: Math.floor(w.now / 800) % 2 === 0, left: Math.floor(w.now / 800) % 2 === 1 })
+    const pick = (biome, who) => m.SPECIES_IDS.find((q) => m.appearsIn(m.SPECIES[q], biome) && who(q))
+    const tame = (id) => m.TRUST_OF[id] === 'sociable', wary = (id) => !tame(id)
+    const good = [['fern_valley', 1280, wary], ['coral_lagoon', 376, wary], ['ash_peaks', 560, wary], ['frost_plateau', 1024, wary], ['fern_valley', 376, tame], ['ochre_dunes', 1280, tame]].map(([b, width, who], i) => track(60 + i, b, pick(b, who), width, careful))
+    const tell = (l) => l.map((r) => `${r.k.species} ${r.out} ${r.phases.join('>')} [${r.steps.join()}] salto ${r.jump.toFixed(1)}`).join('; ').slice(0, 900)
+    check('siguiendo el rastro y quedándose quietos a tiempo, el estudio sale siempre (salvo emboscada)', good.every((r) => r.out === 'fin' && (r.phases.includes('study') || r.steps.includes('ambush')) && !r.steps.includes('spotted')) && good.filter((r) => r.phases.includes('study')).length > 3, tell(good))
+    check('nadie aparece en otro sitio de la pantalla', good.every((r) => r.jump < 6), tell(good))
+    check('quedarse quieto cuando mira cuenta como dar la orden', good.slice(0, 4).filter((r) => !r.steps.includes('ambush')).every((r) => r.steps.includes('still') && !r.steps.includes('snap')), tell(good.slice(0, 4)))
+    const bad = [['fern_valley', 1280], ['ash_peaks', 560], ['coral_lagoon', 376]].map(([b, width], i) => track(70 + i, b, pick(b, wary), width, clumsy, 'flee'))
+    check('moverse mientras mira cruje, y acaba descubriéndolos', bad.every((r) => r.out === 'fin' && r.steps.includes('snap') && !r.phases.includes('study')), tell(bad))
+    { // Si quien va al mando no avanza, no avanza nadie.
+      const w = field5(80), ex = w.expedition
+      ex.orderStalk('any')
+      until5(w, 400, () => w.commandPlace === 'safari' && ex.stalk.phase === 'trail')
+      w.takeCommand()
+      until5(w, 0.5)
+      const d0 = ex.distance
+      until5(w, 3)
+      const d1 = ex.distance
+      set(w, { right: true })
+      until5(w, 3)
+      const d2 = ex.distance
+      check('sin pulsar adelante el equipo espera; pulsando, avanza', d1 - d0 < 1 && d2 - d1 > 20, `${(d1 - d0).toFixed(1)} y ${(d2 - d1).toFixed(1)}`)
+      w.releaseCommand()
+      until5(w, 3)
+      check('al soltarlo sigue solo', ex.distance - d2 > 20 && !ex.leadStops && ex.stalk.noise === null)
+    }
+    { // Lo mismo que un clic: misma foto, mismos fondos.
+      const shot = (hand) => {
+        const w = field5(81, 'frost_plateau'), ex = w.expedition, k = ex.stalk
+        ex.orderStalk(pick('frost_plateau', wary))
+        until5(w, 400, () => k.phase === 'watch' && k.mood === 'feed' && k.handy)
+        if (hand) { w.takeCommand(); until5(w, 0.05) }
+        const f0 = w.funds, a0 = k.shots ?? 0
+        if (hand) { w.commandKey('use', true); w.stepCommand(0.01) } else w.engage()
+        return [w.funds - f0, (k.shots ?? 0) - a0]
+      }
+      const a = shot(true), b = shot(false)
+      check('una foto a mano da exactamente lo que un clic', a[0] === b[0] && a[1] === b[1] && a[0] > 0, `${a} / ${b}`)
+    }
+    { // Ante una carga: E planta cara, atrás huye, y quien venía andando no decide sin querer.
+      const meet = (keys) => {
+        const w = field5(82, 'ash_peaks'), ex = w.expedition, k = ex.stalk
+        for (const x of Object.values(w.team.state.members)) x.level = 30
+        w.settings.onAttack = 'stand'
+        ex.orderStalk('allosaurus')
+        until5(w, 400, () => k.phase === 'watch', () => { if (!w.command.on && w.commandPlace === 'safari') w.takeCommand(); if (w.command.on) set(w, { right: true }) })
+        set(w, { left: true })
+        until5(w, 60, () => k.phase === 'face', () => { k.alarm = 1; if (k.mood !== 'feed') k.moodT = 99 })
+        const t0 = w.now
+        until5(w, C.think + 0.2)
+        const early = k.phase
+        set(w, {})
+        until5(w, 0.1)
+        set(w, keys)
+        until5(w, 1, () => k.phase !== 'face')
+        return [early, k.phase, (w.now - t0) / 1000]
+      }
+      const stand = meet({ use: true }), flee = meet({ left: true })
+      check('E planta cara y atrás huye; ir ya hacia atrás no decide por nadie', stand[0] === 'face' && stand[1] === 'stand' && flee[0] === 'face' && flee[1] === 'charge', JSON.stringify([stand, flee]))
+    }
+  }
+  { // ---- safaris de siempre
+    const w = field5(90), ex = w.expedition
+    ex.state.completed.fern_valley = 3
+    ex.rollStalk = () => false
+    let used = 0, held = 0, bad = 0, x = null
+    until5(w, 500, () => used > 4, () => {
+      if (!w.command.on && w.commandPlace === 'safari') { w.takeCommand(); held++; x = null }
+      if (!w.command.on) return
+      const q = pilot(w)
+      if (x !== null && q && Math.abs(q.x - x) > 6) bad++
+      x = q && !q.aboard ? q.x : null
+      if (w.command.use === 'photo') used++
+      set(w, ex.staring ? {} : { use: w.command.use !== null && Math.floor(w.now / 200) % 2 === 0, right: Math.floor(w.now / 1500) % 3 === 0, left: Math.floor(w.now / 1500) % 3 === 1 })
+    })
+    check('en un safari cualquiera se anda junto al animal y se le hacen fotos', used > 4 && held > 0 && bad === 0, `${used} fotos, ${held} veces, ${bad} saltos`)
+  }
+  { // ---- se suelta donde toca y no deja rastro
+    const w = inMine(5)
+    const keys = (o) => JSON.stringify(Object.keys(o).sort())
+    const plain = keys(w.toSaveData(w.now))
+    const again = () => { until5(w, 2); return w.takeCommand() }
+    check('no se guarda en la partida', w.takeCommand() && keys(w.toSaveData(w.now)) === plain && !JSON.stringify(w.toSaveData(w.now)).includes('"command"'))
+    w.events.drain()
+    w.releaseCommand()
+    check('al soltarlo se avisa una vez', w.events.drain().filter((e) => e.type === 'command' && !e.on).length === 1)
+    check('se puede volver a tomar', again())
+    w.settings.meeting = true
+    until5(w, 0.2)
+    check('en Modo Reunión se suelta y no se puede tomar', !w.command.on && w.commandPlace === null)
+    w.settings.meeting = false
+    again()
+    w.setMode('park')
+    check('al ir al Parque se suelta', !w.command.on && w.commandPlace === null)
+    w.setMode('expedition')
+    check('y de vuelta en la mina se puede tomar otra vez', again())
+    w.mineVisit.leave()
+    check('al subir a la superficie se suelta solo', until5(w, 60, () => !w.command.on) && w.mineVisit.command === null)
+  }
+  { // ---- los rótulos del suelo ceden el sitio a la barra de teclas
+    m.takeGround(0, 0)
+    const free = m.besideKeys(50, 30) === 50 && !m.onKeys(50, 30)
+    m.takeGround(6, 220)
+    check('los rótulos se apartan de la barra de teclas solo cuando está', free && m.besideKeys(100, 30) >= 250 && m.besideKeys(700, 30) === 700 && m.onKeys(100, 30) && !m.onKeys(700, 30))
+    m.takeGround(0, 0)
+  }
 }
 
 if (section('8. Textos con clave numérica o de catálogo (5 idiomas)')) {

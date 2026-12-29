@@ -617,6 +617,7 @@ window.addEventListener('blur', () => {
 function syncCommand(on: boolean): void {
   // Un botón con el foco se quedaría con la barra espaciadora.
   if (on && document.activeElement instanceof HTMLElement) document.activeElement.blur()
+  document.documentElement.classList.toggle('leading', on)
   if (on || !panelOpen()) setKeyboard(on)
   uiTimer = 1
 }

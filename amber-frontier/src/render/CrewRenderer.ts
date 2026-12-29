@@ -1,5 +1,5 @@
 import type { Shot } from '../game/combat/Combat'
-import { CREW_STAGE, GROUND_Y, laneY } from '../game/config'
+import { COMMAND, CREW_STAGE, GROUND_Y, laneY } from '../game/config'
 import type { GameWorld } from '../game/GameWorld'
 import { SPECIALIST_COLOR, SPECIALIST_IDS, specialistRank, type SpecialistId } from '../game/SpecialistSystem'
 import type { CrewMember } from '../game/world/CrewStage'
@@ -178,7 +178,7 @@ export class CrewRenderer {
       }
       ctx.globalAlpha = 1
       const helm = w.command.on && w.command.who === id
-      if (helm) helmMark(ctx, x, GROUND_Y - 78 + dz + lampDrop(s.move) + (Math.floor(w.time * 2) % 2), w.command.use !== null, w.command.has('use'))
+      if (helm) helmMark(ctx, x, GROUND_Y - 78 + dz + lampDrop(s.move) + (Math.floor(w.time * 2) % 2), w.command.use !== null && w.command.since > COMMAND.named, w.command.has('use'))
       if (!o.bars) continue
       ctx.globalAlpha = o.alpha
       // Energía de la habilidad bajo los pies (parpadea llena).

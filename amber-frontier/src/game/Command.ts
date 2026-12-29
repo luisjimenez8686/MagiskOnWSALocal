@@ -10,8 +10,8 @@ export type CommandPlace = 'mine' | 'safari'
 export type CommandUse = 'pick' | 'torch' | 'vault' | 'fossil' | 'seeds' | 'photo' | 'treat' | 'stand' | 'dart' | 'flare'
 /** Y, si no hay nada a mano, lo que conviene hacer. */
 export type CommandHint = 'follow' | 'still' | 'angle' | 'near' | 'flee' | 'lift'
-/** Por qué se suelta: lo ha pedido el jugador, llevaba un rato sin tocar nada o ya no hay nada que llevar. */
-export type CommandEnd = 'asked' | 'idle' | 'over'
+/** Por qué se suelta: lo ha pedido el jugador, llevaba un rato sin tocar nada, ya no hay nada que llevar o han dejado de verse. */
+export type CommandEnd = 'asked' | 'idle' | 'done' | 'over'
 
 /**
  * «Tomar el mando»: qué persona lleva el jugador, dónde, y qué está pidiendo ahora mismo. Es solo la entrada; mover el
@@ -21,8 +21,10 @@ export type CommandEnd = 'asked' | 'idle' | 'over'
 export class Command {
   who: SpecialistId | null = null
   place: CommandPlace | null = null
-  /** s sin tocar nada. */
+  /** s sin tocar nada, s desde que se tomó el mando y s llevando a esta persona. */
   idle = 0
+  age = 0
+  since = 0
   /** Lo que tiene a mano y lo que conviene hacer (los pone `GameWorld`). */
   use: CommandUse | null = null
   hint: CommandHint | null = null
@@ -36,7 +38,14 @@ export class Command {
 
   take(place: CommandPlace, who: SpecialistId): void {
     this.place = place
+    this.age = 0
+    this.pass(who)
+  }
+
+  /** Pasa a llevar a otra persona. */
+  pass(who: SpecialistId): void {
     this.who = who
+    this.since = 0
     this.rest()
   }
 
@@ -87,15 +96,21 @@ export class Command {
     return this.on ? Math.max(0, COMMAND.idle - this.idle) : 0
   }
 
-  /** Pasa el tiempo, después de que el mundo haya atendido lo pulsado. true si toca soltar. */
-  update(dt: number): boolean {
+  /**
+   * Pasa el tiempo, después de que el mundo haya atendido lo pulsado. true si toca soltar. `waits`: ahora mismo lo suyo es no
+   * tocar nada (el animal mira, están corriendo, baja el ascensor), así que esos segundos no cuentan.
+   */
+  update(dt: number, waits = false): boolean {
     if (!this.on) return false
+    this.age += dt
+    this.since += dt
     let any = false
     for (const k of COMMAND_KEYS) {
       if (this.held[k]) any = true
       if (this.fresh[k] > 0) this.fresh[k] -= dt
     }
-    this.idle = any ? 0 : this.idle + dt
+    if (any) this.idle = 0
+    else if (!waits) this.idle += dt
     return this.idle >= COMMAND.idle
   }
 }

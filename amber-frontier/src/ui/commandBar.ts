@@ -2,7 +2,7 @@ import type { CommandHint, CommandUse } from '../game/Command'
 import { COMMAND } from '../game/config'
 import type { GameWorld } from '../game/GameWorld'
 import { t, type TranslationKey } from '../i18n'
-import { iconImg, type IconId } from '../render/IconArt'
+import { takeGround } from '../render/groundRow'
 import { el, setText } from './dom'
 
 const key = (...parts: readonly (string | HTMLElement)[]): HTMLElement => {
@@ -10,11 +10,14 @@ const key = (...parts: readonly (string | HTMLElement)[]): HTMLElement => {
   k.append(...parts)
   return k
 }
-const arrow = (icon: IconId): HTMLElement => key(iconImg(icon))
+type Way = 'left' | 'right' | 'up' | 'down'
+/** Una flecha, dibujada con sus tres lados: nítida a cualquier tamaño. */
+const arrow = (way: Way): HTMLElement => key(el('i', `key-arrow ${way}`))
 
 /**
- * Las teclas del mando, en la franja de tierra bajo los pies del equipo mientras el jugador lleva a alguien: andar, saltar,
- * lo que haría ahora la herramienta (o lo que conviene hacer) y cómo soltarlo. Deja pasar los clics.
+ * Las teclas del mando, al principio de la franja de tierra mientras el jugador lleva a alguien: andar, saltar, lo que haría
+ * ahora la herramienta (o lo que conviene hacer) y cómo soltarlo. Se explican unos segundos y luego quedan las teclas y lo que
+ * va cambiando. Deja pasar los clics.
  */
 export class CommandBar {
   readonly root: HTMLDivElement
@@ -42,7 +45,7 @@ export class CommandBar {
     this.use = item('key-use', key('E'), this.useText)
     this.hint = item('key-hint', this.hintKeys, this.hintText)
     this.root.append(
-      item('', arrow('nav_prev'), arrow('nav_next'), this.parts.move),
+      item('', arrow('left'), arrow('right'), this.parts.move),
       item('key-jump', this.caps.space, this.parts.jump),
       this.use, this.hint,
       item('key-next', this.caps.tab, this.parts.next),
@@ -67,13 +70,15 @@ export class CommandBar {
 
   /** Cada fotograma: lo que se puede hacer cambia al andar. Solo toca la página si cambia algo. */
   follow(): void {
-    const { on, use, hint, left } = this.world.command
+    const { on, use, hint, left, age } = this.world.command
     const soon = on && left <= COMMAND.warn ? Math.max(1, Math.ceil(left)) : 0
-    const state = on ? `${use ?? ''}|${hint ?? ''}|${soon}` : ''
+    const brief = age > COMMAND.learn
+    const state = on ? `${use ?? ''}|${hint ?? ''}|${soon}|${brief}|${window.innerWidth}|${this.world.settings.uiScale}` : ''
     if (state === this.shown) return
     this.shown = state
     this.root.classList.toggle('hidden', !on)
-    if (!on) return
+    if (!on) return takeGround(0, 0)
+    this.root.classList.toggle('brief', brief)
     this.use.classList.toggle('hidden', use === null)
     this.hint.classList.toggle('hidden', hint === null)
     this.hint.classList.toggle('urgent', hint === 'still')
@@ -85,7 +90,12 @@ export class CommandBar {
       this.hintKeys.classList.toggle('hidden', keys.length === 0)
     }
     this.auto.classList.toggle('hidden', soon === 0)
+    this.root.classList.toggle('soon', soon > 0)
     if (soon > 0) setText(this.auto, t('ui.command.auto', { n: soon }))
+    // Los rótulos del suelo le hacen sitio.
+    const r = this.root.getBoundingClientRect()
+    const scale = this.world.width / Math.max(1, window.innerWidth)
+    takeGround(r.left * scale, r.right * scale)
   }
 }
 
@@ -94,6 +104,6 @@ const USE_TEXT: Readonly<Record<CommandUse, TranslationKey>> = {
   photo: 'ui.command.use.photo', treat: 'ui.command.use.treat', stand: 'ui.command.use.stand', dart: 'ui.command.use.dart', flare: 'ui.command.use.flare',
 }
 /** Las teclas que acompañan a cada consejo. */
-const HINT_KEYS: Readonly<Record<CommandHint, readonly IconId[]>> = {
-  follow: ['nav_next'], still: [], angle: ['nav_prev', 'nav_next'], near: ['nav_next'], flee: ['nav_prev'], lift: ['nav_up', 'nav_down'],
+const HINT_KEYS: Readonly<Record<CommandHint, readonly Way[]>> = {
+  follow: ['right'], still: [], angle: ['left', 'right'], near: ['right'], flee: ['left'], lift: ['up', 'down'],
 }

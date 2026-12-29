@@ -4,6 +4,7 @@ import { activeShotKey, meetingKeyLabel, POMO_KEYS, pomoKeyLabel, SHOT_KEYS, sho
 import { ANCHORS, BREAK_TIPS, clampOpacity, HOVER_DIMS, MEETING_KEYS, POMO_CHAINS, POMO_BELLS, POMO_PRESETS, PROFILE_IDS, profileOf, UI_SCALES, UI_SOUNDS, UI_THEMES, type UiScale, type UiTheme } from '../../game/Settings'
 import { HUD_ACTIONS, pickQuick, type HudAction } from '../../game/HudQuick'
 import { button, choice, copyText, el, section, setLabel, setText, slider, toggle, tip } from '../dom'
+import { commandHelp } from '../commandHelp'
 import { jukeboxBlock } from '../jukeboxBlock'
 import { quietBlock } from '../quietBlock'
 import { studyBlock } from '../studyBlock'
@@ -75,6 +76,8 @@ export const renderSettingsTab: TabRender = (root, ctx) => {
     )
     root.append(keys)
   }
+
+  root.append(commandHelp())
 
   // Descanso en la base: la historia solo avanza con la computadora en uso.
   const rest = section(t('ui.set.rest'), 'moon')

@@ -1690,6 +1690,8 @@ export const COMMAND = {
   /** En un safari: px que se puede adelantar a los demás y que se puede quedar atrás; px/s a partir de los que se oye y s que dura una seña. */
   ahead: 40,
   behind: 40,
+  /** Si se ha adelantado de más, parte del paso de los demás a la que anda mientras lo alcanzan. */
+  ease: 0.5,
   loud: 6,
   sign: 1.6,
   /** Cada foto a mano, desde otro ángulo (px); lo cerca que hay que estar para ofrecer un bocado (px). */
@@ -1699,8 +1701,11 @@ export const COMMAND = {
   hold: 0.6,
   think: 0.5,
   shy: 0.78,
-  /** s sin poder usarse (entre un animal y el siguiente) hasta que se suelta solo. */
-  grace: 1.5,
+  /** s con las teclas explicadas en pantalla antes de dejar solo lo que hace falta, y s con el nombre sobre la cabeza. */
+  learn: 9,
+  named: 1.5,
+  /** s sin poder usarse hasta que se suelta solo: lo justo para pasar de un animal de la manada al siguiente. */
+  grace: 3.4,
 } as const
 
 /**
