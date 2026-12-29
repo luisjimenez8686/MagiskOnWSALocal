@@ -16,7 +16,13 @@ const KEEP = 4
 /** Milisegundos por fotograma que se dedican a hornear mientras se ve otra cosa. */
 const IDLE_MS = 5
 
-const keyOf = (biome: PlayableBiomeId, phase: DayPhase): string => `${biome}|${phase}`
+/** Se pregunta en cada fotograma: cada clave se compone una sola vez. */
+const keys = new Map<PlayableBiomeId, Record<DayPhase, string>>()
+function keyOf(biome: PlayableBiomeId, phase: DayPhase): string {
+  let k = keys.get(biome)
+  if (!k) keys.set(biome, (k = { dawn: `${biome}|dawn`, day: `${biome}|day`, dusk: `${biome}|dusk`, night: `${biome}|night` }))
+  return k[phase]
+}
 
 /**
  * La isla de Expedición, de lejos a cerca: el cielo, los planos del paisaje compuestos con la semilla y los animales del fondo.

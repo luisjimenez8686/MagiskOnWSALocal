@@ -4,7 +4,7 @@ import { drawCrestFlag } from './Crest'
 import { drawCast, type CastKind } from './MotionCast'
 import { drawGrand, type GrandKind } from './MotionGrand'
 import { soft } from './softLight'
-import { hash } from './sprites/dino/Raster'
+import { GRAIN, grain } from './sprites/dino/Raster'
 import { createCanvas, ctx2d } from './sprites/pixelArt'
 
 /**
@@ -184,20 +184,20 @@ export function drawMotion(ctx: CanvasRenderingContext2D, m: Motion, dx: number,
       ctx.fillStyle = m.c
       const n = Math.max(2, Math.round(w * 0.8))
       for (let i = 0; i < n; i++) {
-        const l = 4 + hash(i, s) * h * 0.3
-        const v = 26 + hash(i, s, 3) * 26
-        const p = (time * v + hash(i, s, 5) * (h + l)) % (h + l)
+        const l = 4 + GRAIN * grain(i, s) * h * 0.3
+        const v = 26 + GRAIN * grain(i, s, 3) * 26
+        const p = (time * v + GRAIN * grain(i, s, 5) * (h + l)) % (h + l)
         const a = Math.max(y, y + p - l)
         const b = Math.min(y + h, y + p)
         if (b <= a) continue
-        ctx.globalAlpha = A * (0.3 + hash(i, s, 7) * 0.5)
-        ctx.fillRect(Math.round(x + hash(i, s, 9) * (w - 1)), Math.round(a), 1, Math.round(b - a))
+        ctx.globalAlpha = A * (0.3 + GRAIN * grain(i, s, 7) * 0.5)
+        ctx.fillRect(Math.round(x + GRAIN * grain(i, s, 9) * (w - 1)), Math.round(a), 1, Math.round(b - a))
       }
       ctx.fillStyle = m.c2
       for (let i = 0; i < Math.round(w * 0.7) + 2; i++) {
-        const p = (time * (1.1 + hash(i, s, 11)) + hash(i, s, 13)) % 1
+        const p = (time * (1.1 + GRAIN * grain(i, s, 11)) + GRAIN * grain(i, s, 13)) % 1
         ctx.globalAlpha = A * (0.8 * (1 - p))
-        ctx.fillRect(Math.round(x + w / 2 + (hash(i, s, 15) - 0.5) * (w + 5) * (0.6 + p * 0.6)), Math.round(y + h - p * 5), p < 0.4 ? 2 : 1, 1)
+        ctx.fillRect(Math.round(x + w / 2 + (GRAIN * grain(i, s, 15) - 0.5) * (w + 5) * (0.6 + p * 0.6)), Math.round(y + h - p * 5), p < 0.4 ? 2 : 1, 1)
       }
       break
     }
@@ -207,7 +207,7 @@ export function drawMotion(ctx: CanvasRenderingContext2D, m: Motion, dx: number,
       const n = 14 + Math.round(h * 0.3)
       for (let i = 0; i < n; i++) {
         const p = (time * 0.95 + i / n + s * 0.13) % 1
-        const px = x + w * p + (hash(i, s) - 0.5) * 3 * p
+        const px = x + w * p + (GRAIN * grain(i, s) - 0.5) * 3 * p
         const py = y - 4 * h * p * (1 - p)
         ctx.globalAlpha = A * (0.55 + 0.4 * (1 - p))
         ctx.fillRect(Math.round(px), Math.round(py), p < 0.55 ? 2 : 1, p > 0.7 ? 2 : 1)
@@ -218,10 +218,10 @@ export function drawMotion(ctx: CanvasRenderingContext2D, m: Motion, dx: number,
       ctx.fillStyle = m.c
       const n = Math.max(2, Math.round(w / 34))
       for (let i = 0; i < n; i++) {
-        const p = (time * (0.05 + hash(i, s) * 0.05) + hash(i, s, 3)) % 1
+        const p = (time * (0.05 + GRAIN * grain(i, s) * 0.05) + GRAIN * grain(i, s, 3)) % 1
         ctx.globalAlpha = A * (0.75 * Math.sin(p * Math.PI))
-        const l = 3 + hash(i, s, 5) * 8
-        ctx.fillRect(Math.round(x + ((i + hash(i, s, 7) * 0.6 + p * 0.5) / n) * (w - l)), Math.round(y + hash(i, s, 9) * h), Math.round(l), 1)
+        const l = 3 + GRAIN * grain(i, s, 5) * 8
+        ctx.fillRect(Math.round(x + ((i + GRAIN * grain(i, s, 7) * 0.6 + p * 0.5) / n) * (w - l)), Math.round(y + GRAIN * grain(i, s, 9) * h), Math.round(l), 1)
       }
       break
     }
@@ -257,10 +257,10 @@ export function drawMotion(ctx: CanvasRenderingContext2D, m: Motion, dx: number,
     case 'ember': {
       const n = Math.max(3, Math.round(w / 14))
       for (let i = 0; i < n; i++) {
-        const p = (time * (0.12 + hash(i, s) * 0.16) + hash(i, s, 3)) % 1
+        const p = (time * (0.12 + GRAIN * grain(i, s) * 0.16) + GRAIN * grain(i, s, 3)) % 1
         ctx.globalAlpha = A * (Math.sin(p * Math.PI) * (0.6 + 0.4 * Math.sin(time * 9 + i)))
         ctx.fillStyle = i % 3 === 0 ? m.c2 : m.c
-        ctx.fillRect(Math.round(x + hash(i, s, 5) * w + Math.sin(time + i * 1.7) * 5), Math.round(y - p * h), i % 4 === 0 ? 2 : 1, i % 4 === 0 ? 2 : 1)
+        ctx.fillRect(Math.round(x + GRAIN * grain(i, s, 5) * w + Math.sin(time + i * 1.7) * 5), Math.round(y - p * h), i % 4 === 0 ? 2 : 1, i % 4 === 0 ? 2 : 1)
       }
       break
     }
@@ -275,10 +275,10 @@ export function drawMotion(ctx: CanvasRenderingContext2D, m: Motion, dx: number,
       ctx.fillStyle = m.c
       const n = Math.max(3, Math.round(w / 9))
       for (let i = 0; i < n; i++) {
-        const p = (time * (0.16 + hash(i, s) * 0.16) + hash(i, s, 3)) % 1
+        const p = (time * (0.16 + GRAIN * grain(i, s) * 0.16) + GRAIN * grain(i, s, 3)) % 1
         ctx.globalAlpha = A * (0.75 * Math.min(1, (1 - p) * 5))
-        const big = hash(i, s, 5) > 0.7
-        const px = Math.round(x + hash(i, s, 7) * w + Math.sin(time * 2.4 + i * 1.9) * 1.6)
+        const big = GRAIN * grain(i, s, 5) > 0.7
+        const px = Math.round(x + GRAIN * grain(i, s, 7) * w + Math.sin(time * 2.4 + i * 1.9) * 1.6)
         const py = Math.round(y - p * h)
         if (big) {
           ctx.fillRect(px, py - 1, 2, 1)
@@ -374,10 +374,10 @@ export function drawMotion(ctx: CanvasRenderingContext2D, m: Motion, dx: number,
       // Estrellas que titilan por turnos; las más vivas abren una cruz.
       const n = Math.max(3, Math.round(w / 26))
       for (let i = 0; i < n; i++) {
-        const tw = Math.sin(time * (0.6 + hash(i, s) * 1.1) + i * 2.7)
+        const tw = Math.sin(time * (0.6 + GRAIN * grain(i, s) * 1.1) + i * 2.7)
         if (tw < 0.1) continue
-        const px = Math.round(x + hash(i, s, 3) * w)
-        const py = Math.round(y + hash(i, s, 5) * h)
+        const px = Math.round(x + GRAIN * grain(i, s, 3) * w)
+        const py = Math.round(y + GRAIN * grain(i, s, 5) * h)
         ctx.globalAlpha = A * tw
         ctx.fillStyle = i % 3 === 0 ? m.c2 : m.c
         ctx.fillRect(px, py, 1, 1)
@@ -411,11 +411,11 @@ export function drawMotion(ctx: CanvasRenderingContext2D, m: Motion, dx: number,
       const gust = 0.55 + 0.45 * Math.sin(time * 0.5 + s)
       ctx.fillStyle = m.c
       for (let i = 0; i < n; i++) {
-        const p = (time * (0.16 + hash(i, s) * 0.2) + hash(i, s, 3)) % 1
-        ctx.globalAlpha = A * gust * Math.sin(p * Math.PI) * (0.35 + hash(i, s, 7) * 0.5)
-        const len = 2 + Math.round(hash(i, s, 5) * 6)
-        const px = x + p * w + (hash(i, s, 9) - 0.5) * 16
-        const py = y - Math.sin(p * 2.4) * h * hash(i, s, 11) + p * 4 + Math.sin(time * 1.6 + i) * 1.2
+        const p = (time * (0.16 + GRAIN * grain(i, s) * 0.2) + GRAIN * grain(i, s, 3)) % 1
+        ctx.globalAlpha = A * gust * Math.sin(p * Math.PI) * (0.35 + GRAIN * grain(i, s, 7) * 0.5)
+        const len = 2 + Math.round(GRAIN * grain(i, s, 5) * 6)
+        const px = x + p * w + (GRAIN * grain(i, s, 9) - 0.5) * 16
+        const py = y - Math.sin(p * 2.4) * h * GRAIN * grain(i, s, 11) + p * 4 + Math.sin(time * 1.6 + i) * 1.2
         ctx.fillRect(Math.round(px), Math.round(py), len, 1)
       }
       break
@@ -452,7 +452,7 @@ export function drawMotion(ctx: CanvasRenderingContext2D, m: Motion, dx: number,
       const seg = l.length / 2 - 1
       const n = Math.max(3, Math.round(h / 9))
       for (let i = 0; i < n; i++) {
-        const p = (time * 0.075 + i / n + hash(i, s) * 0.06) % 1
+        const p = (time * 0.075 + i / n + GRAIN * grain(i, s) * 0.06) % 1
         const f = p * seg
         const k = Math.min(seg - 1, Math.floor(f)) * 2
         const u = f - k / 2
@@ -460,7 +460,7 @@ export function drawMotion(ctx: CanvasRenderingContext2D, m: Motion, dx: number,
         const py = (l[k + 1] ?? 0) * (1 - u) + (l[k + 3] ?? 0) * u
         ctx.globalAlpha = A * (0.55 + 0.45 * Math.sin(time * 3 + i * 1.9)) * Math.min(1, p * 8, (1 - p) * 8)
         ctx.fillStyle = i % 2 ? m.c : m.c2
-        ctx.fillRect(Math.round(px + dx - w / 2 + hash(i, s, 3) * (w - 1)), Math.round(py), i % 3 === 0 ? 2 : 1, 2)
+        ctx.fillRect(Math.round(px + dx - w / 2 + GRAIN * grain(i, s, 3) * (w - 1)), Math.round(py), i % 3 === 0 ? 2 : 1, 2)
       }
       break
     }
@@ -468,13 +468,13 @@ export function drawMotion(ctx: CanvasRenderingContext2D, m: Motion, dx: number,
       // Destello de cristal, hielo o sal: nace, abre una cruz y se apaga.
       const n = Math.max(1, Math.round(w / 22))
       for (let i = 0; i < n; i++) {
-        const f = time * (0.22 + hash(i, s) * 0.16) + hash(i, s, 3)
+        const f = time * (0.22 + GRAIN * grain(i, s) * 0.16) + GRAIN * grain(i, s, 3)
         const p = f % 1
         if (p > 0.3) continue
         const g = Math.sin((p / 0.3) * Math.PI)
         const turn = Math.floor(f)
-        const px = Math.round(x + hash(i, turn, s + 5) * w)
-        const py = Math.round(y + hash(i, turn, s + 7) * h)
+        const px = Math.round(x + GRAIN * grain(i, turn, s + 5) * w)
+        const py = Math.round(y + GRAIN * grain(i, turn, s + 7) * h)
         ctx.globalAlpha = A * g
         ctx.fillStyle = '#ffffff'
         ctx.fillRect(px, py, 1, 1)
@@ -491,9 +491,9 @@ export function drawMotion(ctx: CanvasRenderingContext2D, m: Motion, dx: number,
       // Banco de niebla: jirones largos que se cruzan despacio a ras de suelo.
       ctx.fillStyle = m.c
       for (let i = 0; i < 5; i++) {
-        const len = w * (0.3 + hash(i, s) * 0.3)
-        const px = x + ((((hash(i, s, 3) * w + time * (i % 2 ? 3.1 : -2.3)) % w) + w) % w) - len / 2
-        const py = y + hash(i, s, 5) * h + Math.sin(time * 0.3 + i * 2) * 1.5
+        const len = w * (0.3 + GRAIN * grain(i, s) * 0.3)
+        const px = x + ((((GRAIN * grain(i, s, 3) * w + time * (i % 2 ? 3.1 : -2.3)) % w) + w) % w) - len / 2
+        const py = y + GRAIN * grain(i, s, 5) * h + Math.sin(time * 0.3 + i * 2) * 1.5
         for (let j = 0; j < 5; j++) {
           const q = 1 - Math.abs(j - 2) / 3
           ctx.globalAlpha = A * 0.085 * q * (0.7 + 0.3 * Math.sin(time * 0.4 + i))
@@ -509,7 +509,7 @@ export function drawMotion(ctx: CanvasRenderingContext2D, m: Motion, dx: number,
       for (let i = 0; i < w; i += 3) {
         const o = Math.sin(i * 0.21 + s) * 1.4 + p * h * 0.5
         ctx.globalAlpha = A * (0.45 + 0.4 * Math.sin(i * 0.37 + time * 1.4))
-        if (hash(i, s) > 0.3) ctx.fillRect(x + i, Math.round(y + o), 3, 1)
+        if (GRAIN * grain(i, s) > 0.3) ctx.fillRect(x + i, Math.round(y + o), 3, 1)
       }
       break
     }

@@ -1,5 +1,5 @@
 import { siteOf, type FossilSiteKind } from '../../game/config'
-import { fossilFind, SPECIES, type Diet, type FossilFind, type SpeciesId } from '../../game/speciesCatalog'
+import { FOSSIL_FINDS, fossilFind, SPECIES, type Diet, type FossilFind, type SpeciesId } from '../../game/speciesCatalog'
 import type { PlayableBiomeId } from '../../game/world/biomes'
 import { ball, bar, cable, poly, STEEL } from '../art/build'
 import { basalt, crystals } from '../art/geo'
@@ -571,8 +571,11 @@ function vein(k: number): VeinArt {
 
 // ---------------------------------------------------------------- caché
 
+const DIET_AT: Readonly<Record<Diet, number>> = { herbivore: 0, carnivore: 1, flyer: 2, swimmer: 3 }
+
 export class FossilSiteArt {
-  private readonly slots = new Map<string, Cells>()
+  /** Láminas de cada isla, una casilla por dieta, hallazgo y tamaño: se busca en cada fotograma y sin componer textos. */
+  private readonly slots = new Map<PlayableBiomeId, Cells[]>()
   private readonly recent: PlayableBiomeId[] = []
   private readonly veins: [VeinArt | null, VeinArt | null] = [null, null]
 
@@ -616,18 +619,13 @@ export class FossilSiteArt {
   }
 
   private slot(biome: PlayableBiomeId, diet: Diet, what: FossilFind, big: boolean): Cells {
-    const key = `${biome}|${diet}|${what}|${big ? 1 : 0}`
-    let s = this.slots.get(key)
-    if (!s) {
-      s = [null, null, null, null]
-      this.slots.set(key, s)
-    }
-    return s
+    let isle = this.slots.get(biome)
+    if (!isle) this.slots.set(biome, (isle = []))
+    return (isle[(DIET_AT[diet] * FOSSIL_FINDS.length + FOSSIL_FINDS.indexOf(what)) * 2 + (big ? 1 : 0)] ??= [null, null, null, null])
   }
 
   private forget(biome: PlayableBiomeId | undefined): void {
-    if (biome === undefined) return
-    for (const key of [...this.slots.keys()]) if (key.startsWith(`${biome}|`)) this.slots.delete(key)
+    if (biome !== undefined) this.slots.delete(biome)
   }
 }
 

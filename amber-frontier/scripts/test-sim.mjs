@@ -83,7 +83,7 @@ const MODULES = [
   'src/game/crew/SquadLife', 'src/game/crew/PetStroll', 'src/render/people/emotes', 'src/ui/livePortrait', 'src/render/people/kits',
   'shared/csv', 'src/game/PomodoroSystem', 'src/game/FocusReportSystem', 'src/game/wellbeing/QuietHours', 'src/game/wellbeing/focusRows', 'src/game/MiniWalk', 'src/render/softLight', 'src/render/LevelSign', 'src/ui/quietBlock',
   'src/audio/Limiter', 'src/audio/places', 'src/audio/effects', 'src/audio/SoundSystem', 'src/audio/AmbientSoundscape', 'src/game/audio/FarVoices', 'src/game/park/ParkChoir', 'src/ui/NowPlaying',
-  'electron/saveSlots', 'src/platform/SaveStore', 'src/platform/slotCarry', 'src/game/progression/Pioneer', 'src/game/world/curatedSeeds', 'src/ui/tabGuide', 'shared/scrub', 'src/platform/diagnostics', 'src/engine/FpsMeter', 'src/game/progression/Career', 'src/game/world/Expansion', 'src/game/progression/crestIds',
+  'electron/saveSlots', 'src/render/HelixArt', 'src/platform/SaveStore', 'src/platform/slotCarry', 'src/game/progression/Pioneer', 'src/game/world/curatedSeeds', 'src/ui/tabGuide', 'shared/scrub', 'src/platform/diagnostics', 'src/engine/FpsMeter', 'src/game/progression/Career', 'src/game/world/Expansion', 'src/game/progression/crestIds',
 ]
 if (isMainThread) {
   const { build } = await import('vite')
@@ -8477,6 +8477,42 @@ if (section('Lista 5 · 50. Puertas Abiertas')) {
   check('sin animales no hay a quién abrir', !empty.park.isOpenDay)
   check('se guarda lo que queda', reopen5(ch).park.state.openDoors === ch.park.state.openDoors && JUNK.every((v) => { const s = reopen5(ch, (o) => { o.park.openDoors = v }).park.state.openDoors; return s >= 0 && s <= OPEN_DAYS.seconds }))
   check('las partículas siguen acotadas', w.particles.items === undefined || w.particles.items.length <= LIMITS.particles)
+}
+
+if (section('Lista 5 · 51. Secuenciador de ADN')) {
+  // Lo que cuenta la hélice: lo leído del genoma, con las tres marcas donde se abren los huecos de rasgo.
+  const w = newWorld(51)
+  const id = 'triceratops'
+  const marks = [m.GENOME.slot1, m.GENOME.slot2, m.GENOME.slot3]
+  check('tres marcas en orden, la última al completarla', marks.join() === '50,75,100')
+  check('sin muestras, vacía y sin huecos', w.genome.purity(id) === 0 && w.genome.slots(id) === 0)
+  let last = 0, down = 0
+  const opened = []
+  for (let i = 0; i < 4000 && w.genome.purity(id) < 100; i++) {
+    const before = w.genome.slots(id)
+    w.genome.addDna(id, 1)
+    const p = w.genome.purity(id)
+    if (p < last || p > 100) down++
+    if (w.genome.slots(id) > before) opened.push([last, p])
+    last = p
+  }
+  check('con cada muestra crece y nunca pasa de cien', down === 0 && last === 100, `${last}`)
+  check('cada hueco se abre justo al llegar a su marca', opened.length === 3 && opened.every(([a, b], i) => a < marks[i] && b >= marks[i]), JSON.stringify(opened))
+  // El dibujo: una tira de fotogramas que da la vuelta entera, encendida o por leer.
+  const paper = paperCanvas()
+  const sheet = (sp, lit) => paper.run(() => { const c = m.helixSheet(sp, lit); return { w: c.width, h: c.height, d: c.getImageData().data } })
+  const cell = m.HELIX_W * m.HELIX_H * 4
+  const frame = (s, f) => s.d.subarray(f * cell, (f + 1) * cell)
+  const far = (a, b) => { let n = 0; for (let i = 0; i < a.length; i += 4) if (Math.abs(a[i] - b[i]) + Math.abs(a[i + 1] - b[i + 1]) + Math.abs(a[i + 2] - b[i + 2]) + Math.abs(a[i + 3] - b[i + 3]) > 24) n++; return n }
+  const lit = sheet(id, true), dim = sheet(id, false)
+  check('una tira de veinte fotogramas', lit.w === m.HELIX_W && lit.h === m.HELIX_H * m.HELIX_FRAMES && dim.h === lit.h)
+  const steps = Array.from({ length: m.HELIX_FRAMES }, (_, f) => far(frame(lit, f), frame(lit, (f + 1) % m.HELIX_FRAMES)))
+  check('gira sin parones, y del último al primero no hay salto', Math.min(...steps) > 0 && steps.at(-1) <= Math.max(...steps.slice(0, -1)) * 1.15, steps.join(' '))
+  const glow = (s) => { let t = 0, n = 0; for (let i = 0; i < s.d.length; i += 4) if (s.d[i + 3] > 0) { t += s.d[i] + s.d[i + 1] + s.d[i + 2]; n++ } return t / n }
+  check('la parte leída brilla más que la que falta', glow(lit) > glow(dim) * 1.5, `${glow(lit).toFixed(0)} y ${glow(dim).toFixed(0)}`)
+  const homes = [...new Set(m.SPECIES_IDS.map((x) => m.SPECIES[x].biome))]
+  const prints = homes.map((b) => { const s = sheet(m.SPECIES_IDS.find((x) => m.SPECIES[x].biome === b), true); let h = 0; for (let i = 0; i < cell; i += 5) h = Math.imul(h ^ s.d[i], 16777619) >>> 0; return h })
+  check('cada isla tiene los suyos', homes.length === 9 && new Set(prints).size === homes.length, `${homes.length} islas con especies propias`)
 }
 
 if (section('Lista 5 · 52. Repetidos y Suero de Adaptación')) {

@@ -61,6 +61,17 @@ export function hash(x: number, y: number, seed = 0): number {
   return ((h ^ (h >>> 16)) >>> 0) / 4294967296
 }
 
+/**
+ * El mismo ruido en enteros de 30 bits: `GRAIN * grain(…)` es `hash(…)`. Para lo que se dibuja en cada fotograma: un entero así viaja
+ * sin ocupar memoria, y un número con decimales que sale de una función, no siempre.
+ */
+export const GRAIN = 1 / 1073741824
+export function grain(x: number, y: number, seed = 0): number {
+  let h = Math.imul(x | 0, 374761393) + Math.imul(y | 0, 668265263) + Math.imul(seed | 0, 1274126177)
+  h = Math.imul(h ^ (h >>> 13), 1274126177)
+  return (h ^ (h >>> 16)) >>> 2
+}
+
 /** Ruido suave 0–1 en celdas de `size`. */
 export function noise(x: number, y: number, size: number, seed = 0): number {
   const gx = x / size

@@ -28,7 +28,7 @@ interface Bed {
 }
 
 /** Una planta: el pie queda quieto y la punta se mece; lo que cuelga, al revés. Sin asignar memoria. */
-function drawSprite(ctx: CanvasRenderingContext2D, q: Sprite, x: number, time: number, still: boolean, s: number): void {
+function drawSprite(ctx: CanvasRenderingContext2D, q: Sprite, x: number, px: number, time: number, still: boolean): void {
   const { img, top, bottom } = q
   const left = x + q.dx
   if (still || soft.still || q.move === 'still') {
@@ -37,6 +37,8 @@ function drawSprite(ctx: CanvasRenderingContext2D, q: Sprite, x: number, time: n
   }
   const w = img.width
   const sea = q.move === 'sea'
+  // El viento le llega según dónde está plantada.
+  const s = q.s - px * (sea ? SWELL : GUST)
   const v = sea ? 0 : wind(time, s) * q.amp
   const span = q.tip - q.root
   let from = top
@@ -55,7 +57,6 @@ function drawSprite(ctx: CanvasRenderingContext2D, q: Sprite, x: number, time: n
 
 /** Lo que se mueve por encima de una planta: luces, humo, brasas, agua. */
 function motions(ctx: CanvasRenderingContext2D, q: Sprite, x: number, time: number, alpha: number): void {
-  if (q.life.length === 0) return
   motionAlpha(alpha)
   for (let m = 0; m < q.life.length; m++) {
     const f = q.life[m]
@@ -135,16 +136,15 @@ export class ScapeRenderer {
       // La primera copia que puede asomar por la izquierda; en ventanas más anchas que el plano hay más de una.
       let x = px - off
       if (x < -r) x += length
-      const s = q.s - px * (q.move === 'sea' ? SWELL : GUST)
       for (; x < width + r; x += length) {
-        drawSprite(ctx, q, x, time, still, s)
+        drawSprite(ctx, q, x, px, time, still)
         if (q2) {
           ctx.globalAlpha = alpha * k
-          drawSprite(ctx, q2, x, time, still, s)
+          drawSprite(ctx, q2, x, px, time, still)
         }
         if (!still) {
-          motions(ctx, q, x, time + (px % 97) * 1.7, alpha * (1 - k))
-          if (q2) motions(ctx, q2, x, time + (px % 97) * 1.7, alpha * k)
+          if (q.life.length > 0) motions(ctx, q, x, time + (px % 97) * 1.7, alpha * (1 - k))
+          if (q2 && q2.life.length > 0) motions(ctx, q2, x, time + (px % 97) * 1.7, alpha * k)
         }
         ctx.globalAlpha = alpha
       }

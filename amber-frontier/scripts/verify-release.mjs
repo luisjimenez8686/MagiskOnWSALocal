@@ -1,7 +1,8 @@
 // (L4·99) Todo lo que debe cumplirse antes de publicar, en una sola orden: `npm run verify:release`.
 //   1. los tres typecheck, check:i18n y test:sim, a la vez     2. compilación de la demo (en una carpeta temporal) y la completa (en dist/)
 //   3. ninguna de las dos lleva herramientas de prueba ni el Modo Captura     4. la demo se queda en sus islas y sus especies
-//   5. reglas del proyecto: proceso aislado, uiohook sin teclas, sin marcas ajenas y taskbar-hero/ intacto
+//   5. las cien mejoras de la Lista 5 (`integrity.mjs`) y la memoria que pide cada fotograma (`frame-heap.mjs`)
+//   6. reglas del proyecto: proceso aislado, uiohook sin teclas, sin marcas ajenas y taskbar-hero/ intacto
 // Sale con código 1 si algo falla. Al final deja un resumen con las cifras de la versión.
 import { execFileSync, spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
@@ -9,6 +10,7 @@ import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } 
 import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
+import { integrity } from './integrity.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const repo = path.resolve(root, '..')
@@ -54,6 +56,8 @@ const [, , , i18n, sim] = await Promise.all([
 console.log('\nCompilaciones')
 const demoDir = path.join(tmp, 'demo')
 // Limpias aunque la consola tenga puestas las banderas de desarrollo. La completa va la última: es la que queda en dist/.
+// La medida de memoria se hace mientras tanto: no depende de lo rápido que vaya.
+const frames = run('dibujar no pide memoria nueva', process.execPath, ['scripts/frame-heap.mjs'], { read: (o) => /\d+ escenas, .*/.exec(o)?.[0] ?? '' })
 const plain = { AF_DEBUG: '', AF_TRAILER: '', AF_STORE: process.env.AF_STORE ?? 'steam' }
 await run('build:demo', bin('vite'), ['build', '--outDir', demoDir, '--emptyOutDir', '--logLevel', 'warn'], { env: { ...plain, AF_DEMO: '1' } })
 await run('build', bin('vite'), ['build', '--logLevel', 'warn'], { env: { ...plain, AF_DEMO: '' } })
@@ -108,7 +112,16 @@ note('ventana aislada (contextIsolation, sandbox, sin Node)', /contextIsolation:
   note('demo: la partida queda marcada para pasarla a la completa', w.toSaveData(now).demo === true)
 }
 
-// ---------------------------------------------------------------- 5. reglas del proyecto
+// ---------------------------------------------------------------- 5. las cien mejoras
+console.log('\nLas 100 mejoras')
+for (const n of await integrity(root, sim)) note(n.name, n.ok, n.detail)
+{
+  const said = /(\d+) idiomas .* (\d+) claves cada uno · 0 problemas/.exec(i18n)
+  note('5 idiomas sin claves huérfanas', said?.[1] === '5', said ? `${said[2]} claves` : '')
+}
+await frames
+
+// ---------------------------------------------------------------- 6. reglas del proyecto
 console.log('\nReglas del proyecto')
 const own = ['src', 'shared', 'electron', 'scripts', 'docs'].flatMap((d) => walk(path.join(root, d), /\.(ts|mts|mjs|css|html|md|json|vdf)$/)).concat(['index.html', 'package.json'].map((f) => path.join(root, f)))
 {

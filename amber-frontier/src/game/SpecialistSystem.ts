@@ -172,9 +172,11 @@ export class SpecialistSystem {
 
   /** Orden en la fila: el líder delante y el resto en el orden fijo. */
   formation(out: SpecialistId[]): SpecialistId[] {
-    out.length = 0
-    out.push(this.state.leader)
-    for (const id of SPECIALIST_IDS) if (id !== this.state.leader) out.push(id)
+    // Se pide varias veces por fotograma: se reescribe en su sitio, porque vaciar una lista tira también la memoria que tenía.
+    let n = 0
+    out[n++] = this.state.leader
+    for (const id of SPECIALIST_IDS) if (id !== this.state.leader) out[n++] = id
+    out.length = n
     return out
   }
 
