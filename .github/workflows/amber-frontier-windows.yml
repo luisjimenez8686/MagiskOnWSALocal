@@ -10,6 +10,8 @@ on:
       - 'amber-frontier/build/**'
       - 'amber-frontier/electron/**'
       - 'amber-frontier/scripts/windows-check.mjs'
+      - 'amber-frontier/scripts/windows-command.mjs'
+      - 'amber-frontier/src/ui/command*.ts'
       - '.github/workflows/amber-frontier-windows.yml'
 
 permissions:
@@ -42,3 +44,14 @@ jobs:
 
       - name: Instalar, abrir, comprobar y desinstalar
         run: node scripts/windows-check.mjs
+
+      # Con las herramientas de prueba dentro: solo aquí, nunca en lo que se publica.
+      - name: Construir para la prueba del mando
+        if: ${{ !cancelled() }}
+        run: npx vite build
+        env:
+          AF_DEBUG: '1'
+
+      - name: Tomar el mando con ratón y teclado de verdad
+        if: ${{ !cancelled() }}
+        run: node scripts/windows-command.mjs
