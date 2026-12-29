@@ -17,12 +17,17 @@ const release = path.join(root, 'release')
 const wait = (ms) => new Promise((r) => setTimeout(r, ms))
 const PORT = 9333
 let failed = 0
-/** Cada resultado sale también como aviso de GitHub Actions, que se puede leer sin bajar el registro. */
+const passed = []
+/** Lo que falla sale como aviso de GitHub Actions; lo que va bien, en un solo aviso al final (solo enseña diez por paso). */
 function check(name, ok, detail = '') {
-  if (!ok) failed++
+  if (ok) passed.push(name + (detail ? ` (${detail})` : ''))
+  else failed++
   const text = `${ok ? 'bien' : 'FALLA'} - ${name}${detail ? ` (${detail})` : ''}`
   console.log(text)
-  if (process.env.GITHUB_ACTIONS) console.log(`::${ok ? 'notice' : 'error'} title=Windows::${text.replace(/%/g, '%25').replace(/\r?\n/g, ' ')}`)
+  if (!ok) say('error', text)
+}
+function say(level, text) {
+  if (process.env.GITHUB_ACTIONS) console.log(`::${level} title=Windows::${text.replace(/%/g, '%25').replace(/\r?\n/g, ' ')}`)
 }
 async function until(fn, ms) {
   const end = Date.now() + ms
@@ -98,22 +103,24 @@ if (setup) {
   // El contador de actividad es un módulo nativo: si no cargara, el juego creería que nadie usa el equipo.
   const native = execFileSync('powershell', ['-NoProfile', '-Command', `(Get-Process '${pkg.build.productName}' | ForEach-Object { $_.Modules } | Where-Object { $_.ModuleName -match 'uiohook' } | Measure-Object).Count`]).toString().trim()
   check('el detector de actividad se carga', Number(native) > 0, native)
-  const data = path.join(process.env.APPDATA, pkg.name)
-  const alt = path.join(process.env.APPDATA, pkg.build.productName)
-  const saved = await until(() => [data, alt].flatMap((d) => (existsSync(d) ? readdirSync(d) : [])).filter((f) => /\.json$/.test(f)).join(', '), 45000)
-  check('guarda la partida', Boolean(saved), saved ?? '')
+  // Cada partida vive en su ranura: saves/slot1/save.json, dentro de la carpeta de datos del usuario.
+  const homes = [pkg.name, pkg.build.productName].map((d) => path.join(process.env.APPDATA, d))
+  const saves = () => homes.map((d) => path.join(d, 'saves', 'slot1', 'save.json')).find((f) => existsSync(f) && JSON.parse(readFileSync(f, 'utf8')))
+  const saved = await until(saves, 60000)
+  check('guarda la partida', Boolean(saved), saved ? path.relative(process.env.APPDATA, saved) : homes.filter((d) => existsSync(d)).flatMap((d) => readdirSync(d)).join(', '))
   await stop()
   const un = readdirSync(dir).find((f) => /^Uninstall.*\.exe$/i.test(f))
   check('trae desinstalador', Boolean(un), un ?? '')
   if (un) {
     execFileSync(path.join(dir, un), ['/S'])
     check('se desinstala', await until(() => !existsSync(exe), 60000))
-    check('y conserva la partida', Boolean(saved) && [data, alt].some((d) => existsSync(d)))
+    check('y conserva la partida', Boolean(saved && saves()))
   }
 }
 if (portable) {
   await tryGame('portable', path.join(release, portable))
   await stop()
 }
+say('notice', `${passed.length} bien, ${failed} mal: ${passed.join(' · ')}`)
 console.log(failed ? `${failed} comprobaciones fallidas` : 'Todo bien')
 process.exit(failed ? 1 : 0)

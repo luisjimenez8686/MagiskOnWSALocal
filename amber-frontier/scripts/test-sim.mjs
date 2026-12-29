@@ -10059,6 +10059,11 @@ if (section('Lista 5 · 91. Kit de imágenes para Steam')) {
     const every = (p, fn) => { for (let i = 0; i < p.px.length; i += 4) if (!fn(p.px[i], p.px[i + 1], p.px[i + 2], p.px[i + 3])) return false; return true }
     check('los iconos miden 256 × 256 y no tienen huecos transparentes', [...on, ...off].every((p) => p.ok && p.w === 256 && p.h === 256 && every(p, (r, g, b, a) => a === 255)))
     check('el bloqueado es gris de verdad y el conseguido tiene color', off.every((p) => every(p, (r, g, b) => r === g && g === b)) && on.every((p) => !every(p, (r, g, b) => Math.abs(r - b) < 40)))
+    // El icono de la aplicación: lo que hay en build/ es lo que dibuja el arte del juego, en todos los tamaños de Windows.
+    const ico = readFileSync(path.join('build', 'icon.ico'))
+    const sizes = Array.from({ length: ico.readUInt16LE(4) }, (_, k) => ({ w: ico[6 + k * 16] || 256, len: ico.readUInt32LE(14 + k * 16), at: ico.readUInt32LE(18 + k * 16) }))
+    check('el icono de Windows trae los nueve tamaños, enteros y sin solaparse', JSON.stringify(sizes.map((s) => s.w)) === JSON.stringify(kit.ICON_SIZES) && sizes.every((s, k) => s.at === (k ? sizes[k - 1].at + sizes[k - 1].len : 6 + 16 * sizes.length)) && sizes.at(-1).at + sizes.at(-1).len === ico.length)
+    check('y es el dibujo actual del juego', ico.equals(kit.icoFile(kit.png)) && readFileSync(path.join('build', 'icon.png')).equals(Buffer.from(kit.png(kit.appIcon(256)))))
     check('el bloqueado es el mismo dibujo, más apagado', on.every((p, k) => {
       let [sum, light, dark] = [0, 0, 0]
       for (let i = 0; i < p.px.length; i += 4 * 97) { const y = 0.299 * p.px[i] + 0.587 * p.px[i + 1] + 0.114 * p.px[i + 2]; sum += Math.abs(y * 0.78 + 8 - off[k].px[i]); light += y; dark += off[k].px[i] }
