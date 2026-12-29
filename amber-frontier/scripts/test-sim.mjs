@@ -9178,26 +9178,49 @@ if (section('Lista 5 · 76. Cinta mínima y 78. Claro del cursor')) {
   check('la guía del principio, que la cinta oculta, no encoge la Tableta', /html\.snug:not\(\.mini\):has\(\.coach[^{]*\{ height: 178px/.test(readFileSync(path.join(root, 'src/ui/ui.css'), 'utf8')))
   check('recuerda a qué tamaño volver', m.parseSettings({ strip: 'mini', stripBack: 'huge' }).stripBack === 'huge' && ['mini', 'xl', null].every((x) => m.parseSettings({ stripBack: x }).stripBack === m.DEFAULT_STRIP))
   // El paseo: siempre dentro, sin saltos, sin patinar y con vida propia (una hora de cada uno).
-  const STEPS = 72000, full = STEPS * 0.05 * 14
-  for (const gait of ['land', 'air', 'sea']) {
-    const w = new MiniWalk(rngOf(5)), acts = new Set(), sides = new Set()
+  const STEPS = 72000, full = STEPS * 0.05 * 14, S = m.MINI_STUNT
+  for (const gait of ['land', 'river', 'air', 'sea']) {
+    const w = new MiniWalk(rngOf(5)), acts = new Set(), sides = new Set(), afoot = gait === 'land' || gait === 'river'
     for (let i = 0; i < 20; i++) w.step(0.1, 14, gait)
     const early = w.x
     w.room(40, 700)
-    let bad = '', lx = -1, run = 0
+    let bad = '', lx = -1, run = 0, leaps = 0, wet = 0, first = -1
     for (let i = 0; i < STEPS; i++) {
-      const ph = w.phase
+      const ph = w.phase, was = w.stunt, side = w.dir
       w.step(0.05, 14, gait)
+      if (was < 0 && w.stunt >= 0) { leaps++; if (first < 0) first = i * 0.05 }
+      if (was >= 0 && w.dir !== side) bad = 'se gira en pleno salto'
+      wet += w.splashes.filter((s) => s.t === 0).length
       acts.add(w.act); sides.add(w.dir)
       if (w.x < 40 || w.x > 700) bad = `fuera ${w.x}`
-      if (lx >= 0 && Math.abs(w.x - lx) > 14 * 0.05 + 1e-6) bad = `salto ${w.x - lx}`
-      if (gait === 'land' && lx >= 0 && w.x !== lx && w.phase === ph) bad = 'patina'
+      if (lx >= 0 && Math.abs(w.x - lx) > (w.stunt >= 0 || was >= 0 ? 14 + S.boost : 14) * 0.05 + 1e-6) bad = `salto ${w.x - lx}`
+      if (afoot && lx >= 0 && w.x !== lx && w.phase === ph) bad = 'patina'
       run += lx >= 0 ? Math.abs(w.x - lx) : 0
       lx = w.x
     }
     check(`${gait}: sin saltos, sin patinar y dentro de su sitio`, bad === '' && early === -1 && sides.size === 2, bad)
-    check(gait === 'land' ? 'land: anda, pasta, otea y descansa' : `${gait}: no se para en el aire ni en el agua`, gait === 'land' ? acts.size === 4 && run < full * 0.92 : acts.size === 1 && run > full * 0.92, `${[...acts]} ${Math.round(run)}`)
+    check(afoot ? `${gait}: anda, pasta, otea y descansa` : `${gait}: no se para en el aire ni en el agua`, afoot ? acts.size === 4 && run < full * 0.92 : acts.size === 1 && run > full * 0.92, `${[...acts]} ${Math.round(run)}`)
+    if (afoot) check(`${gait}: por el suelo no hay saltos ni picados`, leaps === 0 && wet === 0)
+    else check(gait === 'sea' ? 'sea: salta fuera del agua cada poco y salpica al salir y al caer' : 'air: baja en picado de vez en cuando, sin salpicar', leaps > 60 && leaps < 260 && first < 30 && Math.abs(wet - (gait === 'sea' ? leaps * 2 : 0)) <= 2, `${leaps} saltos, ${wet} salpicaduras, el primero a los ${first.toFixed(1)} s`)
   }
+  // Cada animal en su medio: los marinos nadan (y saltan), los voladores vuelan y los semiacuáticos van por el río.
+  const realm = (id) => m.SPECIES[id].diet === 'swimmer' ? 'sea' : m.SPECIES[id].diet === 'flyer' ? 'air' : m.AMPHIBIOUS.has(id) ? 'river' : 'land'
+  const realms = Object.keys(m.SPECIES).map((id) => [id, m.miniGait(id)])
+  check('las 108 especies salen en su medio', realms.length === 108 && realms.every(([id, g]) => g === realm(id)) && ['sea', 'air', 'river', 'land'].every((g) => realms.some((r) => r[1] === g)), JSON.stringify(['sea', 'air', 'river', 'land'].map((g) => realms.filter((r) => r[1] === g).length)))
+  check('el salto se hunde para tomar impulso, llega arriba y vuelve al agua', m.stuntRise(0) === 0 && Math.abs(m.stuntRise(1)) < 1e-9 && Math.abs(m.stuntRise(0.5) - 1) < 1e-9 && m.stuntRise(0.18) < -0.15 && m.stuntRise(0.82) < -0.15)
+  check('y su inclinación es la de esa curva', [0.1, 0.3, 0.45, 0.6, 0.9].every((p) => Math.abs((m.stuntRise(p + 1e-5) - m.stuntRise(p - 1e-5)) / 2e-5 - m.stuntSlope(p)) < 1e-3))
+  const quiet = new MiniWalk(rngOf(5))
+  quiet.room(40, 700)
+  let hops = 0
+  for (let i = 0; i < 12000; i++) { quiet.step(0.05, 14, 'sea', i > 6000, i <= 6000); if (quiet.stunt >= 0) hops++ }
+  check('con el movimiento reducido, o con una alarma, no salta', hops === 0)
+  const small = new MiniWalk(rngOf(5))
+  small.room(40, 2000)
+  while (small.stunt < 0.3) small.step(0.05, 14, 'sea')
+  small.room(40, small.x - 5)
+  let out = ''
+  for (let i = 0; i < 400; i++) { small.step(0.05, 14, 'sea'); if (small.x > small.to || small.x < 40) out = `fuera ${small.x}` }
+  check('si la ventana encoge a mitad de un salto, lo acaba dentro y sigue', out === '' && small.dir !== 0 && small.x < small.to)
   const a = new MiniWalk(rngOf(6))
   a.room(40, 700)
   for (let i = 0; i < 100; i++) a.step(0.1, 14, 'land')

@@ -16,6 +16,7 @@ import { pixelsOf, withSoftCanvas } from './steam/SoftCanvas'
  * (`Painter`, los sprites y `IconArt`) y sin navegador, así que si cambia un dinosaurio basta con volver a generarlo.
  */
 
+export { appIcon, ICON_SIZES, icoFile } from './steam/appIcon'
 export { achievementPicture, pixelsOf, png, profile, withSoftCanvas }
 
 /** Medidas que pide Steamworks. */

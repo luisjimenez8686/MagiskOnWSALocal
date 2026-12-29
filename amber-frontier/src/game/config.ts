@@ -355,6 +355,18 @@ export const DIAGNOSTIC = { errors: 6, errorText: 140, frames: 300, gap: 1 } as 
  */
 export const MINI_STRIP = { density: 2, tall: 82, soil: 8, walk: [190, 640], rest: [3, 8], lookSeconds: 2.2, ease: 0.7, turn: 0.85, back: 0.3, look: 0.18, eat: 0.6, room: 26 } as const
 
+/**
+ * Agua, río y aire de la cinta mínima (px del lienzo): superficie del mar y del río, alto máximo de un nadador para que le quede
+ * sitio al saltar, y cuánto cuerpo lleva hundido quien flota en el río.
+ */
+export const MINI_REALM = { sea: 36, river: 60, treetops: 82, swimmer: 48, afloat: 0.42 } as const
+
+/**
+ * Saltos fuera del agua y picados en el aire de la cinta: cada cuánto (s; el primero, antes), lo que duran, el impulso (px/s) y en
+ * qué momento, de 0 a 1, sale y vuelve a entrar en el agua.
+ */
+export const MINI_STUNT = { first: [5, 9], every: [14, 28], seconds: 3.2, boost: 92, out: 0.365, in: 0.635, splash: 1.3 } as const
+
 /** (L5·78) Claro alrededor del cursor: radio (px de la escena), lo que queda de la escena en el centro y lo que tarda (s). */
 export const HOVER_SPOT = { radius: 58, rest: 0.14, seconds: 0.28 } as const
 

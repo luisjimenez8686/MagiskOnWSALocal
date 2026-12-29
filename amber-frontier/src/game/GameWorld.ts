@@ -73,7 +73,7 @@ import { DEFAULT_SETTINGS, isCalm, pomodoroPlan, type Settings } from './Setting
 import { EyeBreak } from './wellbeing/EyeBreak'
 import { FocusLog } from './wellbeing/FocusLog'
 import { DayLog, newDayReport, type DayReport } from './wellbeing/DayLog'
-import { MiniWalk } from './MiniWalk'
+import { miniGait, MiniWalk } from './MiniWalk'
 import { inSpan, minuteOf, quietChange, quietSlotAt, type QuietMode, type QuietSlot } from './wellbeing/QuietHours'
 import { BreakCare } from './wellbeing/BreakCare'
 import { BreakTeam } from './world/BreakTeam'
@@ -7136,8 +7136,7 @@ export class GameWorld {
   private strollMini(dt: number): void {
     const id = this.miniSpecies
     if (id === null) return
-    const d = SPECIES[id]
-    this.mini.step(dt, d.walkSpeed, d.diet === 'flyer' ? 'air' : d.diet === 'swimmer' ? 'sea' : 'land', this.emergency.active)
+    this.mini.step(dt, SPECIES[id].walkSpeed, miniGait(id), this.emergency.active, this.still)
   }
 
   /** Una vez por segundo real, también en la base y con la ventana oculta: hora local, luz suave y franjas tranquilas. */
