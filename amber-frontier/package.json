@@ -49,6 +49,7 @@
       "node_modules/steamworks.js/**/*"
     ],
     "npmRebuild": false,
+    "publish": null,
     "win": {
       "target": [
         {
