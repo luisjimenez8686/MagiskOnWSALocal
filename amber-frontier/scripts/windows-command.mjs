@@ -46,7 +46,14 @@ Add-Type @'
 using System; using System.Runtime.InteropServices;
 public static class Hands {
   [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
-  [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
+  [DllImport("user32.dll")] public static extern int GetSystemMetrics(int i);
+  [StructLayout(LayoutKind.Sequential)] public struct Spot { public int X; public int Y; }
+  [DllImport("user32.dll")] public static extern bool GetCursorPos(out Spot s);
+  [DllImport("user32.dll")] public static extern IntPtr WindowFromPoint(Spot s);
+  // Como lo haría un ratón: SetCursorPos solo recoloca la flecha y los programas que escuchan el ratón no se enteran.
+  public static void Move(int x, int y) { mouse_event(0x8001, (int)Math.Ceiling(x * 65536.0 / GetSystemMetrics(0)), (int)Math.Ceiling(y * 65536.0 / GetSystemMetrics(1)), 0, UIntPtr.Zero); }
+  public static string Where() { Spot s; GetCursorPos(out s); return s.X + "," + s.Y; }
+  public static uint Under() { Spot s; GetCursorPos(out s); uint p; GetWindowThreadProcessId(WindowFromPoint(s), out p); return p; }
   [DllImport("user32.dll")] public static extern void mouse_event(uint f, int x, int y, uint d, UIntPtr e);
   [DllImport("user32.dll")] public static extern void keybd_event(byte vk, byte scan, uint f, UIntPtr e);
   [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
@@ -59,7 +66,8 @@ Write-Output 'listo'
 while ($null -ne ($l = [Console]::In.ReadLine())) {
   $a = $l.Split(' ')
   switch ($a[0]) {
-    'move' { [void][Hands]::SetCursorPos([int]$a[1], [int]$a[2]); [Hands]::mouse_event(1, 0, 0, 0, [UIntPtr]::Zero); 'ok' }
+    'move' { [Hands]::Move([int]$a[1], [int]$a[2]); 'ok' }
+    'where' { $p = Get-Process -Id ([Hands]::Under()) -ErrorAction SilentlyContinue; [Hands]::Where() + ' ' + $(if ($p) { $p.ProcessName } else { 'nadie' }) }
     'down' { [Hands]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero); 'ok' }
     'up' { [Hands]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero); 'ok' }
     'key' { [Hands]::keybd_event([byte]$a[1], [byte]$a[2], [uint32]$a[3], [UIntPtr]::Zero); 'ok' }
@@ -78,7 +86,9 @@ const click = async (x, y) => {
   // Despacio y en varios pasos: la ventana deja pasar los clics hasta que ve el ratón encima de un botón.
   for (const k of [12, 6, 2, 0]) { await hand(`move ${Math.round(x + k)} ${Math.round(y)}`); await wait(90) }
   await wait(250)
+  const under = await hand('where')
   await hand('down'); await wait(70); await hand('up')
+  return under
 }
 
 // ---- el juego, con las herramientas de prueba
@@ -133,6 +143,13 @@ if (game) {
     const ff = (s, stop) => { for (let i = 0; i < s * 20; i++) { w.presence.seen(); w.update(0.05); if (stop()) return true } return false }
     const ok = ff(400, () => w.orderMine()) && ff(400, () => w.mineVisit.phase === 'work'); ff(3, () => false)
     setInterval(() => w.presence.seen(), 1000)
+    // Lo que le va llegando a la ventana, por si algo falla: ratón, clics, foco y quién lleva el mando.
+    const log = window.afLog = [], t0 = performance.now(); let moves = 0, last = ''
+    const note = (s) => { if (log.length < 60) log.push(Math.round(performance.now() - t0) + ' ' + s) }
+    addEventListener('mousemove', (e) => { const over = !!e.target.closest?.('[data-interactive]'); moves++; if (last !== (last = 'ratón ' + (over ? 'en un botón' : 'fuera'))) note(last + ' ' + e.clientX + ',' + e.clientY) }, true)
+    for (const k of ['pointerdown', 'click', 'keydown', 'focus', 'blur']) addEventListener(k, (e) => note(k + ' ' + (k === 'keydown' ? 'una tecla' : e.target.className || '')), true)
+    let was = false; setInterval(() => { if (w.command.on !== was) note((was = w.command.on) ? 'tomado' : 'soltado') }, 10)
+    window.afMoves = () => moves
     window.afState = () => { const c = w.command, m = w.mineVisit.crew.members.find((q) => q.id === c.who); return { on: c.on, x: m ? m.x : null, hop: m ? m.hop : null, move: m ? m.move : null, focus: document.hasFocus() } }
     return ok })()`)
   check('el equipo baja a la mina', ready === true)
@@ -145,9 +162,9 @@ if (game) {
   const at = await button()
   check('el botón «Mando» está a la vista', Array.isArray(at), JSON.stringify(at))
   if (at) {
-    await click(...at)
+    const under = await click(...at)
     const taken = await until(async () => { const s = await state(); return s?.on && s.focus ? s : null }, 4000)
-    check('un clic de verdad toma el mando y el teclado', Boolean(taken) && (await hand('front')) === 'electron', `${JSON.stringify(taken ?? (await state()))} ${await hand('front')}`)
+    check('un clic de verdad toma el mando y el teclado', Boolean(taken) && (await hand('front')) === 'electron', `${JSON.stringify(taken ?? (await state()))} ${await hand('front')}; bajo el ratón: ${under}`)
     const x0 = (await state())?.x ?? 0
     await press(KEY.left); await wait(900)
     const moving = await state()
@@ -171,6 +188,7 @@ if (game) {
     await click(...spot)
     check('al hacer clic en otra parte se suelta solo', Boolean(on) && Boolean(await until(async () => !(await state())?.on, 4000)), `${on} ${await hand('front')}`)
   }
+  if (failed) say('notice', `Lo que recibió la ventana (${await game.evaluate('window.afMoves()')} movimientos): ${await game.evaluate("window.afLog.join(' · ')")}`)
   check('sin errores en la ventana', game.errors.length === 0, game.errors.slice(0, 2).join(' | ').slice(0, 400))
 }
 say('notice', `${passed.length} bien, ${failed} mal: ${passed.join(' · ')}`)

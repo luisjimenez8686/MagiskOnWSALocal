@@ -45,13 +45,29 @@ jobs:
       - name: Instalar, abrir, comprobar y desinstalar
         run: node scripts/windows-check.mjs
 
-      # Con las herramientas de prueba dentro: solo aquí, nunca en lo que se publica.
+  # «Tomar el mando»: aparte y a la vez, con las herramientas de prueba dentro (solo aquí, nunca en lo que se publica).
+  mando:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: amber-frontier
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: amber-frontier/package-lock.json
+
+      - name: Instalar dependencias
+        run: npm ci
+
       - name: Construir para la prueba del mando
-        if: ${{ !cancelled() }}
         run: npx vite build
         env:
           AF_DEBUG: '1'
 
       - name: Tomar el mando con ratón y teclado de verdad
-        if: ${{ !cancelled() }}
         run: node scripts/windows-command.mjs
