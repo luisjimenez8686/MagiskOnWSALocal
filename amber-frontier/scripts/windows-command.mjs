@@ -4,6 +4,7 @@
 import { spawn } from 'node:child_process'
 import { readFileSync, writeFileSync } from 'node:fs'
 import http from 'node:http'
+import { createRequire } from 'node:module'
 import os from 'node:os'
 import path from 'node:path'
 import readline from 'node:readline'
@@ -115,10 +116,14 @@ const other = spawn('notepad.exe', [], { stdio: 'ignore' })
 other.on('error', () => {})
 await wait(3000)
 const before = await hand('front')
-const child = spawn(path.join(root, 'node_modules/electron/dist/electron.exe'), ['.', `--remote-debugging-port=${PORT}`], { cwd: root, stdio: 'ignore', env: { ...process.env, VITE_DEV_SERVER_URL: `http://127.0.0.1:${WEB}/index.html?debug` } })
-child.on('error', () => {})
+// El propio paquete dice dónde está el programa y, si falta (ya no se descarga al instalar), lo baja.
+const electron = createRequire(import.meta.url)('electron')
+let trouble = ''
+const child = spawn(electron, ['.', `--remote-debugging-port=${PORT}`], { cwd: root, stdio: 'ignore', env: { ...process.env, VITE_DEV_SERVER_URL: `http://127.0.0.1:${WEB}/index.html?debug` } })
+child.on('error', (e) => { trouble = e.message })
+child.on('exit', (code) => { trouble ||= `se cerró con ${code}` })
 const game = await connect()
-check('el juego abre su ventana', game !== null)
+check('el juego abre su ventana', game !== null, trouble)
 if (game) {
   await until(() => game.evaluate('!!window.amberDebug'), 30000)
   await wait(2000)

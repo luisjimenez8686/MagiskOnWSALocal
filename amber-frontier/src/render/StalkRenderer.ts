@@ -640,7 +640,10 @@ export class StalkRenderer {
     const vw = viewWidth(ctx)
     const cx = Math.round(Math.max(38, Math.min(vw - 38, e.x)))
     const prime = f.prime
-    this.gauge(ctx, cx, f.stopped / f.need, t(prime ? 'stalk.bar.flare' : f.open ? 'stalk.bar.dart' : 'stalk.bar.charges'), '#4ade80', f.need)
+    // Con el mando puesto no hay que hacer clic: el rótulo dice lo mismo que la barra de teclas.
+    const led = w.command.on
+    const text = prime ? (led ? 'ui.command.use.flare' : 'stalk.bar.flare') : f.open ? (led ? 'ui.command.use.dart' : 'stalk.bar.dart') : 'stalk.bar.charges'
+    this.gauge(ctx, cx, f.stopped / f.need, t(text), '#4ade80', f.need)
     if (!f.open) return
     const x = Math.round(Math.max(12, Math.min(vw - 12, e.x - this.half(k.species) * 0.5))) - 8
     const y = Math.max(28, this.topOf(k.species) - 22)
