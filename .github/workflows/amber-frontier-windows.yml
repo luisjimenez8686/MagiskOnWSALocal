@@ -1,0 +1,44 @@
+name: Amber Frontier - prueba del instalador en Windows
+
+# Construye el instalador (.exe NSIS) y la versión portable en un Windows real, los instala, abre el juego, comprueba que
+# funciona y lo desinstala. No publica los .exe: el resultado queda en los avisos de la ejecución.
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'amber-frontier/package.json'
+      - 'amber-frontier/build/**'
+      - 'amber-frontier/electron/**'
+      - 'amber-frontier/scripts/windows-check.mjs'
+      - '.github/workflows/amber-frontier-windows.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: amber-frontier
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: amber-frontier/package-lock.json
+
+      - name: Instalar dependencias
+        run: npm ci
+
+      - name: Construir instalador y portable
+        run: npm run dist:win
+        env:
+          # Sin certificado de firma: Windows mostrará «Editor desconocido» la primera vez.
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+
+      - name: Instalar, abrir, comprobar y desinstalar
+        run: node scripts/windows-check.mjs
