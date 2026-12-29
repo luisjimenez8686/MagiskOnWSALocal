@@ -25,6 +25,9 @@ Nombre provisional: nunca usar la marca «Jurassic».
 - Ventana = franja (96, 140, 175 o 210 px; de serie, 175) + 280 × escala de la interfaz. La escena lógica mide siempre 140 px de alto; el lienzo guarda 1 o 2 píxeles enteros por cada uno (`src/render/screen.ts`: usar `viewWidth(ctx)` y `toScreen(ctx)`, nunca `ctx.canvas.width` ni `setTransform` a mano), panel máx. 360x270 con scroll, `data-interactive` en toda UI.
 - Modo Esquina (`cornerLeft`/`cornerRight` en `shared/ipc.ts`, `overlayBounds`): ventana de 376 a 720 px de ancho. Todo lo que se añada al HUD, a las barras o a la escena tiene que caber también a 376 px (`html.snug`, `SMALL_SCENE`); la franja completa no cambia.
 - `uiohook-napi`: solo pulsos genéricos; jamás qué tecla.
+- «Tomar el mando» (`game/Command.ts`, `ui/commandBar.ts`) es opcional: automático de serie, mismos premios de las dos maneras, y las
+  teclas solo llegan tras pulsar su botón (foco de la ventana, eventos del DOM); se suelta con Esc, al cambiar de programa o tras 20 s.
+  Los rótulos a ras de suelo se apartan de su barra con `render/groundRow.ts`. En Windows real: `scripts/windows-command.mjs`.
 - Hojas de dinosaurio: siempre a través de `SheetCache` (`src/render/sprites/`), que pone tope a la memoria.
 - Lo que se añada con especies propias (Jefes, manadas, voladores) pasa por `src/game/demo.ts`: la demo solo enseña sus 8 especies.
 - Arte procedural con `Painter` (`src/render/art/`) a resolución nativa, horneado una vez; sin emojis en la UI.

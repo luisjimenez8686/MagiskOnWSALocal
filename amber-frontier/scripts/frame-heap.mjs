@@ -11,9 +11,9 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 /** Bytes por fotograma que se admiten en cada escena. Hoy van de 1 200 en la mina a 7 000 en la isla. */
 export const FRAME_LIMIT = 12_288
-const SCENES = ['isla', 'mina', 'cielo', 'parque', 'safari', 'mar', 'campamento']
+const SCENES = ['isla', 'mina', 'mando', 'cielo', 'parque', 'safari', 'mar', 'campamento']
 
-/** Mide las siete escenas en procesos aparte (hace falta recoger la memoria a mano). Devuelve [{ scene, bytes }]. */
+/** Mide las ocho escenas en procesos aparte (hace falta recoger la memoria a mano). Devuelve [{ scene, bytes }]. */
 export async function measureFrames() {
   const { build } = await import('vite')
   const out = mkdtempSync(path.join(os.tmpdir(), 'af-heap-'))
@@ -94,6 +94,8 @@ async function measure(bundle) {
     play(4)
     let there = true
     if (scene === 'mina') { w.orderMine(); play(240, () => w.mineVisit.phase === 'work'); there = w.mineVisit.below }
+    // Llevando a alguien con las teclas, ante un animal: su flecha, su tecla y los rótulos que se apartan.
+    if (scene === 'mando') { w.expedition.orderStalk('triceratops'); play(240, () => w.commandPlace === 'safari'); there = w.takeCommand(); w.commandKey('right', true); play(3); there &&= w.command.on }
     if (scene === 'cielo') { w.orderSky(); play(240, () => w.skyVisit.phase === 'work'); there = w.skyVisit.above }
     if (scene === 'mar') { w.sails = true; w.voyage.start('fern_valley', 'amber_canyon'); play(4); there = w.voyage.on }
     if (scene === 'campamento') { w.presence.armed = true; w.presence.report(0, true); w.presence.step = (d) => d; Object.defineProperty(w.presence, 'away', { get: () => true }); play(40, () => w.campShown); there = w.campShown }
