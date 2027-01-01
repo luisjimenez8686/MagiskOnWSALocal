@@ -2,83 +2,12 @@
 // Comprueba lo que no se ve fuera de Windows: que la ventana toma el teclado solo mientras se lleva a alguien y luego lo devuelve.
 // Uso, en Windows: AF_DEBUG=1 npx vite build && node scripts/windows-command.mjs
 import { spawn } from 'node:child_process'
-import { readFileSync, writeFileSync } from 'node:fs'
-import http from 'node:http'
-import { createRequire } from 'node:module'
-import os from 'node:os'
-import path from 'node:path'
-import readline from 'node:readline'
-import { fileURLToPath } from 'node:url'
+import { connect, openGame, openHands, reporter, serveDist, until, wait } from './windows-hands.mjs'
 
-if (process.platform !== 'win32') {
-  console.error('Esta prueba solo funciona en Windows.')
-  process.exit(2)
-}
-const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
-const temp = process.env.RUNNER_TEMP ?? os.tmpdir()
-const wait = (ms) => new Promise((r) => setTimeout(r, ms))
 const PORT = 9334, WEB = 4390
-let failed = 0
-const passed = []
-function say(level, text) {
-  if (process.env.GITHUB_ACTIONS) console.log(`::${level} title=Mando en Windows::${text.replace(/%/g, '%25').replace(/\r?\n/g, ' ')}`)
-}
-function check(name, ok, detail = '') {
-  if (ok) passed.push(name + (detail ? ` (${detail})` : ''))
-  else failed++
-  const text = `${ok ? 'bien' : 'FALLA'} - ${name}${detail ? ` (${detail})` : ''}`
-  console.log(text)
-  if (!ok) say('error', text)
-}
-async function until(fn, ms) {
-  const end = Date.now() + ms
-  for (;;) {
-    const v = await Promise.resolve().then(fn).catch(() => null)
-    if (v || Date.now() > end) return v
-    await wait(250)
-  }
-}
-
-// ---- las manos: mueven el ratón y pulsan teclas de verdad, y dicen qué programa tiene el teclado
-const script = path.join(temp, 'af-manos.ps1')
-writeFileSync(script, `
-Add-Type @'
-using System; using System.Runtime.InteropServices;
-public static class Hands {
-  [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
-  [DllImport("user32.dll")] public static extern int GetSystemMetrics(int i);
-  [StructLayout(LayoutKind.Sequential)] public struct Spot { public int X; public int Y; }
-  [DllImport("user32.dll")] public static extern bool GetCursorPos(out Spot s);
-  [DllImport("user32.dll")] public static extern IntPtr WindowFromPoint(Spot s);
-  // Como lo haría un ratón: SetCursorPos solo recoloca la flecha y los programas que escuchan el ratón no se enteran.
-  public static void Move(int x, int y) { mouse_event(0x8001, (int)Math.Ceiling(x * 65536.0 / GetSystemMetrics(0)), (int)Math.Ceiling(y * 65536.0 / GetSystemMetrics(1)), 0, UIntPtr.Zero); }
-  public static string Where() { Spot s; GetCursorPos(out s); return s.X + "," + s.Y; }
-  public static uint Under() { Spot s; GetCursorPos(out s); uint p; GetWindowThreadProcessId(WindowFromPoint(s), out p); return p; }
-  [DllImport("user32.dll")] public static extern void mouse_event(uint f, int x, int y, uint d, UIntPtr e);
-  [DllImport("user32.dll")] public static extern void keybd_event(byte vk, byte scan, uint f, UIntPtr e);
-  [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
-  [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
-  public static uint Front() { uint p; GetWindowThreadProcessId(GetForegroundWindow(), out p); return p; }
-}
-'@
-[void][Hands]::SetProcessDPIAware()
-Write-Output 'listo'
-while ($null -ne ($l = [Console]::In.ReadLine())) {
-  $a = $l.Split(' ')
-  switch ($a[0]) {
-    'move' { [Hands]::Move([int]$a[1], [int]$a[2]); 'ok' }
-    'where' { $p = Get-Process -Id ([Hands]::Under()) -ErrorAction SilentlyContinue; [Hands]::Where() + ' ' + $(if ($p) { $p.ProcessName } else { 'nadie' }) }
-    'down' { [Hands]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero); 'ok' }
-    'up' { [Hands]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero); 'ok' }
-    'key' { [Hands]::keybd_event([byte]$a[1], [byte]$a[2], [uint32]$a[3], [UIntPtr]::Zero); 'ok' }
-    'front' { $p = Get-Process -Id ([Hands]::Front()) -ErrorAction SilentlyContinue; if ($p) { $p.ProcessName } else { 'nadie' } }
-  }
-}
-`)
-const hands = spawn('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', script], { stdio: ['pipe', 'pipe', 'inherit'] })
-const lines = readline.createInterface({ input: hands.stdout })[Symbol.asyncIterator]()
-const answer = async () => String((await lines.next()).value ?? '').trim()
-const hand = async (cmd) => { hands.stdin.write(`${cmd}\n`); return answer() }
+const report = reporter('Mando en Windows')
+const { check, say } = report
+const { ready: handsReady, child: hands, hand } = await openHands()
 const KEY = { right: [0x27, 0x4d, 1], left: [0x25, 0x4b, 1], e: [0x45, 0x12, 0], space: [0x20, 0x39, 0], esc: [0x1b, 0x01, 0], d: [0x44, 0x20, 0] }
 const press = ([vk, scan, ext]) => hand(`key ${vk} ${scan} ${ext}`)
 const lift = ([vk, scan, ext]) => hand(`key ${vk} ${scan} ${ext | 2}`)
@@ -92,48 +21,17 @@ const click = async (x, y) => {
 }
 
 // ---- el juego, con las herramientas de prueba
-const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.svg': 'image/svg+xml', '.json': 'application/json', '.woff2': 'font/woff2' }
-const dist = path.join(root, 'dist')
-const server = http.createServer((req, res) => {
-  const file = path.join(dist, path.normalize(decodeURIComponent(new URL(req.url, 'http://x').pathname)).replace(/^[\\/]+/, '') || 'index.html')
-  try {
-    if (!file.startsWith(dist)) throw new Error('fuera')
-    const body = readFileSync(file)
-    res.writeHead(200, { 'content-type': TYPES[path.extname(file)] ?? 'application/octet-stream' }).end(body)
-  } catch { res.writeHead(404).end() }
-}).listen(WEB, '127.0.0.1')
+const server = serveDist(WEB)
 
-async function connect() {
-  const page = await until(async () => (await (await fetch(`http://127.0.0.1:${PORT}/json/list`)).json()).find((t) => t.type === 'page'), 60000)
-  if (!page) return null
-  const ws = new WebSocket(page.webSocketDebuggerUrl)
-  await new Promise((ok, no) => { ws.onopen = ok; ws.onerror = () => no(new Error('sin conexión')) })
-  let n = 0
-  const pending = new Map(), errors = []
-  ws.onmessage = (e) => {
-    const msg = JSON.parse(e.data)
-    if (msg.id) { pending.get(msg.id)?.(msg.result ?? {}); pending.delete(msg.id) }
-    if (msg.method === 'Runtime.exceptionThrown') errors.push(msg.params.exceptionDetails.exception?.description ?? msg.params.exceptionDetails.text)
-  }
-  const send = (method, params = {}) => new Promise((ok) => { pending.set(++n, ok); ws.send(JSON.stringify({ id: n, method, params })) })
-  await send('Runtime.enable')
-  return { errors, evaluate: async (expression) => (await send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true })).result?.value }
-}
-
-check('las manos responden', (await answer()) === 'listo')
+check('las manos responden', handsReady)
 // Otro programa delante, como cuando se trabaja.
 const other = spawn('notepad.exe', [], { stdio: 'ignore' })
 other.on('error', () => {})
 await wait(3000)
 const before = await hand('front')
-// El propio paquete dice dónde está el programa y, si falta (ya no se descarga al instalar), lo baja.
-const electron = createRequire(import.meta.url)('electron')
-let trouble = ''
-const child = spawn(electron, ['.', `--remote-debugging-port=${PORT}`], { cwd: root, stdio: 'ignore', env: { ...process.env, VITE_DEV_SERVER_URL: `http://127.0.0.1:${WEB}/index.html?debug` } })
-child.on('error', (e) => { trouble = e.message })
-child.on('exit', (code) => { trouble ||= `se cerró con ${code}` })
-const game = await connect()
-check('el juego abre su ventana', game !== null, trouble)
+const app = openGame(PORT, `http://127.0.0.1:${WEB}/index.html?debug`)
+const game = await connect(PORT)
+check('el juego abre su ventana', game !== null, app.trouble)
 if (game) {
   await until(() => game.evaluate('!!window.amberDebug'), 30000)
   await wait(2000)
@@ -188,12 +86,11 @@ if (game) {
     await click(...spot)
     check('al hacer clic en otra parte se suelta solo', Boolean(on) && Boolean(await until(async () => !(await state())?.on, 4000)), `${on} ${await hand('front')}`)
   }
-  if (failed) say('notice', `Lo que recibió la ventana (${await game.evaluate('window.afMoves()')} movimientos): ${await game.evaluate("window.afLog.join(' · ')")}`)
+  if (report.failed) say('notice', `Lo que recibió la ventana (${await game.evaluate('window.afMoves()')} movimientos): ${await game.evaluate("window.afLog.join(' · ')")}`)
   check('sin errores en la ventana', game.errors.length === 0, game.errors.slice(0, 2).join(' | ').slice(0, 400))
 }
-say('notice', `${passed.length} bien, ${failed} mal: ${passed.join(' · ')}`)
-console.log(failed ? `${failed} comprobaciones fallidas` : 'Todo bien')
+report.end()
 // Cierra solo lo que ha abierto.
-for (const p of [child, other, hands]) p.kill()
+for (const p of [app.child, other, hands]) p.kill()
 server.close()
-process.exit(failed ? 1 : 0)
+process.exit(report.failed ? 1 : 0)

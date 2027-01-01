@@ -9,8 +9,8 @@ on:
       - 'amber-frontier/package.json'
       - 'amber-frontier/build/**'
       - 'amber-frontier/electron/**'
-      - 'amber-frontier/scripts/windows-check.mjs'
-      - 'amber-frontier/scripts/windows-command.mjs'
+      - 'amber-frontier/scripts/windows-*.mjs'
+      - 'amber-frontier/src/input/**'
       - 'amber-frontier/src/ui/command*.ts'
       - '.github/workflows/amber-frontier-windows.yml'
 
@@ -71,3 +71,30 @@ jobs:
 
       - name: Tomar el mando con ratón y teclado de verdad
         run: node scripts/windows-command.mjs
+
+  # Los botones, con clics como los de una persona: llegar y pulsar, repetir sin mover el ratón, y dentro de la Tableta.
+  clics:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: amber-frontier
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: amber-frontier/package-lock.json
+
+      - name: Instalar dependencias
+        run: npm ci
+
+      - name: Construir para la prueba de los clics
+        run: npx vite build
+        env:
+          AF_DEBUG: '1'
+
+      - name: Pulsar botones con el ratón de verdad
+        run: node scripts/windows-clicks.mjs
