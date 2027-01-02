@@ -61,12 +61,22 @@ if (game) {
     await wait(rest)
     return ok
   }
-  for (const pause of [0, 25, 60, 150]) {
-    await round(`llegar al botón de la Tableta y pulsar a los ${pause} ms`, 8, async () => {
-      await hand(`move ${away[0]} ${away[1]}`); await wait(250)
-      return flip(away, 4, pause, 350)
+  // El viaje de la mano dura `steps` × 8 ms: de un manotazo a un movimiento tranquilo.
+  for (const [steps, pause] of [[12, 0], [20, 0], [20, 30], [30, 100]]) {
+    await round(`llegar al botón de la Tableta en ${steps * 8} ms y pulsar a los ${pause} ms`, 8, async (i) => {
+      const from = [away[0] + [0, 300, -500, 120][i % 4], away[1] + [0, 260, 120, 380][i % 4]]
+      await hand(`move ${from[0]} ${from[1]}`); await wait(250)
+      return flip(from, steps, pause, 350)
     })
   }
+  // Con el equipo muy cargado la ventana va a tirones: los clics tienen que llegar igual.
+  await game.evaluate('window.afLoad = setInterval(() => { const t = performance.now(); while (performance.now() - t < 70); }, 85)')
+  await round('llegar y pulsar con el equipo muy cargado', 10, async (i) => {
+    const from = [away[0] + [0, 300, -500, 120][i % 4], away[1] + [0, 260, 120, 380][i % 4]]
+    await hand(`move ${from[0]} ${from[1]}`); await wait(300)
+    return flip(from, 24, [0, 40][i % 2], 500)
+  })
+  await game.evaluate('clearInterval(window.afLoad)')
   await flip(away, 4, 400, 600)
   await round('pulsar otra vez sin mover el ratón', 12, () => flip(null, 0, 0, 450))
   await round('pulsar deprisa sin mover el ratón', 12, () => flip(null, 0, 0, 60))
@@ -81,6 +91,15 @@ if (game) {
     await tap(from, at, 4, 60)
     return (await until(() => game.evaluate(`document.querySelectorAll('.tablet-tab')[${n}].classList.contains('active')`), 900, 30)) === true
   })
+  // Al cerrarla después de usarla se devuelve el teclado al otro programa: el siguiente clic, sin mover el ratón, también cuenta.
+  await round('cerrar la Tableta después de usarla y volver a abrirla sin mover el ratón', 6, async (i) => {
+    if (!(await open())) await flip(away, 4, 400, 400)
+    const tab = await spot('.tablet-tab', 1 + (i % 5)), button = await spot('.hud-tablet')
+    await tap(button, tab, 4, 60); await wait(300)
+    const closed = await flip(tab, 4, 60, [450, 150, 700][i % 3])
+    return closed && await flip(null, 0, 0, 300)
+  })
+  if (!(await open())) await flip(away, 4, 400, 600)
   await round('cambiar de pestaña seguido', 14, async (i) => {
     const n = (i + 1) % 7
     const at = await spot('.tablet-tab', n), from = await spot('.tablet-tab', i % 7)
@@ -111,7 +130,7 @@ if (game) {
     return ok
   })
   say('notice', `Fotogramas de la ventana y el más largo (ms): ${JSON.stringify(await game.evaluate('afFrames()'))}`)
-  for (const n of notes) say('notice', n)
+  for (const n of notes) { say('notice', n); console.log('  ' + n) }
   check('sin errores en la ventana', game.errors.length === 0, game.errors.slice(0, 2).join(' | ').slice(0, 400))
 }
 report.end()

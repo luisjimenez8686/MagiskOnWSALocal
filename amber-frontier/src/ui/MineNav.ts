@@ -120,7 +120,7 @@ export class MineNav {
       paintMineBar(this.map, f, v.gallery)
     }
     this.thumb.style.width = `${Math.min(100, (w.width / SPAN) * 100).toFixed(2)}%`
-    this.root.classList.toggle('low', hudRight > window.innerWidth - this.root.getBoundingClientRect().width - 14)
+    this.root.classList.toggle('low', hudRight > this.root.getBoundingClientRect().left - 6)
     this.follow()
   }
 

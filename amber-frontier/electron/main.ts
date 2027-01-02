@@ -1,12 +1,13 @@
 import { app, BrowserWindow, ipcMain, screen } from 'electron'
 import path from 'node:path'
-import { activeShotKey, DEFAULT_WINDOW_PREFS, IpcChannel, duckKeyLabel, meetingKeyLabel, sanitizeWindowPrefs, type ExtraKeyStatus, type MainSettings, type TrayPref } from '../shared/ipc'
+import { activeShotKey, DEFAULT_WINDOW_PREFS, IpcChannel, duckKeyLabel, isWindowAction, meetingKeyLabel, sanitizeWindowPrefs, type ExtraKeyStatus, type MainSettings, type TrayPref } from '../shared/ipc'
 import { isLocale, localeFromSystem, setLocale } from '../src/i18n'
 import { ActivityTracker } from './activityTracker'
 import { registerBossKey, unregisterBossKey } from './bossKey'
 import { registerCardExport } from './cardExport'
 import { registerCosmeticPacks } from './cosmeticPacks'
 import { registerCsvExport } from './csvExport'
+import { CursorWatch } from './cursorWatch'
 import { setDuckKey, setMeetingKey, setPomoKey, setShotKey } from './meetingKey'
 import { registerMusicFiles } from './musicFiles'
 import { notifyPomodoroDone, registerPowerWatch } from './power'
@@ -17,7 +18,7 @@ import { displayLabel, loadDisplayPreference, setDisplayPreference, targetDispla
 import { FullscreenWatch } from './fullscreenWatch'
 import { registerSystemInfo } from './systemInfo'
 import { AppTray } from './tray'
-import { createOverlayWindow, resetOverlayPosition, setWindowPrefs, windowPrefs, setWindowKeyboard } from './window'
+import { createOverlayWindow, minimizeOverlay, overlayShown, resetOverlayPosition, revealOverlay, settleOverlay, setWindowPrefs, windowPrefs, setWindowKeyboard } from './window'
 
 let overlay: BrowserWindow | null = null
 let tray: AppTray | null = null
@@ -35,7 +36,7 @@ const keys = { meeting: true, duck: true }
 let fresh = false
 const fullscreen = new FullscreenWatch((fs) => {
   if (!overlay || overlay.isDestroyed()) return
-  if (fs && overlay.isVisible()) {
+  if (fs && overlayShown(overlay)) {
     autoHidden = true
     setInteractive(false)
     overlay.hide()
@@ -67,9 +68,13 @@ const activity = new ActivityTracker(() => {
   if (!paused) overlay?.webContents.send(IpcChannel.ActivityPulse)
 })
 
+/** Dónde está el ratón sobre la ventana, por si los movimientos reenviados no llegan. */
+const cursor = new CursorWatch(() => overlay, () => interactive)
+
 function setInteractive(next: boolean): void {
   if (!overlay || overlay.isDestroyed() || next === interactive) return
   interactive = next
+  cursor.again()
   if (next) overlay.setIgnoreMouseEvents(false)
   else overlay.setIgnoreMouseEvents(true, { forward: true })
 }
@@ -112,7 +117,17 @@ function registerIpc(): void {
   // (L4·88) Teclado para la Tableta: solo mientras se usa, y nunca con el juego oculto o en pausa.
   ipcMain.on(IpcChannel.SetKeyboard, (event, value: unknown) => {
     if (!overlay || event.sender !== overlay.webContents || typeof value !== 'boolean') return
-    setWindowKeyboard(overlay, value && !paused && overlay.isVisible())
+    setWindowKeyboard(overlay, value && !paused && overlayShown(overlay))
+  })
+
+  // Los botones de ventana. Al cerrar, el renderer guarda la partida antes de irse (beforeunload).
+  ipcMain.on(IpcChannel.WindowAction, (event, value: unknown) => {
+    if (!overlay || event.sender !== overlay.webContents || !isWindowAction(value)) return
+    if (value === 'close') app.quit()
+    else {
+      setInteractive(false)
+      minimizeOverlay(overlay)
+    }
   })
 
   ipcMain.on(IpcChannel.SyncSettings, (event, value: unknown) => {
@@ -155,7 +170,7 @@ function registerIpc(): void {
 
   // (L3·40) Solo si la ocultó el jugador (Ctrl+Shift+H o bandeja), nunca por pantalla completa ni en una reunión ni con el Modo Streamer (L5·95).
   ipcMain.on(IpcChannel.PomodoroNotify, (event) => {
-    if (!overlay || event.sender !== overlay.webContents || overlay.isVisible() || autoHidden || settings.window.meeting || settings.window.streamer) return
+    if (!overlay || event.sender !== overlay.webContents || overlayShown(overlay) || autoHidden || settings.window.meeting || settings.window.streamer) return
     notifyPomodoroDone(() => setHidden(false))
   })
 
@@ -173,16 +188,14 @@ function setHidden(hidden: boolean): void {
     setInteractive(false)
     setWindowKeyboard(overlay, false)
     overlay.hide()
-  } else {
-    overlay.showInactive()
-    overlay.setAlwaysOnTop(true, 'screen-saver')
-  }
+  } else revealOverlay(overlay)
   notifyHidden(hidden)
 }
 
 /** Avisa al renderer (con backgroundThrottling desactivado la página no detecta que está oculta). */
 function notifyHidden(hidden: boolean): void {
   if (overlay && !overlay.isDestroyed()) overlay.webContents.send(IpcChannel.SetHidden, hidden)
+  cursor.run(!hidden)
   tray?.refreshMenu()
 }
 
@@ -215,8 +228,17 @@ function createApp(): void {
   })
 
   overlay.on('closed', () => {
+    cursor.run(false)
     overlay = null
   })
+  // Minimizada sigue como cuando se oculta; vuelve al pulsar su botón de la barra de tareas.
+  overlay.on('minimize', () => notifyHidden(true))
+  overlay.on('restore', () => {
+    if (!overlay) return
+    settleOverlay(overlay)
+    notifyHidden(false)
+  })
+  cursor.run(true)
 
   registerPowerWatch(() => overlay)
   registerSystemInfo(() => overlay)
@@ -238,10 +260,10 @@ function createApp(): void {
     resetPosition: () => {
       if (overlay) resetOverlayPosition(overlay)
     },
-    isHidden: () => overlay !== null && !overlay.isVisible(),
+    isHidden: () => overlay !== null && !overlayShown(overlay),
     toggleHidden: () => {
       autoHidden = false
-      setHidden(overlay?.isVisible() === true)
+      setHidden(overlay !== null && overlayShown(overlay))
     },
     isFocusView: () => windowPrefs().focusView,
     toggleFocusView: () => sendTrayPref({ kind: 'focusView', value: !windowPrefs().focusView }),
@@ -299,8 +321,11 @@ app.setAppUserModelId('com.revelio.amberfrontier')
 
 void app.whenReady().then(createApp)
 
+// Abrir el juego otra vez es la forma más natural de buscarlo si no está a la vista.
 app.on('second-instance', () => {
-  if (overlay) resetOverlayPosition(overlay)
+  if (!overlay) return
+  if (!overlayShown(overlay)) setHidden(false)
+  resetOverlayPosition(overlay)
 })
 
 app.on('window-all-closed', () => {

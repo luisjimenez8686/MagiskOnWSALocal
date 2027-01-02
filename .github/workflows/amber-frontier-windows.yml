@@ -98,3 +98,7 @@ jobs:
 
       - name: Pulsar botones con el ratón de verdad
         run: node scripts/windows-clicks.mjs
+
+      - name: Minimizar, cambiar el tamaño y cerrar
+        if: ${{ !cancelled() }}
+        run: node scripts/windows-buttons.mjs

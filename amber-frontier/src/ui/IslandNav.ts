@@ -133,7 +133,7 @@ export class IslandNav {
       for (const th of this.thumbs) th.style.width = `${Math.min(100, (w.width / ISLAND_LENGTH) * 100).toFixed(2)}%`
     }
     // Si el HUD llega hasta aquí (monitores estrechos), la barra baja a la segunda fila.
-    this.root.classList.toggle('low', hudRight > window.innerWidth - this.root.getBoundingClientRect().width - 14)
+    this.root.classList.toggle('low', hudRight > this.root.getBoundingClientRect().left - 6)
     this.follow()
   }
 

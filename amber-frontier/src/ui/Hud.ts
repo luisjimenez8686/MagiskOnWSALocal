@@ -11,7 +11,7 @@ import { DEFAULT_SETTINGS, isCalm, POMO_CHAINS, pomodoroPlan, type PomoChain, ty
 import { FOCUS_TAGS, type FocusTag } from '../game/wellbeing/FocusLog'
 import { FOCUS_TAG_COLOR } from './focusChart'
 import { waveShort, waveText } from './challengesPane'
-import { bar, button, el, newDot, setLabel, setText, shine, tip } from './dom'
+import { bar, button, el, isPressed, newDot, setLabel, setText, shine, tip } from './dom'
 import { clockOf } from './clockText'
 import { PAIR_NAME, STALK_ICON, STALK_NAME, STATION_ICON, STATION_NAME } from './stations'
 
@@ -92,6 +92,8 @@ export class Hud {
   private relax = 0
   /** Px de la fila que ocupa la barra de recorrido en una ventana pequeña (0 = cada una en la suya). */
   reserve = 0
+  /** Lo que ocupan siempre, a la derecha, los botones de ventana (px). */
+  side = 0
   private edge = 0
 
   constructor(parent: HTMLElement, private readonly world: GameWorld, private readonly host: HudHost) {
@@ -266,7 +268,8 @@ export class Hud {
     if (w.settings.meeting && !list.includes('meeting')) list.push('meeting')
     if (w.settings.ducked && !w.settings.meeting && !list.includes('duck')) list.push('duck')
     const shown = list.join()
-    if (shown !== this.quickShown) {
+    // Con uno pulsado no se cambian de sitio: el clic se perdería.
+    if (shown !== this.quickShown && !isPressed(this.quick)) {
       this.quickShown = shown
       this.quick.replaceChildren(...list.map((a) => this.quickBtns.get(a)?.b ?? ''), this.alertBtn)
     }
@@ -367,7 +370,7 @@ export class Hud {
 
   /** Si no cabe, se recoge un grado cada vez; de cuando en cuando prueba a desplegarse otra vez. */
   private fit(): void {
-    const room = window.innerWidth - 4 - this.reserve
+    const room = window.innerWidth - 4 - this.side - this.reserve
     const max = this.reserve > 0 ? TIGHT_SNUG : TIGHT_MAX
     if (this.tight > max) this.setTight(max)
     this.edge = this.contentRight()

@@ -82,6 +82,37 @@ export function setWindowKeyboard(win: BrowserWindow, on: boolean): void {
   if (on) win.focus()
 }
 
+/** A la vista: ni oculta ni minimizada. */
+export function overlayShown(win: BrowserWindow): boolean {
+  return win.isVisible() && !win.isMinimized()
+}
+
+/**
+ * Minimizar como en Windows: aparece su botón en la barra de tareas, que es la forma de volver. (Mientras está abierta no lo
+ * tiene: el juego vive encima de la barra.) Windows solo devuelve desde ahí una ventana que pueda tener el foco.
+ */
+export function minimizeOverlay(win: BrowserWindow): void {
+  win.setFocusable(true)
+  win.setMinimizable(true)
+  win.setSkipTaskbar(false)
+  win.minimize()
+}
+
+/** De vuelta: otra vez encima de todo, sin botón en la barra de tareas y sin quedarse con el teclado. */
+export function settleOverlay(win: BrowserWindow): void {
+  if (win.isDestroyed()) return
+  win.setMinimizable(false)
+  setWindowKeyboard(win, false)
+  resetOverlayPosition(win)
+}
+
+/** Enseña la ventana, esté oculta o minimizada, sin quitarle el foco a la aplicación en la que se trabaja. */
+export function revealOverlay(win: BrowserWindow): void {
+  if (win.isMinimized()) win.restore()
+  if (!win.isVisible()) win.showInactive()
+  win.setAlwaysOnTop(true, 'screen-saver')
+}
+
 export function resetOverlayPosition(win: BrowserWindow): void {
   if (win.isDestroyed()) return
   win.setBounds(computeOverlayBounds())

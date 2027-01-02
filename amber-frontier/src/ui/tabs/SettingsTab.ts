@@ -138,6 +138,7 @@ export const renderSettingsTab: TabRender = (root, ctx) => {
   if (actions.desktop || world.packs.rev > 0) root.append(packs.root)
 
   const view = section(t('ui.set.view'), 'biome_fern')
+  view.dataset['anchor'] = 'window'
   const phaseBtn = button('', () => world.dayNight.cycleOverride(), 'sun')
   view.append(
     choice([{ value: 'diorama' as const, label: t('ui.set.viewDiorama') }, { value: 'focus' as const, label: t('ui.set.viewFocus') }], s().viewMode, (v) => set({ viewMode: v })),

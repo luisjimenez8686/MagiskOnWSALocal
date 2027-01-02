@@ -5,6 +5,8 @@ import {
   isSaveSlot,
   isSteamStatus,
   isTrayPref,
+  isWindowAction,
+  parseCursorSpot,
   parseExtraKeys,
   parsePackFiles,
   parsePresence,
@@ -67,6 +69,10 @@ const api: AmberFrontierApi = {
   },
   setKeyboard(on) {
     ipcRenderer.send(IpcChannel.SetKeyboard, on === true)
+  },
+  onCursor: (listener) => subscribe(IpcChannel.Cursor, parseCursorSpot, listener),
+  windowAction(action) {
+    if (isWindowAction(action)) ipcRenderer.send(IpcChannel.WindowAction, action)
   },
   syncSettings(settings: MainSettings) {
     ipcRenderer.send(IpcChannel.SyncSettings, {

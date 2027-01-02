@@ -1,4 +1,5 @@
 import { globalShortcut, type BrowserWindow } from 'electron'
+import { overlayShown, revealOverlay } from './window'
 
 export const BOSS_KEY = 'CommandOrControl+Shift+H'
 
@@ -12,12 +13,12 @@ export function registerBossKey(getWindow: () => BrowserWindow | null, onToggle:
     return globalShortcut.register(BOSS_KEY, () => {
       const win = getWindow()
       if (!win || win.isDestroyed()) return
-      if (win.isVisible()) {
+      if (overlayShown(win)) {
         win.hide()
         onToggle(true)
       } else {
-        // showInactive: reaparece sin robar el foco a la ventana en la que trabajas.
-        win.showInactive()
+        // También si estaba minimizada.
+        revealOverlay(win)
         onToggle(false)
       }
     })

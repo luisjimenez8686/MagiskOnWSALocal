@@ -367,10 +367,11 @@ html.clean-font .tb-muted { color: color-mix(in srgb, var(--ink) 45%, var(--mute
   pointer-events: none;
 }
 .hud-chip { white-space: nowrap; }
-.hud-btn { padding: 1px 5px; }
+.hud-btn { position: relative; padding: 1px 5px; }
+/* Un poco más de sitio para acertar del que se ve. */
+.hud-btn::after { content: ''; position: absolute; inset: -6px -2px -5px; }
 /* Las piezas con ayuda la enseñan aunque dejen pasar los clics. */
 .hud-chip[data-tip] { pointer-events: auto; }
-.hud-tablet { position: relative; }
 /* (L5·87) Algo nuevo: el botón se enciende y se apaga una vez, sin parpadear. */
 .hud-tablet.shine { animation: hud-shine 1.8s ease-out 1; }
 @keyframes hud-shine {
@@ -482,9 +483,59 @@ html.edge-top .now-playing { bottom: auto; top: calc((var(--strip, 140px) - 38px
 html.photo .now-playing, html.mini .now-playing, html.snug.leading .now-playing { display: none; }
 html.still .now-playing { transform: none; transition: opacity 0.2s linear, visibility 0s linear 0.2s; } html.still .now-playing.on { transition-delay: 0s; }
 
+/*
+ * Botones de ventana, en la esquina de arriba a la derecha de la franja, como en Windows. Las barras de recorrido empiezan a su
+ * izquierda (--win-w). En una ventana pequeña son uno solo, y lo demás está en su desplegable.
+ */
+:root { --win-w: 74px; }
+html.snug, html:has(.win-bar.web) { --win-w: 28px; }
+.win-bar {
+  position: fixed; right: 8px; bottom: calc((var(--strip, 140px) - 26px) / var(--ui-scale, 1)); zoom: var(--ui-scale, 1);
+  display: flex; gap: 2px; align-items: center; color: var(--ink);
+}
+.win-btn { position: relative; justify-content: center; width: 22px; height: 22px; box-sizing: border-box; padding: 0; color: var(--ink); background: var(--hud-bg); border-color: var(--line); }
+.win-btn::after { content: ''; position: absolute; inset: -6px -1px -5px; }
+.win-btn:last-child::after { right: -8px; }
+.win-glyph { width: 9px; height: 9px; fill: currentColor; shape-rendering: crispEdges; flex: none; }
+.win-btn .win-glyph { width: 11px; height: 11px; }
+.win-btn.active { color: var(--slate); }
+.tb-btn.win-close:hover { color: #fff; background: #c42b1c; border-color: #e81123; }
+.win-bar.web > :not(.win-size), html.snug .win-bar > :not(.win-size) { display: none; }
+html.edge-top .win-bar { bottom: auto; top: 0; }
+html.photo .win-bar, html.photo .win-pop, html.mini .win-bar { display: none; }
+html.meeting .win-bar { opacity: 0.4; transition: opacity 0.2s ease; }
+html.meeting .win-bar:hover { opacity: 1; }
+.win-pop {
+  position: fixed; right: 8px; bottom: calc((var(--strip, 140px) + 4px) / var(--ui-scale, 1)); z-index: 12; zoom: var(--ui-scale, 1); box-sizing: border-box; width: 268px;
+  display: flex; flex-direction: column; gap: 5px; padding: 7px; font: 11px var(--font); color: var(--ink);
+  background: var(--slate); border: 1px solid var(--amber); border-radius: 4px; box-shadow: 0 2px 0 rgba(0, 0, 0, 0.35);
+}
+.win-pop.hidden { display: none; }
+.win-pop.asking { width: 250px; }
+html.mini .win-pop { right: auto; left: 8px; }
+html.edge-top .win-pop { bottom: auto; top: calc((var(--strip, 140px) + 4px) / var(--ui-scale, 1)); }
+.win-title { font-weight: bold; color: var(--amber); }
+.win-text { line-height: 1.35; color: var(--ink); }
+.win-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 3px; }
+.win-option { flex-direction: column; gap: 2px; min-width: 0; padding: 4px 2px 3px; white-space: normal; text-align: center; font-size: 10px; line-height: 1.1; color: var(--ink); border-color: var(--line); }
+.win-option.active, .win-option.active:hover { color: var(--slate); background: var(--amber); border-color: var(--amber); }
+.win-px { font-size: 9px; opacity: 0.75; }
+.win-foot { display: flex; flex-wrap: wrap; gap: 4px; }
+html:not(.snug) .win-only-snug { display: none; }
+/* El monitor de muestra, con la franja donde quedaría. */
+.win-monitor { position: relative; display: block; width: 30px; box-sizing: border-box; background: var(--inset); border: 1px solid var(--line-strong); border-radius: 2px; overflow: hidden; }
+.win-monitor > b { position: absolute; bottom: 0; left: 0; width: 100%; background: var(--amber); }
+.win-monitor.top > b { bottom: auto; top: 0; }
+.win-option.active .win-monitor { border-color: var(--slate); }
+.win-monitor.at-left > b, .win-monitor.at-right > b, .win-monitor.at-center > b { width: 50%; }
+.win-monitor.at-center > b { left: 25%; }
+.win-monitor.at-right > b { left: 50%; }
+.win-monitor.at-cornerLeft > b, .win-monitor.at-cornerRight > b { width: 30%; }
+.win-monitor.at-cornerRight > b { left: 70%; }
+
 /* Barra de recorrido del Parque: arriba a la derecha, a la altura del HUD (o en segunda fila si no cabe). */
 .park-nav {
-  position: fixed; right: 8px;
+  position: fixed; right: calc(8px + var(--win-w));
   bottom: calc((var(--strip, 140px) - 26px) / var(--ui-scale, 1));
   zoom: var(--ui-scale, 1);
   display: flex; gap: 3px; align-items: center;
@@ -573,6 +624,8 @@ html.snug .isle-nav.trip:not(.mine-nav) > .level-dial, html.snug .isle-nav.away:
 }
 .tb-btn:hover:not(:disabled) { background: var(--slate-3); }
 .tb-btn:disabled { opacity: 0.45; cursor: default; }
+/* Lo que se pulsa es siempre el botón entero: si su icono cambia a medio clic, el clic sigue siendo suyo. */
+button > * { pointer-events: none; }
 .tb-btn.active, .tb-btn.active:hover { background: var(--amber); color: var(--slate); }
 .tb-icon-btn { padding: 1px 3px; }
 
@@ -1405,7 +1458,7 @@ html.snug .hud-pop-box > .tb-row { flex-wrap: wrap; max-width: 196px; }
 .quiet-time > .tb-input::-webkit-calendar-picker-indicator { display: none; }
 
 /* ---- (L5·75) Noche de oficina: la interfaz también baja un punto ---- */
-html.soft-night .hud, html.soft-night .park-nav, html.soft-night .isle-nav, html.soft-night .command-bar, html.soft-night .mini-bar, html.soft-night .tablet, html.soft-night .return-card, html.soft-night .doctor-card, html.soft-night .coach { filter: brightness(0.86); }
+html.soft-night .hud, html.soft-night .park-nav, html.soft-night .isle-nav, html.soft-night .command-bar, html.soft-night .mini-bar, html.soft-night .win-bar, html.soft-night .win-pop, html.soft-night .tablet, html.soft-night .return-card, html.soft-night .doctor-card, html.soft-night .coach { filter: brightness(0.86); }
 
 /* ---- (L5·76) Cinta mínima de 48 px ---- */
 .mini-bar { display: none; }
@@ -1423,6 +1476,7 @@ html.mini.edge-top .mini-bar { bottom: auto; top: calc((var(--strip, 48px) - 24p
 .mini-alert { border-color: var(--bad-line); color: var(--bad-soft); font-weight: bold; animation: hud-alert 1.4s ease-in-out infinite; }
 html.meeting .mini-bar { opacity: 0.4; transition: opacity 0.2s ease; }
 html.meeting .mini-bar:hover { opacity: 1; }
+.mini-bar > .win-btn { width: 24px; }
 html.photo .mini-bar { display: none !important; }
 html.still .mini-alert { animation: none; }
 

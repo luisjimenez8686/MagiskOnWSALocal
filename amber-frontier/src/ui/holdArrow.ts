@@ -2,7 +2,7 @@ import type { IconId } from '../render/IconArt'
 import { button } from './dom'
 
 /** Una pulsación más larga que esto (ms) mueve la vista mientras se mantiene. */
-const HOLD_MS = 220
+const HOLD_MS = 320
 
 /** Flecha de una barra de recorrido: un toque avanza una zancada; mantenerla pulsada corre hasta soltarla. */
 export function holdArrow(dir: 1 | -1, icon: IconId, step: (dir: 1 | -1) => void, push: (dir: 1 | -1 | 0) => void): HTMLButtonElement {

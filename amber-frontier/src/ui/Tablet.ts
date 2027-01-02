@@ -1,7 +1,7 @@
 import type { GameEvent as FxEvent } from '../game/events/FxEvents'
 import { t } from '../i18n'
 import { iconImg, type IconId } from '../render/IconArt'
-import { button, el, newDot, setLabel, tip } from './dom'
+import { button, el, isPressed, newDot, setLabel, tip } from './dom'
 import { arrowNav, isTyping, markTab } from './keyboard'
 import { renderAlbumTab } from './tabs/AlbumTab'
 import { renderContractsTab } from './tabs/ContractsTab'
@@ -32,6 +32,8 @@ const TABS: Readonly<Record<TabId, { icon: IconId; render: TabRender; live: bool
 const labelOf = (e: Element): string => `${e.tagName}|${e.getAttribute('aria-label') ?? ''}|${e.textContent ?? ''}`
 
 /** Eventos que cambian la estructura de las pestañas (no solo números). */
+/** Pasadas (4 Hz) que una reconstrucción puede esperar a que la flecha se pare. */
+const AIM_TICKS = 6
 const STRUCTURAL: ReadonlySet<FxEvent['type']> = new Set(['progressChanged', 'rescue', 'hatch', 'achievement', 'photo', 'modeChanged'])
 
 /**
@@ -53,6 +55,8 @@ export class Tablet {
   private current: TabId = 'map'
   private updater: (() => void) | null = null
   private dirty = false
+  /** Pasadas que lleva esperando una reconstrucción porque la flecha no para dentro. */
+  private held = 0
   private openState = false
 
   constructor(parent: HTMLElement, private readonly ctx: TabContext, private readonly onToggle: (open: boolean) => void) {
@@ -185,11 +189,16 @@ export class Tablet {
     else if (e.type === 'dna' && this.current === 'lab') this.dirty = true
   }
 
-  /** 4 Hz: refresca números; reconstruye si cambió la estructura (conservando el scroll). */
-  tick(): void {
+  /**
+   * 4 Hz: refresca números; reconstruye si cambió la estructura (conservando el scroll). Nunca con algo de dentro pulsado (el
+   * clic se perdería al cambiar el botón por otro) y, si la flecha se está moviendo por encima (`aiming`), espera un momento a
+   * que llegue: nada se mueve de sitio justo antes de pulsarlo.
+   */
+  tick(aiming = false): void {
     if (!this.openState) return
     this.updateHead()
-    if (this.dirty && TABS[this.current].live && !this.typing()) {
+    const busy = isPressed(this.body) || (aiming && this.body.matches(':hover') && ++this.held <= AIM_TICKS)
+    if (this.dirty && !busy && TABS[this.current].live && !this.typing()) {
       this.dirty = false
       const scroll = this.body.scrollTop
       // (L3·46) El buscador conserva el foco y el cursor aunque la lista cambie mientras se escribe.
@@ -300,6 +309,7 @@ export class Tablet {
 
   private buildBody(): void {
     this.dirty = false
+    this.held = 0
     forgetHome()
     this.body.replaceChildren()
     const guide = guideOpen(this.current)

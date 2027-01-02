@@ -5,17 +5,20 @@ import { SPECIES } from '../game/speciesCatalog'
 import { t } from '../i18n'
 import { iconImg } from '../render/IconArt'
 import { button, el, newDot, setText, shine, tip } from './dom'
+import { glyph } from './WindowBar'
 
 /** Lo que la barrita pide a main.ts. */
 export interface MiniHost {
   /** Vuelve al alto de antes. */
   grow(): void
   tablet(): void
+  /** Los botones de ventana; null en el navegador. */
+  win: { minimize(): void; close(): void } | null
 }
 
 /**
- * (L5·76) Lo único que acompaña a la cinta mínima de 48 px: el Pomodoro, la alerta del Parque y las dos salidas (la Tableta y
- * el alto de antes). Cada pieza lleva `data-interactive`; el resto de la cinta deja pasar los clics.
+ * (L5·76) Lo único que acompaña a la cinta mínima de 48 px: el Pomodoro, la alerta del Parque, las dos salidas (la Tableta y
+ * el alto de antes) y minimizar o cerrar. Cada pieza lleva `data-interactive`; el resto de la cinta deja pasar los clics.
  */
 export class MiniBar {
   readonly root = el('div', 'mini-bar')
@@ -24,6 +27,8 @@ export class MiniBar {
   private readonly alert: HTMLButtonElement
   private readonly tabletBtn: HTMLButtonElement
   private readonly growBtn: HTMLButtonElement
+  private readonly minBtn: HTMLButtonElement
+  private readonly closeBtn: HTMLButtonElement
   private readonly news: (on: boolean) => void
   private alertFor = ''
 
@@ -37,7 +42,12 @@ export class MiniBar {
     this.tabletBtn = button('', () => host.tablet(), 'tablet', 'hud-btn hud-tablet')
     this.news = newDot(this.tabletBtn)
     this.growBtn = button('', () => host.grow(), 'grow', 'hud-btn')
+    this.minBtn = button('', () => host.win?.minimize(), undefined, 'win-btn')
+    this.minBtn.append(glyph('minimize'))
+    this.closeBtn = button('', () => host.win?.close(), undefined, 'win-btn win-close')
+    this.closeBtn.append(glyph('close'))
     this.root.append(this.pomo, this.alert, this.tabletBtn, this.growBtn)
+    if (host.win !== null) this.root.append(this.minBtn, this.closeBtn)
     parent.append(this.root)
     this.relabel()
   }
@@ -55,6 +65,8 @@ export class MiniBar {
   relabel(): void {
     this.alertFor = ''
     tip(this.growBtn, t('ui.mini.grow'))
+    tip(this.minBtn, t('ui.win.minTip'))
+    tip(this.closeBtn, t('ui.win.close'))
     this.update()
   }
 

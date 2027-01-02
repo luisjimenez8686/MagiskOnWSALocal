@@ -11,6 +11,13 @@ export const IpcChannel = {
    * Solo decide si la ventana puede tener el foco: ninguna tecla viaja por aquí.
    */
   SetKeyboard: 'window:set-keyboard',
+  /**
+   * main → renderer: dónde está el ratón sobre la ventana, por si Windows deja de reenviar sus movimientos.
+   * Payload: CursorSpot, o null si está fuera.
+   */
+  Cursor: 'window:cursor',
+  /** renderer → main: botones de ventana, como los de Windows. Payload: WindowAction. */
+  WindowAction: 'window:action',
   /** main → renderer: pausar o reanudar el juego. Payload: boolean (true = pausado) */
   SetPaused: 'game:set-paused',
   /** main → renderer: el usuario cambió "Silenciar audio" desde la bandeja. Payload: boolean */
@@ -459,8 +466,32 @@ export interface MainSettings {
 }
 
 /** API que el preload expone en `window.amberFrontier`. */
+/** Un punto de la ventana (px de la página). */
+export interface CursorSpot {
+  x: number
+  y: number
+}
+
+export function parseCursorSpot(v: unknown): CursorSpot | null {
+  if (typeof v !== 'object' || v === null) return null
+  const { x, y } = v as Record<string, unknown>
+  return typeof x === 'number' && typeof y === 'number' && Number.isFinite(x) && Number.isFinite(y) ? { x, y } : null
+}
+
+/** Lo que hacen los botones de ventana (el tamaño es un ajuste más y va por SyncSettings). */
+export const WINDOW_ACTIONS = ['minimize', 'close'] as const
+export type WindowAction = (typeof WINDOW_ACTIONS)[number]
+
+export function isWindowAction(v: unknown): v is WindowAction {
+  return (WINDOW_ACTIONS as readonly unknown[]).includes(v)
+}
+
 export interface AmberFrontierApi {
   setInteractive(interactive: boolean): void
+  /** El proceso principal mira de vez en cuando dónde está el ratón: null = fuera de la ventana. */
+  onCursor(listener: (spot: CursorSpot | null) => void): () => void
+  /** Minimizar a la barra de tareas o cerrar el juego. */
+  windowAction(action: WindowAction): void
   /** (L4·88) true = la Tableta quiere el teclado; false = se lo devuelve a la aplicación de debajo. */
   setKeyboard(on: boolean): void
   syncSettings(settings: MainSettings): void

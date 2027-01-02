@@ -141,7 +141,7 @@ export class ParkNav {
       this.view.classList.toggle('go-home', guest !== null)
     }
     // Si el HUD llega hasta aquí (monitores estrechos), la barra baja a la segunda fila.
-    this.root.classList.toggle('low', hudRight > window.innerWidth - this.root.getBoundingClientRect().width - 14)
+    this.root.classList.toggle('low', hudRight > this.root.getBoundingClientRect().left - 6)
     if (safari) {
       const sf = w.tour
       sf.favorite = guest ? null : w.park.state.favorite

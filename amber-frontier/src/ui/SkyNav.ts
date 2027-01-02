@@ -113,7 +113,7 @@ export class SkyNav {
       paintSkyBar(this.map, f, v.tier)
     }
     this.thumb.style.width = `${Math.min(100, (w.width / (r.hi - r.lo)) * 100).toFixed(2)}%`
-    this.root.classList.toggle('low', hudRight > window.innerWidth - this.root.getBoundingClientRect().width - 14)
+    this.root.classList.toggle('low', hudRight > this.root.getBoundingClientRect().left - 6)
     this.follow()
   }
 

@@ -6,6 +6,9 @@ export interface DragHandler {
 
 /** A partir de estos px ya no es un clic: se está arrastrando. */
 const SLACK = 4
+/** Un toque rápido con la mano en movimiento sigue siendo un clic: hasta estos px y este tiempo (ms). */
+const FLICK_PX = 14
+const FLICK_MS = 260
 
 /** Traduce clics (y arrastres) del DOM a coordenadas lógicas del juego. */
 export class PointerInput {
@@ -15,6 +18,7 @@ export class PointerInput {
   private startY = 0
   private lastX = 0
   private dragged = false
+  private downAt = 0
 
   constructor(
     private readonly target: HTMLElement,
@@ -58,6 +62,7 @@ export class PointerInput {
     this.startX = this.lastX = x
     this.startY = y
     this.dragged = false
+    this.downAt = e.timeStamp
     this.target.setPointerCapture(e.pointerId)
   }
 
@@ -73,7 +78,8 @@ export class PointerInput {
   private readonly up = (e: PointerEvent): void => {
     if (e.pointerId !== this.id) return
     this.id = -1
-    if (!this.dragged) this.onClick(this.startX, this.startY)
+    const flick = Math.abs(this.lastX - this.startX) < FLICK_PX && e.timeStamp - this.downAt < FLICK_MS
+    if (!this.dragged || flick) this.onClick(this.startX, this.startY)
   }
 
   private readonly cancel = (): void => {

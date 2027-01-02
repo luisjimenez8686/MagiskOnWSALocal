@@ -105,6 +105,11 @@ export async function copyText(text: string): Promise<boolean> {
   return ok
 }
 
+/** ¿Hay algo pulsado ahí dentro? Cambiar entonces un botón por otro se lleva el clic que está a medias. */
+export function isPressed(root: Element): boolean {
+  return root.matches(':active')
+}
+
 export function setText(node: HTMLElement, text: string): void {
   if (node.textContent !== text) node.textContent = text
 }

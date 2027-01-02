@@ -42,6 +42,7 @@ import { Coach } from './ui/Coach'
 import { CommandBar } from './ui/commandBar'
 import { bindCommand } from './ui/commandKeys'
 import { MiniBar } from './ui/MiniBar'
+import { WindowBar } from './ui/WindowBar'
 import { DoctorCard } from './ui/DoctorCard'
 import { ReturnCard } from './ui/ReturnCard'
 import { AttackPrompt } from './ui/attackPrompt'
@@ -511,7 +512,12 @@ const hud = new Hud(uiRoot, world, { tablet: () => tablet.toggle(), photo: () =>
 const attack = new AttackPrompt(uiRoot, world)
 const fork = new ForkPrompt(uiRoot, world)
 const playing = new NowPlaying(uiRoot)
-const miniBar = new MiniBar(uiRoot, world, { grow: growStrip, tablet: () => tablet.toggle() })
+const winBar = new WindowBar(uiRoot, world, {
+  set: (patch) => changeSettings(patch),
+  act: typeof bridge?.windowAction === 'function' ? (action) => bridge.windowAction(action) : null,
+  more: () => tablet.show('settings', 'window'),
+})
+const miniBar = new MiniBar(uiRoot, world, { grow: growStrip, tablet: () => tablet.toggle(), win: bridge ? { minimize: () => winBar.minimize(), close: () => winBar.askClose() } : null })
 const parkNav = new ParkNav(uiRoot, world, (patch) => changeSettings(patch), () => actions.exportVisitPostcard())
 const islandNav = new IslandNav(uiRoot, world)
 const mineNav = new MineNav(uiRoot, world)
@@ -528,6 +534,7 @@ function relabelBars(): void {
   mineNav.relabel()
   skyNav.relabel()
   commandBar.relabel()
+  winBar.relabel()
 }
 const tablet = new Tablet(uiRoot, { world, actions }, (open) => {
   hud.setTabletOpen(open)
@@ -588,7 +595,7 @@ bindKeys({
   tablet,
   modal: modalOpen,
   dismiss: () => {
-    if (hud.dismiss()) return true
+    if (winBar.dismiss() || hud.dismiss()) return true
     if (doctorCard.isOpen) {
       doctorCard.close()
       return true
@@ -605,9 +612,23 @@ function setKeyboard(on: boolean): void {
   keyboardOn = on
   if (typeof bridge?.setKeyboard === 'function') bridge.setKeyboard(on)
 }
+// Se pide al terminar el clic, nunca en medio: cambiar quién tiene el foco entre pulsar y soltar podía llevarse el clic.
+let wantsKeyboard = false
 uiRoot.addEventListener('pointerdown', (e) => {
-  if (e.target instanceof Element && e.target.closest('.tablet')) setKeyboard(true)
+  wantsKeyboard = e.target instanceof Element && e.target.closest('.tablet') !== null
 }, { capture: true })
+window.addEventListener('pointerup', () => {
+  if (!wantsKeyboard) return
+  wantsKeyboard = false
+  // Después del propio clic: si ha cerrado la Tableta, ya no hace falta.
+  window.setTimeout(() => {
+    if (panelOpen()) setKeyboard(true)
+  })
+}, { capture: true })
+// Lo que cambia un clic se ve en el fotograma siguiente, no en la próxima pasada de la interfaz.
+window.addEventListener('click', () => {
+  uiTimer = 1
+})
 // Se ha ido a otra aplicación: la próxima vez hay que volver a pedirlo.
 window.addEventListener('blur', () => {
   world.releaseCommand()
@@ -710,10 +731,18 @@ if (carried) world.toasts.push(t('toast.slot', { n: saveStore.slot }), t(loaded 
 if (stored?.recovered && loaded) world.toasts.push(t('save.recoveredTitle'), t('save.recoveredText'), '#fb923c', 8)
 
 // ---------- Entrada y click-through ----------
-const clickThrough = new ClickThroughController((interactive) => bridge?.setInteractive(interactive))
+const clickThrough = new ClickThroughController((interactive) => bridge?.setInteractive(interactive), (x, y) => {
+  const at = document.elementFromPoint(x, y)
+  if (at === canvas) clickScene(x * toGame(), (y - gameTop()) * toGame())
+  else at?.closest('button')?.click()
+})
+if (typeof bridge?.onCursor === 'function') bridge.onCursor((at) => clickThrough.spot(at))
 const gameTop = (): number => (world.settings.edge === 'top' ? 0 : window.innerHeight - strip)
 clickThrough.addHitTester((x, y) => !isMini() && y >= gameTop() && y < gameTop() + strip && !photo.isOpen && world.isInteractiveAt(x * toGame(), (y - gameTop()) * toGame()))
-new PointerInput(canvas, (x, y) => { if (!photo.isOpen && !isMini()) world.click(x, y) }, {
+const clickScene = (x: number, y: number): void => {
+  if (!photo.isOpen && !isMini()) world.click(x, y)
+}
+new PointerInput(canvas, clickScene, {
   can: (x, y) => !photo.isOpen && !isMini() && world.canPan(x, y),
   move: (dx) => world.pan(-dx),
 }, toGame)
@@ -795,6 +824,7 @@ function quietEvents(e: FxEvent): void {
 
 /** HUD y barra de recorrido al día. En una ventana pequeña comparten la fila: el HUD se recoge en lo que la barra le deja. */
 function updateBars(): { readonly root: HTMLElement } | null {
+  winBar.update()
   if (isMini()) {
     miniBar.update()
     const { scale, reach } = renderer.miniStar
@@ -804,6 +834,7 @@ function updateBars(): { readonly root: HTMLElement } | null {
     return null
   }
   const snug = document.documentElement.classList.contains('snug')
+  hud.side = winBar.room
   if (!snug) {
     hud.reserve = 0
     hud.update()
@@ -888,7 +919,7 @@ const loop = new GameLoop({
       coach.update()
       if (!isMini()) returnCard.tick(0.25)
       doctorCard.tick(0.25)
-      tablet.tick()
+      tablet.tick(clickThrough.moving)
       tooltip.tick()
       if (keyboardOn && !panelOpen() && !world.command.on) setKeyboard(false)
     }

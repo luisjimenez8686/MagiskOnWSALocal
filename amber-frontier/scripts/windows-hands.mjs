@@ -9,8 +9,10 @@ import path from 'node:path'
 import readline from 'node:readline'
 import { fileURLToPath } from 'node:url'
 
-if (process.platform !== 'win32') {
-  console.error('Esta prueba solo funciona en Windows.')
+// Con Wine también se puede: AF_HANDS y AF_GAME son las órdenes que abren otras manos (con este mismo idioma) y el juego empaquetado.
+const { AF_HANDS, AF_GAME } = process.env
+if (process.platform !== 'win32' && !(AF_HANDS && AF_GAME)) {
+  console.error('Esta prueba solo funciona en Windows (o con Wine, dando AF_HANDS y AF_GAME).')
   process.exit(2)
 }
 export const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -53,7 +55,7 @@ export async function until(fn, ms, every = 250) {
 /** Las manos: mueven el ratón y pulsan teclas de verdad, y dicen qué programa tiene el teclado. */
 export async function openHands() {
   const script = path.join(temp, 'af-manos.ps1')
-  writeFileSync(script, `
+  if (!AF_HANDS) writeFileSync(script, `
 Add-Type @'
 using System; using System.Diagnostics; using System.Runtime.InteropServices; using System.Threading;
 public static class Hands {
@@ -72,7 +74,8 @@ public static class Hands {
   static void Sleep(int ms) { var w = Stopwatch.StartNew(); while (w.ElapsedMilliseconds < ms) Thread.Sleep(1); }
   // Un clic como el de una persona: llega en unos pasos, espera un instante y pulsa. Todo aquí, para que los tiempos sean los pedidos.
   public static void Tap(int x0, int y0, int x, int y, int steps, int pause, int hold) {
-    for (int i = 1; i <= steps; i++) { Move(x0 + (x - x0) * i / steps, y0 + (y - y0) * i / steps); Sleep(8); }
+    // (La mano arranca y frena: no va siempre igual de rápido.)
+    for (int i = 1; i <= steps; i++) { double t = (double)i / steps, k = t * t * t * (10 - 15 * t + 6 * t * t); Move(x0 + (int)Math.Round((x - x0) * k), y0 + (int)Math.Round((y - y0) * k)); Sleep(8); }
     Sleep(pause); mouse_event(2, 0, 0, 0, UIntPtr.Zero); Sleep(hold); mouse_event(4, 0, 0, 0, UIntPtr.Zero);
   }
   [DllImport("user32.dll")] public static extern void mouse_event(uint f, int x, int y, uint d, UIntPtr e);
@@ -101,7 +104,9 @@ while ($null -ne ($l = [Console]::In.ReadLine())) {
   }
 }
 `)
-  const child = spawn('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', script], { stdio: ['pipe', 'pipe', 'inherit'] })
+  const child = AF_HANDS
+    ? spawn(AF_HANDS, { shell: true, stdio: ['pipe', 'pipe', 'ignore'] })
+    : spawn('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', script], { stdio: ['pipe', 'pipe', 'inherit'] })
   const lines = readline.createInterface({ input: child.stdout })[Symbol.asyncIterator]()
   const answer = async () => String((await lines.next()).value ?? '').trim()
   const ready = (await answer()) === 'listo'
@@ -111,7 +116,7 @@ while ($null -ne ($l = [Console]::In.ReadLine())) {
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.svg': 'image/svg+xml', '.json': 'application/json', '.woff2': 'font/woff2' }
 /** Sirve `dist/` para abrir el juego con las herramientas de prueba. */
 export function serveDist(port) {
-  const dist = path.join(root, 'dist')
+  const dist = process.env.AF_DIST ?? path.join(root, 'dist')
   return http.createServer((req, res) => {
     const file = path.join(dist, path.normalize(decodeURIComponent(new URL(req.url, 'http://x').pathname)).replace(/^[\\/]+/, '') || 'index.html')
     try {
@@ -124,8 +129,10 @@ export function serveDist(port) {
 
 /** Abre el juego. El propio paquete `electron` dice dónde está el programa y, si falta (ya no se descarga al instalar), lo baja. */
 export function openGame(debugPort, url) {
-  const electron = createRequire(import.meta.url)('electron')
-  const child = spawn(electron, ['.', `--remote-debugging-port=${debugPort}`], { cwd: root, stdio: 'ignore', env: { ...process.env, VITE_DEV_SERVER_URL: url } })
+  const options = { cwd: root, stdio: 'ignore', env: { ...process.env, VITE_DEV_SERVER_URL: url } }
+  const child = AF_GAME
+    ? spawn(`${AF_GAME} --remote-debugging-port=${debugPort}`, { ...options, shell: true })
+    : spawn(createRequire(import.meta.url)('electron'), ['.', `--remote-debugging-port=${debugPort}`], options)
   const state = { child, trouble: '', code: null }
   child.on('error', (e) => { state.trouble = e.message })
   child.on('exit', (code) => { state.code = code; state.trouble ||= `se cerró con ${code}` })

@@ -53,6 +53,11 @@ export class AppTray {
 
   constructor(private readonly actions: TrayActions) {
     this.tray = new Tray(createTrayIcon())
+    // Un clic normal: si el juego no está a la vista, lo devuelve; si lo está, el menú.
+    this.tray.on('click', () => {
+      if (this.actions.isHidden()) this.actions.toggleHidden()
+      else this.tray.popUpContextMenu()
+    })
     this.refreshMenu()
   }
 
