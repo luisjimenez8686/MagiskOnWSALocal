@@ -203,6 +203,8 @@ export class MineRenderer {
     const top = Math.max(0, vy - GROUND_Y)
     const ready = this.strata.bake(vx - 8, top, vx + width + 8, vy + 20, HURRY)
     if (ready && this.strata.bake(vx - 260, top, vx + width + 260, vy + (v.phase === 'ride' ? 180 : 20), CALM)) this.prepare(f, v.gallery, vx - 320, vx + width + 320)
+    const soon = v.upcoming
+    if (ready && soon >= 0) this.strata.bake(vx - 8, Math.max(0, soon - GROUND_Y), vx + width + 8, soon + 20, CALM)
     const dt = Math.max(0, Math.min(0.1, time - this.last))
     this.last = time
     this.settle(f, w.mine.relay, dt)
@@ -248,9 +250,9 @@ export class MineRenderer {
     // Al salir de la luz de fuera, la jaula y los suyos pasan poco a poco a la de la mina.
     this.people(w)
     const inside = w.scenePhase === 'day' ? 1 : Math.max(0, Math.min(1, (vy - 10) / 70))
-    if (inside < 1) this.drawLoad(ctx, w, v, vy, cy, 1, inside <= 0)
+    if (inside < 1) this.drawLoad(ctx, w, v, cy, 1, inside <= 0)
     this.light.set('day', 1)
-    if (inside > 0) this.drawLoad(ctx, w, v, vy, cy, inside, true)
+    if (inside > 0) this.drawLoad(ctx, w, v, cy, inside, true)
     this.drawCracks(ctx, f, v, vx, width)
     ctx.translate(vx, vy - GROUND_Y)
 
@@ -267,19 +269,19 @@ export class MineRenderer {
     this.sign.draw(ctx, v.level, `mine.zone.${zone}`, Math.round(floorY(g) / PX_PER_METRE), ZONE_INK[zone], v.phase === 'work' ? v.here : -1, width)
   }
 
-  /** La jaula, la vagoneta y la gente, que siempre pisa la línea del suelo de la ventana. */
-  private drawLoad(ctx: CanvasRenderingContext2D, w: GameWorld, v: MineVisit, vy: number, cy: number, a: number, carts: boolean): void {
+  /** La jaula, la vagoneta y la gente, que va a la altura de la jaula: la del suelo de la ventana, salvo que la cámara quieta los espere en otra parte. */
+  private drawLoad(ctx: CanvasRenderingContext2D, w: GameWorld, v: MineVisit, cy: number, a: number, carts: boolean): void {
     ctx.globalAlpha = a
     ctx.drawImage(this.light.of(this.cage[0]), -CAGE_X, cy - CAGE_Y)
     ctx.globalAlpha = 1
     this.look.alpha = a
-    ctx.translate(0, vy - GROUND_Y)
+    ctx.translate(0, cy - GROUND_Y)
     this.crew.draw(ctx, w, v.crew, this.look, true)
-    ctx.translate(0, GROUND_Y - vy)
+    ctx.translate(0, GROUND_Y - cy)
     if (carts) this.drawCarts(ctx, v)
-    ctx.translate(0, vy - GROUND_Y)
+    ctx.translate(0, cy - GROUND_Y)
     this.crew.draw(ctx, w, v.crew, this.look, false)
-    ctx.translate(0, GROUND_Y - vy)
+    ctx.translate(0, GROUND_Y - cy)
     this.look.alpha = 1
     ctx.globalAlpha = a
     ctx.drawImage(this.light.of(this.cage[1]), -CAGE_X, cy - CAGE_Y)

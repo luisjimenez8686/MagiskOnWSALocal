@@ -156,6 +156,8 @@ export interface Settings {
   streamer: boolean
   /** (L5·96) Reducir movimiento: null = lo que diga el sistema. */
   reduceMotion: boolean | null
+  /** Cámara quieta: el equipo cruza la pantalla y el paisaje no se desliza; null = lo mismo que `reduceMotion`. */
+  stillCamera: boolean | null
   /** (L5·96) Tableta con una letra de palo seco, más fácil de leer. */
   cleanFont: boolean
 }
@@ -316,6 +318,7 @@ export const DEFAULT_SETTINGS: Settings = {
   onAttack: 'auto',
   streamer: false,
   reduceMotion: null,
+  stillCamera: null,
   cleanFont: false,
 }
 
@@ -432,6 +435,7 @@ export function parseSettings(raw: unknown): Settings {
     onAttack: isAttackPlan(r['onAttack']) ? r['onAttack'] : d.onAttack,
     streamer: bool(r['streamer'], d.streamer),
     reduceMotion: typeof r['reduceMotion'] === 'boolean' ? r['reduceMotion'] : null,
+    stillCamera: typeof r['stillCamera'] === 'boolean' ? r['stillCamera'] : null,
     cleanFont: bool(r['cleanFont'], d.cleanFont),
   }
 }

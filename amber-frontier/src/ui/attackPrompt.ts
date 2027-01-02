@@ -100,7 +100,7 @@ export class AttackPrompt {
     const w = this.world
     const px = window.innerWidth / Math.max(1, w.width)
     const wide = this.root.getBoundingClientRect().width
-    const right = (w.expedition.teamFrontX + 14) * px
+    const right = (w.expedition.teamFrontX + 14 - w.view.px) * px
     const x = Math.max(MARGIN, Math.min(window.innerWidth - wide - MARGIN, right - wide))
     this.root.style.left = `${x / w.settings.uiScale}px`
   }

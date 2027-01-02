@@ -693,6 +693,12 @@ export class ExpeditionSystem {
   walking = true
   /** El suelo se está moviendo en este tick, y px que le quedan por pasar en la transición en curso. */
   moving = false
+  /**
+   * Px que avanza el equipo en este tick, con sus decimales. El suelo pasa por píxeles enteros (`distance`), y todo lo que hay en él,
+   * a la vez: nada tiembla sobre el terreno. `spare` = lo andado que aún no llega a un píxel (de −0,5 a 0,5).
+   */
+  flow = 0
+  spare = 0
   ground = 0
   /** 0–1 de la transición en curso (la marcha arranca y frena con suavidad). */
   private approachU = 0
@@ -1024,7 +1030,8 @@ export class ExpeditionSystem {
       s.pos = s.stage <= 1 ? ISLAND.harbor.stand : mod(this.placeOf(s.stage) - ISLAND.steps, ISLAND_LENGTH)
     }
     // Se cuenta desde bien lejos del cero: el paisaje siempre tiene px por la izquierda.
-    this.distance = s.pos + ISLAND_LENGTH * LAPS - this.teamFrontX
+    this.distance = Math.round(s.pos) + ISLAND_LENGTH * LAPS - this.teamFrontX
+    this.spare = 0
     this.site = this.lair = this.regionAhead(s.stage)
     // Iba por el otro camino: a la guarida de la región siguiente.
     if (!landing && s.destination !== this.island.lairKind(this.site) && s.destination === this.island.lairKind(this.site + 1)) this.lair++
@@ -1556,6 +1563,7 @@ export class ExpeditionSystem {
   update(dt: number, p: TeamPowers): readonly ExpeditionOutcome[] {
     this.out.length = 0
     this.powers = p
+    this.flow = 0
     const sq = this.squad
     sq.tickBuffs(dt)
     this.tickPlaces(dt)
@@ -1700,12 +1708,17 @@ export class ExpeditionSystem {
     this.stalkStep('cage')
   }
 
-  /** El equipo avanza `step` px (o vuelve atrás): todo lo que está en el suelo pasa a la vez. */
+  /** El equipo avanza `step` px (o vuelve atrás): todo lo que está en el suelo pasa a la vez, y por píxeles enteros. */
   private travel(step: number): void {
     if (step === 0) return
     this.moving = true
-    this.distance += step
-    this.scrollWorld(step)
+    this.flow += step
+    this.spare += step
+    const shown = Math.round(this.spare)
+    if (shown === 0) return
+    this.spare -= shown
+    this.distance += shown
+    this.scrollWorld(shown)
   }
 
   /** Avanza un tramo del camino. En el vehículo hay movimiento aunque el encuadre espere. */
@@ -1867,6 +1880,11 @@ export class ExpeditionSystem {
     if (this.leg.on) return this.leg.dir > 0 ? this.leg.left + foot : 0
     if (foot > 0) return foot
     return this.hasEvent && !this.event.active && !this.event.fever ? this.ground * (1 - glide(this.approachU)) : 0
+  }
+
+  /** Px que le quedan por pasear a la manada a la que acompañan (0 = no se mueve del sitio). */
+  get herdAhead(): number {
+    return this.hasEvent && this.event.active ? this.herdLeft : 0
   }
 
   /** Yacimiento en el que no se va a trabajar: se cubre otra vez. */
@@ -2793,6 +2811,7 @@ export class ExpeditionSystem {
     const f = STALK.flee
     const leg = this.leg
     const was = this.distance
+    const sped = this.flow
     this.walking = true
     if (leg.on) this.advance(leg.step(dt, this.boarding))
     if (!k.lost) {
@@ -2805,7 +2824,7 @@ export class ExpeditionSystem {
         const stop = this.vehicleRear + STOP_GAP[SPECIES[e.species].size] * 0.84 + f.gap
         // Les pisa los talones: gana terreno, lo pierde y lo vuelve a ganar.
         const near = stop + f.surge * (1 - Math.cos(k.t * 2.1))
-        const flow = dt > 0 ? (was - this.distance) / dt : 0
+        const flow = dt > 0 ? (sped - this.flow) / dt : 0
         const goal = Math.max(0, Math.min(f.run, flow + (e.x - near) * 1.8))
         this.chaseV += Math.max(-f.accel * 2 * dt, Math.min(f.accel * dt, goal - this.chaseV))
         e.x = Math.max(Math.min(e.x, stop), e.x - this.chaseV * dt)

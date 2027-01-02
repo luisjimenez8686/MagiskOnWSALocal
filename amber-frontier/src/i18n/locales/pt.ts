@@ -4433,4 +4433,6 @@ export const pt: Dictionary = {
   "ui.win.closeText": "Tudo fica salvo. Com o jogo fechado a história para; só os ovos continuam incubando.",
   "ui.win.closeYes": "Fechar",
   "ui.win.stay": "Continuar jogando",
+  "ui.set.stillCam": "Câmera parada ao avançar",
+  "ui.set.stillCamNote": "Se ver a paisagem passar te deixa com tontura: a equipe atravessa a tela andando e, ao chegar à borda, a cena muda com um fade. Nada desliza.",
 }

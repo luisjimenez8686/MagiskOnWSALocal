@@ -118,7 +118,7 @@ export class MineVisit implements MineSite {
   }
   /** ¿Se ve ya (algo de) el subsuelo? */
   get below(): boolean {
-    return this.phase !== 'off' && this.view.y > 0
+    return this.phase !== 'off' && (this.view.y > 0 || (this.phase === 'ride' && this.liftY > 0))
   }
   get gathering(): boolean {
     return this.phase === 'gather'
@@ -486,8 +486,31 @@ export class MineVisit implements MineSite {
     else if (this.phase === 'work' && v && this.crew.ramming) x = (v.c + v.w / 2 - 0.5) * T - this.width * (v.c > 0 ? 0.55 : 0.45)
     else if (this.phase === 'work' || (this.phase === 'gather' && this.to >= 0)) x = this.faceX - this.width * (this.side === 1 ? F : 1 - F)
     else if (this.phase === 'ride' && this.to >= 0 && this.view.y > 60) x = this.stationX
-    this.view.update(dt, x, this.width)
-    this.view.y = this.phase === 'work' || this.phase === 'gather' ? floorY(this.gallery) : this.liftY
+    const view = this.view
+    const y = this.phase === 'work' || this.phase === 'gather' ? floorY(this.gallery) : this.liftY
+    if (!view.still) {
+      view.update(dt, x, this.width)
+      view.y = y
+      return
+    }
+    // Cámara quieta: la jaula se va por el pozo y la vista pasa a donde llega; en la galería, cambia cuando hace falta.
+    if (this.phase === 'ride') {
+      const to = this.to < 0 ? 0 : floorY(this.to)
+      if (!view.left(y, to)) return
+      this.liftY = view.enter(y, to)
+      view.cut(-this.mouthX, to)
+      return
+    }
+    view.y = y
+    if (led && x !== view.x) view.update(dt, led.x - this.width * (x > view.x ? COMMAND.view[0] : COMMAND.view[1]), this.width, 1)
+    else view.update(dt, x, this.width)
+  }
+
+  /** Con la cámara quieta, la altura del encuadre que viene mientras viajan en la jaula (−1 = ninguno): se va preparando. */
+  get upcoming(): number {
+    if (!this.view.still || this.phase !== 'ride') return -1
+    const to = this.to < 0 ? 0 : floorY(this.to)
+    return to === this.view.y ? -1 : to
   }
 
   /** La persona que lleva el jugador. */

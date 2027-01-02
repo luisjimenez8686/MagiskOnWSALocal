@@ -167,9 +167,17 @@ export const renderSettingsTab: TabRender = (root, ctx) => {
   // (L5·96) Todo lo que ayuda a ver y a no marearse, junto.
   const access = section(t('ui.set.access'), 'eye')
   access.dataset['anchor'] = 'access'
+  const camera = toggle(t('ui.set.stillCam'), world.stillCamera, (v) => set({ stillCamera: v }))
+  const calmCam = camera.querySelector('input') as HTMLInputElement
   access.append(
-    toggle(t('ui.set.still'), world.still, (v) => set({ reduceMotion: v })),
+    toggle(t('ui.set.still'), world.still, (v) => {
+      set({ reduceMotion: v })
+      // Mientras no se toque la cámara, va con esto.
+      calmCam.checked = world.stillCamera
+    }),
     el('div', 'tb-small tb-muted', t('ui.set.stillNote')),
+    camera,
+    el('div', 'tb-small tb-muted', t('ui.set.stillCamNote')),
     toggle(t('ui.set.shake'), s().screenShake, (v) => set({ screenShake: v })),
     toggle(t('ui.set.cleanFont'), s().cleanFont, (v) => set({ cleanFont: v })),
     el('div', 'tb-small tb-muted', t('ui.set.cleanFontNote')),

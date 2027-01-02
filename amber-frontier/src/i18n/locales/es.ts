@@ -4434,4 +4434,6 @@ export const es = {
   "ui.win.closeText": "Se guarda todo. Con el juego cerrado la historia se detiene; solo los huevos siguen incubándose.",
   "ui.win.closeYes": "Cerrar",
   "ui.win.stay": "Seguir jugando",
+  "ui.set.stillCam": "Cámara quieta al avanzar",
+  "ui.set.stillCamNote": "Si te marea ver pasar el paisaje: el equipo cruza la pantalla andando y, al llegar al borde, la escena cambia con un fundido. Nada se desliza.",
 } as const

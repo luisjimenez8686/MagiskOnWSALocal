@@ -4433,4 +4433,6 @@ export const de: Dictionary = {
   "ui.win.closeText": "Alles wird gespeichert. Ist das Spiel beendet, ruht die Geschichte; nur die Eier werden weiter ausgebrütet.",
   "ui.win.closeYes": "Beenden",
   "ui.win.stay": "Weiterspielen",
+  "ui.set.stillCam": "Ruhige Kamera unterwegs",
+  "ui.set.stillCamNote": "Falls dir von der vorbeiziehenden Landschaft schwindlig wird: Das Team läuft über den Bildschirm, und am Rand blendet die Szene zur nächsten über. Nichts gleitet.",
 }

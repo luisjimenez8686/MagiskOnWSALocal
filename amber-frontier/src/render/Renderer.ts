@@ -1,5 +1,5 @@
 import { t, type TranslationKey } from '../i18n'
-import { ATTACK, CARE, COMBAT, CREW_STAGE, DISTRICTS, FEEL, FIELD_PROPS, GROWTH, FLOATING_TEXT, GAME_HEIGHT, GROUND_Y, HIT_FLASH, HOVER_SPOT, JOURNEY, laneY, PETS, RAID, STRIKE, TURRET, VEHICLE_GAP, VOYAGE, LIMITS, PERSONA, SKY_FADE, SOFT_NIGHT, CLEAN_SHOT } from '../game/config'
+import { ATTACK, CARE, COMBAT, CREW_STAGE, DISTRICTS, FEEL, FIELD_PROPS, GROWTH, FLOATING_TEXT, GAME_HEIGHT, SMALL_SCENE, GROUND_Y, HIT_FLASH, HOVER_SPOT, JOURNEY, laneY, PETS, RAID, STRIKE, TURRET, VEHICLE_GAP, VOYAGE, LIMITS, PERSONA, SKY_FADE, SOFT_NIGHT, CLEAN_SHOT } from '../game/config'
 import type { PetId } from '../game/crew/FieldCrew'
 import type { SceneryMode } from '../game/Settings'
 import type { GameEvent, Toast } from '../game/events/FxEvents'
@@ -77,6 +77,7 @@ import { MineRenderer, SURFACE_GONE } from './mine/MineRenderer'
 import { CrewRenderer, crewLook, LAMP_Y, lampDrop, type CrewLook } from './CrewRenderer'
 import { EmergencyRenderer } from './EmergencyRenderer'
 import { Silhouettes } from './Silhouettes'
+import { lookFrom } from './groundRow'
 import { HerdRenderer } from './HerdRenderer'
 import { SpillRenderer } from './SpillArt'
 import { StalkRenderer } from './StalkRenderer'
@@ -111,8 +112,6 @@ const BANTER_KEYS: Readonly<Record<SpecialistId, readonly TranslationKey[]>> = (
 const FONT = 'bold 10px "Courier New", monospace'
 const SMALL_FONT = '9px "Courier New", monospace'
 const TOAST_W = 232
-/** Por debajo de este ancho (px de escena) la ventana es pequeña: avisos y carteles más estrechos, y un aviso cada vez. */
-const SMALL_SCENE = 600
 const TOAST_W_SMALL = 206
 /** El radar queda a la izquierda de la columna de avisos (232 px y sus márgenes) o, en una ventana pequeña, en su esquina. */
 const RADAR_RIGHT = 280
@@ -123,6 +122,8 @@ const EDGE_FADE = 14
 const NOTICE_Y = 28
 /** Segundos que se ve el aviso de descanso. */
 const NOTICE_TIME = 14
+/** s en los que se desvanece (o vuelve) la vegetación más cercana al ir en el vehículo. */
+const NEAR_FADE = 0.9
 /** (L5·71) Dónde cuelga el reloj, en parte del ancho: a la derecha del equipo; en el Safari y en la travesía, lejos de su vehículo. */
 const CLOCK_AT = 0.42
 const CLOCK_TOUR = 0.64
@@ -307,6 +308,8 @@ export class Renderer {
   private waveW = 0
   /** (L4·8) Destello azul del Domo de Emergencia. */
   private domeFlash = 0
+  /** Cuánto se ve la vegetación que pasa por delante de todo (0–1). */
+  private nearby = 1
   private readonly tactical = new TacticalArt()
   private readonly crew = new CrewRenderer(this.light, this.dolls, this.shots, this.flash)
   private readonly crewView = crewLook()
@@ -730,7 +733,10 @@ export class Renderer {
     if (!exp.stalk.staged && !this.clean) this.field.drawRadar(ctx, exp.state, w.time, width - (small ? RADAR_RIGHT_SMALL : RADAR_RIGHT), small ? Math.max(28, Math.ceil(this.navBottom) + 5) : 34)
     if (air) this.weather.ambience(ctx, exp.biome, w.weather.kind, phase, w.time, width, scenery)
     if (exp.biome === 'mirror_salt' && !focus && !w.lowPower && !away) this.life.drawMirror(ctx, width, scenery)
-    this.scape.drawNear(ctx, exp.island, at, width, scenery0, scenery, w.time, w.lowPower)
+    // En el vehículo, las matas que pasan rozando la cámara se desvanecen: son lo que más corre y lo que más marea.
+    const swift = exp.leg.rolling && !w.stillCamera && off === 0
+    this.nearby = Math.max(0, Math.min(1, this.nearby + (swift ? -dt : dt) / NEAR_FADE))
+    if (this.nearby > 0) this.scape.drawNear(ctx, exp.island, at, width, scenery0, scenery * this.nearby, w.time, w.lowPower)
     this.stalk.drawAir(ctx, w, width, at)
     // La linterna de quien va delante y las luciérnagas, por debajo de carteles y barras.
     const lead = w.cast.of(w.formation()[0] ?? 'tracker')
@@ -741,8 +747,10 @@ export class Renderer {
     if (!this.clean && !w.mineVisit.on && !w.skyVisit.on) this.island.drawPins(ctx, w)
     // Barras, afinidades y carteles por delante de la hierba cercana, para que se lean siempre.
     if (near && !this.clean && exp.hasEvent && exp.event.kind === 'encounter') {
+      lookFrom(off)
       this.drawFootBars(ctx, w)
       this.drawCombatHud(ctx, w)
+      lookFrom(0)
     }
     ctx.translate(off, 0)
     if (this.sonar > 0) this.drawSonar(ctx, leadX + 26 * lead.face, GROUND_Y - 70)

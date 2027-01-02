@@ -1549,8 +1549,8 @@ export const CREW_STAGE = {
   hike: 72,
   stride: 52,
   brisk: 120,
-  hikeOn: 47,
-  hikeOff: 41,
+  hikeOn: 42,
+  hikeOff: 39,
   /** Px que recorre una vuelta completa del paso, paseando y de marcha. */
   gait: { walk: 36, hike: 46 },
   /** De marcha: px/s que uno se adelanta o se rezaga respecto del grupo, y px que busca el sitio siguiente. */
@@ -2561,11 +2561,14 @@ export const SIDE_FORK = {
 } as const
 
 export const JOURNEY = {
-  /** Paso de marcha (px/s): 1,6 m/s, a buen ritmo pero sin correr. */
-  pace: 56,
+  /**
+   * Paso de marcha (px/s): 1,3 m/s, andando tranquilos. Las velocidades a las que corre el suelo son múltiplos de 15: a 30 FPS
+   * son siempre los mismos píxeles por fotograma, sin los tirones que marean.
+   */
+  pace: 45,
   /** s que el equipo lleva andando cuando el encuadre echa a andar tras él, y s en coger el paso o en soltarlo. */
   lead: 0.9,
-  ramp: 1.6,
+  ramp: 2.2,
   /**
    * Camino (px) hasta cada una de las seis estaciones y en cuáles se sigue andando mientras se trabaja (safaris). De aquí
    * sale el sitio fijo de cada estación en su región (`world/Island.ts`): con la exploración y los paseos suman una región.
@@ -2576,19 +2579,19 @@ export const JOURNEY = {
    * Safari: la manada pasea a ratos y el equipo la acompaña. Camino por safari (px), velocidad y aceleración, s que
    * anda y s que se para a pastar, y lo que avanza el suelo al pasar de un animal al siguiente.
    */
-  herd: { ground: 250, speed: 25, accel: 20, walk: [5, 7.5] as readonly [number, number], graze: [2.8, 4.4] as readonly [number, number], step: 34, stampede: 40 },
+  herd: { ground: 250, speed: 30, accel: 16, walk: [5, 7.5] as readonly [number, number], graze: [2.8, 4.4] as readonly [number, number], step: 34, stampede: 40 },
   /** Exploración de la guarida tras el Hito Apex: s que dura y px que avanza el equipo por ella. */
-  explore: { seconds: 7, ground: 180 },
+  explore: { seconds: 7.1, ground: 180 },
   /** Lo que se ve de la guarida al llegar (px) y lo más lejos que se para el equipo de ella en pantallas anchas. */
   lairView: 480,
   lairReach: 560,
   /**
-   * Los tramos largos se hacen en el vehículo: desde cuántos px, s para que suba todo el mundo, velocidad (12 km/h; en
-   * los más largos, hasta `fast`) y s en cogerla. `pickup`: lo que se adelanta el vehículo a buscar a la gente (px) y s
+   * Los tramos largos se hacen en el vehículo: desde cuántos px, s para que suba todo el mundo, velocidad (9 km/h, de paseo:
+   * más deprisa, el paisaje marea) y s en cogerla. `pickup`: lo que se adelanta el vehículo a buscar a la gente (px) y s
    * que tarda; `lookBack`: dónde se le ve cuando va hacia el oeste (parte del ancho), con camino a la vista por delante; `turn`: s que
    * tarda en dar la vuelta, y `swing`: lo que se abre al darla (px).
    */
-  drive: { from: 1200, board: 6.2, pace: 120, fast: 210, longer: 34, ramp: 2.2, pickup: 330, reach: [60, 420], pickupSeconds: 4.4, lookBack: 0.66, settle: 0.7, turn: 2.6, swing: 30 },
+  drive: { from: 1200, board: 6.2, pace: 90, ramp: 3, pickup: 330, reach: [60, 420], pickupSeconds: 4.4, lookBack: 0.66, settle: 0.7, turn: 2.6, swing: 30 },
   /** s que el equipo se queda en un sitio al que se le ha mandado, y px/s a los que se marcha un animal al que deja. */
   visit: 9,
   leave: 46,
@@ -3027,6 +3030,34 @@ export const ISLAND_VIEW = {
   /** Alto de guaridas, parajes y embarcadero para el clic. */
   hitTop: 104,
 } as const
+
+/**
+ * «Cámara quieta»: nada de lo que se ve se desliza al avanzar. `margin`: px que se dejan a cada lado; `room`: los que tiene que
+ * quedar por delante tras cambiar de encuadre (como mucho `roomShare` del ancho); `inset`: desde qué parte del ancho se arrima el
+ * grupo al borde del que viene; `spare`: px que no merecen otro cambio; `lead`:
+ * px desde la orilla a los que se ve, como poco, a quien va delante; `settle`: s parados hasta volver al encuadre de siempre;
+ * `leap`: px de golpe que ya no son andar. `dock`: lo mismo en la mina y el cielo: parte del ancho que se puede ir lo que se mira
+ * sin cambiar de encuadre (en el cielo, `air` px o más, mientras quede a `shore` px de la orilla) y cuánto de eso se le deja por delante; y a cuántos px ya no se ve ni a la
+ * jaula ni al helicóptero. `park`: parte del
+ * ancho que salta el paseo del Parque y s que se queda en cada sitio. `rover`: px
+ * a los que aparece el Rover por la izquierda, parte del ancho que cruza y la que puede irse lo que se mira en una isla.
+ */
+export const STILL_CAMERA = {
+  margin: 20,
+  room: 150,
+  roomShare: 0.3,
+  inset: 0.12,
+  spare: 30,
+  lead: 60,
+  settle: 0.3,
+  leap: 60,
+  dock: { band: 0.26, lead: 0.7, air: 140, shore: 300, gone: 96 },
+  park: { stride: 0.72, stay: 24 },
+  rover: { inset: 80, out: 0.94, band: 0.24 },
+} as const
+
+/** Por debajo de este ancho (px de escena) la ventana es pequeña: avisos y carteles más estrechos, y un aviso cada vez. */
+export const SMALL_SCENE = 600
 
 /** Lo excavado se queda en su sitio y pasa de largo; solo se borra si el camino es más corto que esto (px). */
 export const DUG_CLEAR = 200
@@ -3729,7 +3760,7 @@ export const STALK = {
    * y s de respiro al parar.
    */
   charge: 1.7,
-  flee: { view: 46, board: 1.1, pace: 176, turn: 1.5, pickup: 1.5, ramp: 1.3, ground: 820, look: 0.56, run: 240, accel: 260, seconds: 5.8, gap: 44, surge: 16, rest: 6 },
+  flee: { view: 46, board: 1.1, pace: 150, turn: 1.5, pickup: 1.5, ramp: 1.5, ground: 820, look: 0.56, run: 240, accel: 260, seconds: 5.8, gap: 44, surge: 16, rest: 6 },
   /** Lo que aprieta cada animal (0–1): por lo que haría si los descubre. */
   danger: { charge: 1, bluff: 0.84, bolt: 0.62 },
   /**

@@ -5,7 +5,7 @@ import type { ExpeditionSystem } from '../game/ExpeditionSystem'
 import { SPECIES } from '../game/speciesCatalog'
 import type { PlayableBiomeId } from '../game/world/biomes'
 import { FieldArt } from './FieldArt'
-import { besideKeys, KEYS_ROOM } from './groundRow'
+import { besideKeys, inRow, KEYS_ROOM } from './groundRow'
 import { bakePool, type Pool } from './HerdArt'
 import { halfOf } from '../game/HerdScene'
 import type { SceneLight } from './SceneLight'
@@ -190,8 +190,9 @@ export class HerdRenderer {
     if (!c.prime) return
     const r = HERD_SCENE.prime[c.kind]
     const left = (1 - (u - r[0]) / (r[1] - r[0])) * HERD_SCENE.seconds[c.kind] * (r[1] - r[0])
-    const x0 = Math.max(12, Math.min(a.x - a.w / 2, b.x - b.w / 2))
-    const x1 = Math.min(w.width - 12, Math.max(a.x + a.w / 2, b.x + b.w / 2))
+    const off = w.view.px
+    const x0 = Math.max(off + 12, Math.min(a.x - a.w / 2, b.x - b.w / 2))
+    const x1 = Math.min(off + w.width - 12, Math.max(a.x + a.w / 2, b.x + b.w / 2))
     const y0 = Math.min(a.top, b.top)
     const y1 = Math.max(a.top + a.h, b.top + b.h)
     this.stations.drawFrame(ctx, (x0 + x1) / 2, (y0 + y1) / 2, (x1 - x0) * 0.94, y1 - y0, left, w.time)
@@ -218,7 +219,7 @@ export class HerdRenderer {
   drawBar(ctx: CanvasRenderingContext2D, exp: ExpeditionSystem): void {
     const c = exp.scene
     const bw = 60
-    const x = besideKeys(Math.round(Math.min(exp.width - bw / 2 - 4, c.kind === 'flyby' ? exp.event.homeX : (exp.event.x + exp.waitingX(1)) / 2)), KEYS_ROOM)
+    const x = besideKeys(Math.round(inRow(c.kind === 'flyby' ? exp.event.homeX : (exp.event.x + exp.waitingX(1)) / 2, bw / 2 + 4, exp.width)), KEYS_ROOM)
     const y = GROUND_Y + 2
     const text = t(`herd.tag.${c.kind}`)
     fill(ctx, x - bw / 2 - 1, y - 1, bw + 2, 6, OUTLINE)
@@ -231,8 +232,7 @@ export class HerdRenderer {
       this.label = text
       this.labelW = Math.ceil(ctx.measureText(text).width)
     }
-    const half = this.labelW / 2 + 3
-    const cx = Math.max(half, Math.min(exp.width - half - 2, x))
+    const cx = inRow(x, this.labelW / 2 + 4, exp.width)
     ctx.textAlign = 'center'
     ctx.lineWidth = 3
     ctx.strokeStyle = OUTLINE

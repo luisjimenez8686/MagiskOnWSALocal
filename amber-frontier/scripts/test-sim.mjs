@@ -84,7 +84,7 @@ const MODULES = [
   'shared/csv', 'src/game/PomodoroSystem', 'src/game/FocusReportSystem', 'src/game/wellbeing/QuietHours', 'src/game/wellbeing/focusRows', 'src/game/MiniWalk', 'src/render/softLight', 'src/render/LevelSign', 'src/ui/quietBlock',
   'src/audio/Limiter', 'src/audio/places', 'src/audio/effects', 'src/audio/SoundSystem', 'src/audio/AmbientSoundscape', 'src/game/audio/FarVoices', 'src/game/park/ParkChoir', 'src/ui/NowPlaying',
   'electron/saveSlots', 'src/render/HelixArt', 'src/platform/SaveStore', 'src/platform/slotCarry', 'src/game/progression/Pioneer', 'src/game/world/curatedSeeds', 'src/ui/tabGuide', 'shared/scrub', 'src/platform/diagnostics', 'src/engine/FpsMeter', 'src/game/progression/Career', 'src/game/world/Expansion', 'src/game/progression/crestIds',
-  'src/game/Command', 'src/ui/commandKeys', 'src/render/groundRow',
+  'src/game/Command', 'src/ui/commandKeys', 'src/render/groundRow', 'src/input/ClickThroughController',
 ]
 if (isMainThread) {
   const { build } = await import('vite')
@@ -2793,16 +2793,16 @@ if (section('Viaje: el equipo anda de verdad y la guarida espera al final')) {
       if (s === 6 && x.event.active && lx < width) lairAt6 = true
       // En vehículo se va más deprisa, y va todo el mundo dentro.
       const riding = x.leg.on && x.leg.ride
-      if (x.leg.away && x.leg.loaded) { drives++; top = Math.max(top, step / dt); if (w.cast.members.every((p) => p.aboard)) ridden++; else left++ }
+      if (x.leg.away && x.leg.loaded) { drives++; top = Math.max(top, x.flow / dt); if (w.cast.members.every((p) => p.aboard)) ridden++; else left++ }
       // En la Fiebre de Ámbar sí se corre: es una persecución.
       const chase = x.event.fever
-      if (!chase && !was.chase && !riding && !was.riding) fast = Math.max(fast, step / dt)
+      if (!chase && !was.chase && !riding && !was.riding) fast = Math.max(fast, x.flow / dt)
       // Lo que hay clavado en el suelo se mueve lo mismo que el suelo, ni más ni menos.
       for (const q of w.trail.spots) {
         if (!q.active) continue
         // Solo contra el fotograma anterior: al huir se desanda, y lo que ya se había quitado vuelve a ponerse.
         const old = was.marks.get(q.serial)
-        if (old !== undefined && old.i === i - 1 && Math.abs(old.x - step - q.x) > 0.01) jump++
+        if (old !== undefined && old.i === i - 1 && Math.abs(old.x - step - q.x) > 1e-6) jump++
         was.marks.set(q.serial, { x: q.x, i })
       }
       const e = x.event
@@ -2846,7 +2846,7 @@ if (section('Viaje: el equipo anda de verdad y la guarida espera al final')) {
     check(`${width} px: todo lo clavado en el suelo se mueve con él`, jump === 0, `${jump} saltos`)
     check(`${width} px: los metros hasta la guarida solo bajan`, back === 0, `${back}`)
     check(`${width} px: el encuadre no corre`, fast <= JOURNEY.pace * 1.05, `${fast.toFixed(1)} px/s`)
-    check(`${width} px: el tramo largo se hace en el vehículo, con todos dentro y sin correr`, drives > 100 && left === 0 && ridden === drives && top <= JOURNEY.drive.fast * 1.05, `${ridden} de ${drives} fotogramas, ${top.toFixed(0)} px/s`)
+    check(`${width} px: el tramo largo se hace en el vehículo, con todos dentro y sin correr`, drives > 100 && left === 0 && ridden === drives && top <= JOURNEY.drive.pace * 1.05, `${ridden} de ${drives} fotogramas, ${top.toFixed(0)} px/s`)
     check(`${width} px: el equipo camina hacia delante`, hike > people * 0.5 && retreat < hike * 0.03, `${hike} de ${people} andando, ${retreat} hacia atrás`)
     check(`${width} px: la gente se da la vuelta, nadie se voltea de golpe`, turns > 40 && snaps === 0 && slides === 0, `${turns} giros, ${snaps} de golpe, ${slides} andando`)
     check(`${width} px: nadie se queda fuera de la vista ni van en fila`, out < people * 0.02 && row < rows * 0.1, `${out} fuera, ${row} de ${rows} en fila`)
@@ -3042,7 +3042,7 @@ if (section('Isla continua: el mundo sale de la semilla y cada cosa tiene su sit
       return seen.length >= 4
     })
     check('las guaridas se exploran en el orden de la isla', seen.length >= 3 && seen.every((n, k) => k === 0 || n - seen[k - 1] >= 1 && n - seen[k - 1] <= 2), seen.map((n) => n % 6).join())
-    check('el mundo nunca pega un salto', far <= m.JOURNEY.drive.fast / 20 * 1.1, `${far.toFixed(1)} px`)
+    check('el mundo nunca pega un salto', far <= Math.max(m.JOURNEY.drive.pace, m.STALK.flee.pace) / 20 + 1, `${far.toFixed(1)} px`)
     check('la isla recuerda lo explorado', x.isCleared(seen.at(-2)))
     // Guardar y volver: en el mismo sitio de la misma isla.
     const back = parseSaveText(saveText(w)).expedition
@@ -10382,6 +10382,371 @@ if (section('Modo manual: «Tomar el mando» (opcional)')) {
     check('los rótulos se apartan de la barra de teclas solo cuando está', free && m.besideKeys(100, 30) >= 250 && m.besideKeys(700, 30) === 700 && m.onKeys(100, 30) && !m.onKeys(700, 30))
     m.takeGround(0, 0)
   }
+}
+
+if (section('Movimiento tranquilo: pasos enteros, arranques suaves y cámara quieta')) {
+  const { JOURNEY, STALK, STILL_CAMERA, marchAt, marchSeconds, parseSettings, DEFAULT_SETTINGS, IslandView } = m
+  const src = (f) => readFileSync(path.join(root, f), 'utf8')
+  const trek = (seed, width, still = null, biome = 'fern_valley') => {
+    const w = newWorld(700 + seed)
+    w.skipOnboarding()
+    w.resize(width)
+    w.settings.allPanels = true
+    w.settings.stillCamera = still
+    w.setMode('expedition')
+    Object.assign(w.expedition.state, { seed, biome })
+    w.expedition.arrive()
+    return w
+  }
+  const go = (w, seconds, each) => {
+    const dt = 1 / 30
+    for (let i = 0; i < seconds * 30; i++) {
+      w.now = (w.now ?? NOW) + dt * 1000
+      w.update(dt, w.now)
+      if (i % 10 === 0) w.events.drain()
+      if (each(w, i * dt) === false) return i * dt
+    }
+    return -1
+  }
+
+  // El paso: nadie corre más que antes y los arranques no dan tirones.
+  check('el vehículo va a menos de tres metros por segundo y huyendo a poco más de cuatro', JOURNEY.drive.pace / m.PX_PER_METRE < 3 && STALK.flee.pace / m.PX_PER_METRE < 4.5 && !('fast' in JOURNEY.drive) && !('longer' in JOURNEY.drive))
+  {
+    // La velocidad sale de cero y vuelve a cero: nunca cambia de golpe.
+    let worst = 0
+    for (const ground of [40, 160, 420, 900]) {
+      const total = marchSeconds(ground)
+      const at = (t) => marchAt(Math.max(0, Math.min(total, t)), total) * ground
+      let was = 0
+      for (let t = 1 / 30; t <= total + 2 / 30; t += 1 / 30) {
+        const v = (at(t) - at(t - 1 / 30)) * 30
+        worst = Math.max(worst, Math.abs(v - was))
+        was = v
+      }
+    }
+    check('el equipo echa a andar y se detiene poco a poco', worst < 3.5, `${worst.toFixed(2)} px/s de un fotograma a otro`)
+  }
+  {
+    const w = trek(5, 1280)
+    const x = w.expedition
+    let was = x.distance
+    let broken = 0
+    let uneven = 0
+    let pulled = 0
+    let moves = 0
+    let top = 0
+    let flow = 0
+    let prev = -1
+    go(w, 900, () => {
+      const step = x.distance - was
+      was = x.distance
+      if (Math.abs(step) > 40) { flow = 0; prev = -1; return }
+      if (!Number.isInteger(x.distance) || !Number.isInteger(step)) broken++
+      const v = Math.abs(x.flow) * 30
+      top = Math.max(top, v)
+      if (v > 1) moves++
+      if (Math.abs(v - flow) > 9) pulled++
+      // A paso constante, los pasos son iguales o se llevan un píxel.
+      if (v > 30 && Math.abs(v - flow) < 0.5 && prev >= 0 && Math.abs(Math.abs(step) - prev) > 1) uneven++
+      prev = v > 30 ? Math.abs(step) : -1
+      flow = v
+    })
+    check('el suelo avanza en píxeles enteros: nada tiembla sobre él', broken === 0 && moves > 3000, `${broken} de ${moves}`)
+    check('a paso constante todos los pasos son iguales', uneven === 0, `${uneven}`)
+    check('ningún tirón', pulled <= moves * 0.002, `${pulled} de ${moves}`)
+    check('nunca se pasa de la huida', top <= STALK.flee.pace * 1.03, `${top.toFixed(1)} px/s`)
+  }
+
+  // Cámara quieta: entre un fundido y el siguiente, ni un píxel.
+  check('por defecto va con «Reducir movimiento»', DEFAULT_SETTINGS.stillCamera === null && parseSettings({}).stillCamera === null)
+  check('lo elegido se guarda y un valor raro no cuenta', [true, false].every((v) => parseSettings(JSON.parse(JSON.stringify({ ...DEFAULT_SETTINGS, stillCamera: v }))).stillCamera === v) && JUNK.every((v) => typeof v === 'boolean' || parseSettings({ stillCamera: v }).stillCamera === null))
+  {
+    const w = trek(2, 1280)
+    w.still = true
+    const a = w.stillCamera
+    w.settings.stillCamera = false
+    const b = w.stillCamera
+    w.still = false
+    w.settings.stillCamera = true
+    check('y se puede elegir aparte', a && !b && w.stillCamera)
+  }
+  for (const [width, minutes, most] of [[1536, 14, 4.5], [800, 12, 7], [376, 12, 11]]) {
+    const w = trek(3, width, true)
+    const x = w.expedition
+    let old = null
+    let slid = 0
+    let lost = 0
+    let front = 0
+    let n = 0
+    let cuts = 0
+    let idle = 0
+    let stuck = 0
+    go(w, minutes * 60, () => {
+      const deep = w.mineVisit.below ? w.mineVisit.view : w.skyVisit.above ? w.skyVisit.view : null
+      const at = { x: deep ? deep.px + w.view.px : x.distance + w.view.px, y: deep?.py ?? 0, j: w.view.jumps + w.mineVisit.view.jumps + w.skyVisit.view.jumps, where: deep ? (w.mineVisit.below ? 1 : 2) : 0 }
+      if (old && old.where === at.where && old.j === at.j && (old.x !== at.x || old.y !== at.y)) slid++
+      if (old) cuts += at.j - old.j
+      old = at
+      if (deep) return
+      n++
+      const off = w.view.px
+      const seen = (q) => q - off > 8 && q - off < width - 8
+      const nose = w.vehicleX - m.VEHICLE_GAP - off
+      const ridden = (x.leg.on && x.leg.ride) || w.cast.members.every((p) => p.aboard)
+      if (!w.cast.members.some((p) => !p.aboard && seen(p.x)) && !(ridden && nose > 30 && nose - 130 < width - 30)) lost++
+      // Con el equipo trabajando, el encuadre es el de siempre.
+      idle = !x.leg.on && !x.exploring && x.groundAhead <= 0 && x.herdAhead <= 0 && w.view.jumps === old.v ? idle + 1 : 0
+      if (idle > 60 && off !== 0) stuck++
+      if (x.hasEvent && x.event.active && !x.stalk.on && off === 0) front++
+    })
+    check(`${width} px: entre fundidos no se desliza nada`, slid === 0 && cuts > minutes, `${slid} fotogramas, ${cuts} fundidos`)
+    check(`${width} px: siempre se ve a alguien del equipo o su vehículo`, lost === 0, `${lost} de ${n}`)
+    check(`${width} px: los fundidos van espaciados`, cuts / minutes <= most, `${(cuts / minutes).toFixed(1)} por minuto`)
+    check(`${width} px: al parar a trabajar, el encuadre de siempre`, stuck === 0 && front > 300, `${stuck}, ${front}`)
+  }
+  // La vista, sola: hacia los dos lados, y volviendo a su sitio.
+  for (const dir of [1, -1]) {
+    const v = new IslandView()
+    v.still = true
+    const width = 1280
+    const shot = { left: 200, right: 420, lead: 420, ahead: 3000, going: true }
+    let distance = 50000
+    let moved = 0
+    let hidden = 0
+    v.update(1 / 30, distance, width, shot)
+    let px = distance + v.px
+    let j = v.jumps
+    for (let k = 0; k < 3000; k += 2) {
+      distance += dir * 2
+      shot.ahead = 3000 - k
+      shot.going = shot.ahead > 0
+      v.update(1 / 30, distance, width, shot)
+      if (v.jumps === j && distance + v.px !== px) moved++
+      if (shot.right - v.px < 20 || shot.left - v.px > width - 20) hidden++
+      px = distance + v.px
+      j = v.jumps
+    }
+    shot.going = false
+    for (let k = 0; k < 40; k++) v.update(1 / 30, distance, width, shot)
+    check(`hacia el ${dir > 0 ? 'este' : 'oeste'}: el suelo fijo, el equipo a la vista y al final todo en su sitio`, moved === 0 && hidden === 0 && v.px === 0 && v.jumps >= 3 && v.jumps <= 7, `${moved}/${hidden}/${v.px}/${v.jumps}`)
+  }
+  // Mina y cielo: un solo cambio de encuadre por viaje y la jaula o el helicóptero entran enseguida.
+  for (const where of ['mine', 'sky']) {
+    const w = trek(8, 1280, true)
+    const x = w.expedition
+    const v = where === 'mine' ? w.mineVisit : w.skyVisit
+    const y = () => (where === 'mine' ? v.liftY : v.heli.y)
+    x.visit(where, (where === 'mine' ? x.island.mineX : x.island.padX) - 60, 1)
+    let before = -1
+    let rides = 0
+    let cuts = 0
+    let empty = 0
+    let long = 0
+    let worked = 0
+    let was = v.phase
+    let jumps = v.view.jumps
+    let at = -9
+    let hasty = 0
+    let all = 0
+    go(w, 1500, (_, t) => {
+      if (v.phase === 'ride' && was !== 'ride') { rides++; before = v.view.jumps; empty = 0 }
+      if (v.phase === 'ride') {
+        if (Math.abs(y() - v.view.y) > STILL_CAMERA.dock.gone + 8) empty++
+        long = Math.max(long, empty)
+        cuts = Math.max(cuts, v.view.jumps - before)
+      }
+      if (v.phase === 'work') worked++
+      if (v.view.jumps !== jumps) { if (t - at < 2) hasty++; at = t; jumps = v.view.jumps; all++ }
+      was = v.phase
+      return !(rides >= 2 && v.phase === 'off')
+    })
+    check(`${where === 'mine' ? 'la mina' : 'el cielo'}: un encuadre por viaje, sin esperas vacías, y se trabaja`, rides >= 2 && cuts === 1 && long <= 3 && worked > 300, `${rides} viajes, ${cuts} cambios, ${long} fotogramas vacíos, ${worked}`)
+    check(`${where === 'mine' ? 'la mina' : 'el cielo'}: los fundidos no se amontonan`, hasty === 0 && all <= 4 + worked / 30 / 20, `${hasty} seguidos, ${all} en ${Math.round(worked / 30)} s`)
+  }
+  // Parque y Safari.
+  {
+    const w = park5(['triceratops', 'stegosaurus', 'pteranodon', 'mosasaurus'])
+    w.resize(1280)
+    w.settings.stillCamera = true
+    w.setMode('park')
+    w.settings.parkView = 'classic'
+    const c = w.park.camera
+    let slid = 0
+    let px = c.px
+    let j = c.jumps
+    go(w, 400, () => { if (c.jumps === j && c.px !== px) slid++; px = c.px; j = c.jumps })
+    check('el Parque se ve por encuadres', slid === 0 && c.jumps >= 5 && c.jumps <= 400 / STILL_CAMERA.park.stay + 3, `${slid}, ${c.jumps}`)
+  }
+  {
+    // Con la cámara de siempre, nada de esto cambia.
+    const w = trek(3, 1280, false)
+    let cuts = 0
+    go(w, 240, () => { cuts = w.view.jumps + Math.abs(w.view.px) })
+    check('con la cámara de siempre no hay encuadres', cuts === 0, `${cuts}`)
+  }
+  check('cada cambio de encuadre se funde', /leaps/.test(src('src/render/SceneFade.ts')) && /skyVisit\.view\.jumps/.test(src('src/render/SceneFade.ts')) && /mineVisit\.view\.jumps/.test(src('src/render/SceneFade.ts')) && /camera\.jumps/.test(src('src/render/SceneFade.ts')))
+  check('está en Ajustes, en Accesibilidad', /ui\.set\.stillCam'\), world\.stillCamera/.test(src('src/ui/tabs/SettingsTab.ts')) && /ui\.set\.stillCamNote/.test(src('src/ui/tabs/SettingsTab.ts')))
+  // Los rótulos del suelo se leen enteros aunque la vista esté corrida.
+  {
+    const { inRow, lookFrom, besideKeys, takeGround, onKeys } = m
+    lookFrom(300)
+    const a = [inRow(310, 40, 800), inRow(600, 40, 800), inRow(1099, 40, 800)]
+    takeGround(10, 120)
+    const b = [besideKeys(340, 30), besideKeys(700, 30), onKeys(340, 30)]
+    lookFrom(0)
+    const c = [inRow(-5, 40, 800), besideKeys(40, 30), besideKeys(400, 30)]
+    takeGround(0, 0)
+    check('y los rótulos se ajustan a lo que se ve', a.join() === '340,600,1060' && b.join() === '455,700,true' && c.join() === '40,155,400', `${a} · ${b} · ${c}`)
+  }
+}
+
+if (section('Botones que responden siempre y botones de ventana')) {
+  const { ClickThroughController, WINDOW_ACTIONS, isWindowAction, STRIP_SIZES, WINDOW_ANCHORS } = m
+  const src = (f) => readFileSync(path.join(root, f), 'utf8')
+  // Una ventana de mentira con un reloj que se mueve a mano y un botón de 24×24 en (400, 100).
+  const kept = { window: globalThis.window, document: globalThis.document, now: performance.now }
+  let clock = 1000
+  const BTN = { x: 400, y: 100, s: 24 }
+  const onButton = (x, y) => x >= BTN.x && x < BTN.x + BTN.s && y >= BTN.y && y < BTN.y + BTN.s
+  const fire = (target, type, props) => target.dispatchEvent(Object.assign(new Event(type), props))
+  const setup = () => {
+    const win = new EventTarget()
+    const page = Object.assign(new EventTarget(), { style: {} })
+    globalThis.window = win
+    globalThis.document = { documentElement: page, elementFromPoint: (x, y) => ({ closest: () => (onButton(x, y) ? {} : null) }) }
+    const sent = []
+    const late = []
+    const c = new ClickThroughController((v) => sent.push(v), (x, y) => late.push([x, y]))
+    return { win, page, sent, late, c, move: (x, y, buttons = 0) => fire(win, 'mousemove', { clientX: x, clientY: y, buttons }), down: (x, y) => fire(win, 'pointerdown', { clientX: x, clientY: y, button: 0 }), up: (x, y) => fire(win, 'pointerup', { clientX: x, clientY: y, button: 0 }) }
+  }
+  try {
+    Object.defineProperty(performance, 'now', { value: () => clock, configurable: true, writable: true })
+    {
+      const t = setup()
+      t.move(50, 300)
+      check('de entrada los clics son de Windows', t.sent.length === 0)
+      t.move(410, 110)
+      check('sobre un botón, la ventana los recibe', t.sent.join() === 'true' && t.c.isInteractive)
+      clock += 200
+      t.move(700, 300)
+      clock += 200
+      t.c.evaluate()
+      check('y al salir los devuelve', t.sent.join() === 'true,false' && !t.c.isInteractive)
+    }
+    {
+      // Quien llega deprisa: a 1,5 px/ms, la petición sale antes de pisar el botón.
+      const t = setup()
+      let asked = -1
+      for (let x = 200; x <= 412; x += 24) {
+        t.move(x, 110)
+        t.c.evaluate()
+        if (asked < 0 && t.sent.at(-1) === true) asked = x
+        clock += 16
+      }
+      check('si la flecha va hacia un botón se pide antes de que llegue', asked > 0 && asked <= BTN.x - 60, `a ${BTN.x - asked} px`)
+      const u = setup()
+      for (let x = 200; x <= 380; x += 24) { u.move(x, 200); clock += 16 }
+      check('si pasa de largo, no', u.sent.length === 0)
+    }
+    {
+      // Movimientos que Windows no reenvía: lo cuenta el proceso principal.
+      const t = setup()
+      t.c.spot({ x: 410, y: 110 })
+      check('sin movimientos, basta con saber dónde está la flecha', t.sent.join() === 'true')
+      t.c.spot(null)
+      check('y cuándo se ha ido', t.sent.join() === 'true,false')
+      // Un botón que aparece debajo de una flecha quieta.
+      const u = setup()
+      const was = BTN.y
+      BTN.y = 400
+      u.move(410, 110)
+      clock += 500
+      u.c.evaluate()
+      BTN.y = was
+      u.c.evaluate()
+      check('un botón que aparece bajo la flecha quieta hace caso', u.sent.join() === 'true')
+    }
+    {
+      // La pulsación se fue a Windows y aquí solo llega el final.
+      const t = setup()
+      t.move(410, 110)
+      clock += 60
+      t.up(410, 110)
+      check('un clic que llega a medias cuenta', t.late.length === 1 && t.late[0].join() === '410,110')
+      t.up(410, 110)
+      clock += 400
+      t.up(410, 110)
+      check('uno entero no se cuenta dos veces', (() => {
+        const u = setup()
+        u.move(410, 110)
+        clock += 30
+        u.down(410, 110)
+        clock += 50
+        u.up(410, 110)
+        return u.late.length === 0
+      })())
+      const v = setup()
+      v.move(410, 110)
+      clock += 600
+      v.up(410, 110)
+      check('ni vale soltar mucho después algo que se pulsó en otro sitio', v.late.length === 0)
+    }
+    {
+      const t = setup()
+      t.move(410, 110)
+      clock += 30
+      t.down(410, 110)
+      clock += 30
+      t.move(900, 300, 1)
+      t.c.evaluate()
+      const during = t.sent.at(-1)
+      fire(t.page, 'mouseleave', {})
+      const still = t.sent.at(-1)
+      clock += 30
+      t.up(900, 300)
+      clock += 400
+      t.c.evaluate()
+      check('arrastrando no se suelta hasta acabar', during === true && still === true && t.sent.at(-1) === false)
+      const u = setup()
+      u.move(410, 110)
+      u.down(410, 110)
+      clock += 11_000
+      u.c.evaluate()
+      check('una pulsación sin final no la deja cogida para siempre', !u.c.pressing)
+      const v = setup()
+      v.move(410, 110)
+      v.c.setEnabled(false)
+      const off = v.sent.at(-1)
+      v.c.setEnabled(true)
+      check('en pausa todo pasa a Windows, y al volver sigue donde estaba', off === false && v.sent.at(-1) === true)
+      v.c.dispose()
+      check('al cerrarse lo deja todo suelto', v.sent.at(-1) === false)
+    }
+  } finally {
+    delete performance.now
+    if (performance.now !== kept.now) performance.now = kept.now
+    if (kept.window === undefined) delete globalThis.window
+    else globalThis.window = kept.window
+    if (kept.document === undefined) delete globalThis.document
+    else globalThis.document = kept.document
+  }
+  // Dónde está la flecha: solo la posición, solo sobre la ventana y sin guardarla.
+  const watch = src('electron/cursorWatch.ts')
+  check('el vigilante de la flecha no toca teclado, disco ni red', !/uiohook|globalShortcut|writeFile|console\.|fetch|net\.|log\(/.test(watch) && /cursor\.run\(!hidden\)/.test(src('electron/main.ts')))
+  check('los mensajes de la flecha se validan al llegar', /subscribe\(IpcChannel\.Cursor, parseCursorSpot/.test(src('electron/preload.ts')) && JSON.stringify(m.parseCursorSpot({ x: 4, y: 9, key: 'a' })) === '{"x":4,"y":9}' && [...JUNK, { x: '4', y: 9 }, { x: 4 }, { x: NaN, y: 2 }].every((v) => m.parseCursorSpot(v) === null))
+  // Botones de ventana.
+  check('solo hay dos acciones de ventana y nada más se acepta', WINDOW_ACTIONS.join() === 'minimize,close' && WINDOW_ACTIONS.every(isWindowAction) && [...JUNK, 'maximize', 'MINIMIZE', 'close '].every((v) => !isWindowAction(v)))
+  const main = src('electron/main.ts')
+  check('y solo las pide la propia ventana', /event\.sender !== overlay\.webContents \|\| !isWindowAction\(value\)/.test(main) && /if \(isWindowAction\(action\)\)/.test(src('electron/preload.ts')))
+  const bar = src('src/ui/WindowBar.ts')
+  check('cerrar pregunta antes', /this\.closeBtn = button\('', \(\) => this\.askClose\(\)/.test(bar) && (bar.match(/act\?\.\('close'\)/g) ?? []).length === 1)
+  check('el desplegable ofrece todos los altos y todos los sitios', /for \(const id of STRIP_SIZES\)/.test(bar) && /for \(const id of WINDOW_ANCHORS\)/.test(bar) && STRIP_SIZES.length === 5 && WINDOW_ANCHORS.length === 6)
+  check('todo recibe el clic', /setAttribute\('data-interactive'/.test(bar) && /setAttribute\('data-interactive'/.test(src('src/ui/dom.ts')))
+  const css = src('src/ui/ui.css')
+  check('en la ventana pequeña son un solo botón y en la cinta mínima van en la suya', /html\.snug \.win-bar > :not\(\.win-size\) \{ display: none; \}/.test(css) && /html\.mini \.win-bar \{ display: none; \}/.test(css) && /miniBar = new MiniBar\(.*winBar\.minimize\(\).*winBar\.askClose\(\)/.test(src('src/main.ts')))
+  check('las barras de la derecha les dejan sitio', /--win-w: 74px/.test(css) && /html\.snug[^{]*\{ --win-w: 28px/.test(css) && /\.park-nav[^{]*\{[^}]*right: calc\(8px \+ var\(--win-w\)\)/.test(css))
+  const keys = ['min', 'minTip', 'size', 'close', 'heights', 'places', 'more', 'closeAsk', 'closeText', 'closeYes', 'stay']
+  check('sus textos están en los cinco idiomas', m.LOCALES.every((l) => { const s = src(`src/i18n/locales/${l}.ts`); return keys.every((k) => s.includes(`"ui.win.${k}"`)) }))
 }
 
 if (section('8. Textos con clave numérica o de catálogo (5 idiomas)')) {

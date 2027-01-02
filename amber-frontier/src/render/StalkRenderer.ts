@@ -1,7 +1,7 @@
 import { t } from '../i18n'
 import { FLYER_ALTITUDE, SWIM_ALTITUDE, type GameWorld } from '../game/GameWorld'
 import { ATTACK, GAME_HEIGHT, GROUND_Y, GROWTH, STALK } from '../game/config'
-import { besideKeys, KEYS_ROOM } from './groundRow'
+import { besideKeys, inRow, KEYS_ROOM } from './groundRow'
 import { iconCanvas } from './IconArt'
 import { SPECIES, type BodySize, type SpeciesId } from '../game/speciesCatalog'
 import type { Stalk, StalkCamp } from '../game/StalkSystem'
@@ -637,15 +637,14 @@ export class StalkRenderer {
     const exp = w.expedition
     const e = exp.event
     this.gauge(ctx, Math.round(exp.teamFrontX - w.teamSpacing * 2), 1 - f.slips / f.lives, t('stalk.bar.hold'), f.slips > 0 ? '#fb923c' : '#38bdf8', f.lives, 1)
-    const vw = viewWidth(ctx)
-    const cx = Math.round(Math.max(38, Math.min(vw - 38, e.x)))
+    const cx = Math.round(e.x)
     const prime = f.prime
     // Con el mando puesto no hay que hacer clic: el rótulo dice lo mismo que la barra de teclas.
     const led = w.command.on
     const text = prime ? (led ? 'ui.command.use.flare' : 'stalk.bar.flare') : f.open ? (led ? 'ui.command.use.dart' : 'stalk.bar.dart') : 'stalk.bar.charges'
     this.gauge(ctx, cx, f.stopped / f.need, t(text), '#4ade80', f.need)
     if (!f.open) return
-    const x = Math.round(Math.max(12, Math.min(vw - 12, e.x - this.half(k.species) * 0.5))) - 8
+    const x = Math.round(inRow(e.x - this.half(k.species) * 0.5, 12, this.width)) - 8
     const y = Math.max(28, this.topOf(k.species) - 22)
     ctx.globalAlpha = prime ? 0.6 + 0.4 * Math.sin(w.time * 20) : 0.9
     if (prime) ctx.drawImage(this.ring, x + 8 - (this.ring.width >> 1), y + 8 - (this.ring.height >> 1))
@@ -780,7 +779,7 @@ export class StalkRenderer {
   /** `parts`: en cuántos trozos va dividida. `slot`: cuál de las dos que puede haber a la vez. */
   private gauge(ctx: CanvasRenderingContext2D, at: number, ratio: number, text: string, color: string, parts = 1, slot: 0 | 1 = 0): void {
     const bw = 60
-    const cx = besideKeys(at, KEYS_ROOM)
+    const cx = besideKeys(Math.round(inRow(at, KEYS_ROOM, this.width)), KEYS_ROOM)
     const x = cx - bw / 2
     const y = GROUND_Y + 2
     fill(ctx, x - 1, y - 1, bw + 2, 6, OUTLINE)
@@ -797,7 +796,7 @@ export class StalkRenderer {
     ctx.lineWidth = 3
     ctx.strokeStyle = OUTLINE
     // En una ventana pequeña el rótulo no se sale por el borde.
-    const tx = Math.round(Math.max(4, Math.min(this.width - this.labelW[slot] - 4, cx - this.labelW[slot] / 2)))
+    const tx = Math.round(inRow(cx, this.labelW[slot] / 2 + 4, this.width) - this.labelW[slot] / 2)
     ctx.strokeText(text, tx, GROUND_Y + 14)
     ctx.fillStyle = '#f1f5f9'
     ctx.fillText(text, tx, GROUND_Y + 14)

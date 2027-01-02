@@ -4433,4 +4433,6 @@ export const en: Dictionary = {
   "ui.win.closeText": "Everything is saved. While the game is closed the story stops; only the eggs keep incubating.",
   "ui.win.closeYes": "Close",
   "ui.win.stay": "Keep playing",
+  "ui.set.stillCam": "Still camera on the move",
+  "ui.set.stillCamNote": "If the moving scenery makes you dizzy: the team walks across the screen and, at the edge, the scene fades to the next one. Nothing slides.",
 }

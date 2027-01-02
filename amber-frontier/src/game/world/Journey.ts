@@ -22,15 +22,23 @@ export function marchAt(t: number, total: number): number {
   return eased(t - JOURNEY.lead, total - JOURNEY.lead, JOURNEY.ramp)
 }
 
-/** Parte (0–1) de `span` s que se ha andado a los `t`, cogiendo y soltando velocidad en `ramp` s. */
+/**
+ * Parte (0–1) de `span` s que se ha andado a los `t`, cogiendo y soltando velocidad en `ramp` s. La velocidad sube y baja en
+ * curva, sin escalón ni al salir ni al llegar: los arranques secos son lo que más marea.
+ */
 function eased(t: number, span: number, ramp: number): number {
   if (t <= 0) return 0
   if (t >= span) return 1
   const r = Math.min(ramp, span / 2)
   const v = 1 / (span - r)
-  if (t < r) return (v * t * t) / (2 * r)
-  if (t > span - r) return 1 - (v * (span - t) * (span - t)) / (2 * r)
+  if (t < r) return v * r * gather(t / r)
+  if (t > span - r) return 1 - v * r * gather((span - t) / r)
   return v * (t - r / 2)
+}
+
+/** Lo andado (0–0,5 de lo que se andaría ya a toda velocidad) cuando va por la parte `u` del arranque. */
+function gather(u: number): number {
+  return u * u * u * (1 - u / 2)
 }
 
 /** s que se tarda en recorrer `px` a `v` px/s arrancando y frenando en `ramp` s. */
@@ -38,17 +46,11 @@ function spanOf(px: number, v: number, ramp: number): number {
   return px >= v * ramp ? ramp + px / v : 2 * Math.sqrt((px * ramp) / v)
 }
 
-/** Velocidad del vehículo en un tramo de `px`: en los muy largos va más ligero. */
-function drivePace(px: number): number {
-  const D = JOURNEY.drive
-  return Math.min(D.fast, D.pace + Math.max(0, px - D.from) / D.longer)
-}
-
 /** s de un tramo de `ground` px, a pie o en vehículo (para la previsión rápida). */
 export function wayTime(ground: number): number {
   const D = JOURNEY.drive
   if (ground <= D.from) return marchSeconds(ground)
-  return D.board + spanOf(ground, drivePace(ground), D.ramp) + D.settle
+  return D.board + spanOf(ground, D.pace, D.ramp) + D.settle
 }
 
 /** Salida a toda prisa: s que se tarda en salir con todos dentro, velocidad (px/s), y s en girar, en recoger a la gente y en coger velocidad. */
@@ -59,7 +61,7 @@ export interface LegRush {
   readonly pickup: number
   readonly ramp: number
 }
-const CALM: LegRush = { board: JOURNEY.drive.board, pace: 0, turn: JOURNEY.drive.turn, pickup: JOURNEY.drive.pickupSeconds, ramp: JOURNEY.drive.ramp }
+const CALM: LegRush = { board: JOURNEY.drive.board, pace: JOURNEY.drive.pace, turn: JOURNEY.drive.turn, pickup: JOURNEY.drive.pickupSeconds, ramp: JOURNEY.drive.ramp }
 
 /**
  * Un tramo del camino: a pie o en vehículo, hacia el este o de vuelta. A pie, el equipo echa a andar y el encuadre lo
@@ -132,7 +134,7 @@ export class Leg {
     this.ground = ground
     this.t = 0
     this.pickup = aboard ? 0 : dir > 0 ? Math.min(pickup, ground * 0.5) : pickup
-    this.pace = rush.pace > 0 ? rush.pace : drivePace(ground)
+    this.pace = rush.pace
     this.from = aboard ? D.settle : rush.board
     // Primero da la vuelta, si hace falta; hacia el oeste, además, la vista se adelanta y el vehículo arranca después.
     const turn = rush.turn * Math.abs((dir > 0 ? 0 : 1) - this.yaw)
@@ -275,7 +277,7 @@ export class Leg {
 function brake(t: number, span: number, ramp: number, v: number): number {
   const r = Math.min(ramp, span / 2)
   if (t <= 0) return 0
-  if (t < r) return (v * t * t) / r
+  if (t < r) return 2 * v * r * gather(t / r)
   if (t > span - r) return Infinity
   return v * t
 }

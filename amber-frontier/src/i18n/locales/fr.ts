@@ -4433,4 +4433,6 @@ export const fr: Dictionary = {
   "ui.win.closeText": "Tout est enregistré. Jeu fermé, l’histoire s’arrête ; seuls les œufs continuent d’incuber.",
   "ui.win.closeYes": "Fermer",
   "ui.win.stay": "Continuer à jouer",
+  "ui.set.stillCam": "Caméra fixe en chemin",
+  "ui.set.stillCamNote": "Si voir défiler le paysage te donne le tournis : l'équipe traverse l'écran en marchant et, arrivée au bord, la scène change en fondu. Rien ne glisse.",
 }

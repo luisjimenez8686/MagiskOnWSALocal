@@ -1,4 +1,4 @@
-import { PARK_CAM, PARK_MAP, SUMMIT } from '../config'
+import { PARK_CAM, PARK_MAP, STILL_CAMERA, SUMMIT } from '../config'
 import { AMPHIBIOUS, isRivalCarnivore, PALEO, SPECIES, SPECIES_IDS, type SpeciesId } from '../speciesCatalog'
 import { HABITAT_IDS, preferredHabitat } from './Habitat'
 import { mateIn, sharedWidth, type MeadowPair } from './Meadow'
@@ -183,9 +183,12 @@ export function buildMap(s: MapSpec): Plot[] {
 /**
  * Cámara del Parque: pasea muy despacio hacia la derecha, se detiene un rato delante de cada recinto y, al
  * llegar al final, vuelve a la entrada con un fundido. Obedece en cualquier momento: se para, se lleva a mano,
- * salta a un parque o va a una especie.
+ * salta a un parque o va a una especie. Con la cámara quieta (`still`) no se desliza sola: se queda en cada sitio y pasa al
+ * siguiente con un fundido (`jumps`).
  */
 export class ParkCamera {
+  still = false
+  jumps = 0
   /** Borde izquierdo de la vista, en px del parque. */
   x = 0
   /** Fundido tras un salto largo (1 → 0). */
@@ -229,6 +232,10 @@ export class ParkCamera {
       this.t = 1
       return
     }
+    if (this.still) {
+      this.cut(goal)
+      return
+    }
     if (Math.abs(goal - this.x) > view * PARK_CAM.jump) {
       this.x = Math.min(end, Math.max(0, goal + (goal > this.x ? -1 : 1) * PARK_CAM.approach))
       this.fade = 1
@@ -237,6 +244,12 @@ export class ParkCamera {
     this.to = goal
     this.t = 0
     this.dur = Math.min(PARK_CAM.maxGlide, Math.max(PARK_CAM.minGlide, Math.abs(this.to - this.from) / PARK_CAM.speed))
+  }
+
+  private cut(x: number): void {
+    this.x = x
+    this.t = 1
+    this.jumps++
   }
 
   /** Lleva la cámara a un punto al instante (la barra que se arrastra). */
@@ -272,6 +285,17 @@ export class ParkCamera {
       return
     }
     this.speed = 0
+    if (this.still) {
+      if (this.t < 1) this.cut(this.to)
+      if (this.x > end) this.x = end
+      if (this.wait > 0) this.wait -= dt
+      if (!playing || end === 0 || this.wait > 0) return
+      // La parada siguiente o, si cae lejos, lo que haya por medio.
+      const on = Math.min(end, next(this.x), this.x + view * STILL_CAMERA.park.stride)
+      this.wait = STILL_CAMERA.park.stay
+      this.cut(this.x >= end ? 0 : Math.round(on))
+      return
+    }
     if (this.t < 1) {
       this.t = Math.min(1, this.t + dt / this.dur)
       const k = this.t * this.t * (3 - 2 * this.t)

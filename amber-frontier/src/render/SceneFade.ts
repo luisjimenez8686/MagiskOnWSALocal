@@ -18,6 +18,7 @@ export class SceneFade {
   private long = SCENE_FADE
   private jumps = 0
   private leaps = 0
+  private turns = 0
 
   /** Antes de borrar el lienzo: si la escena cambió, se queda con lo que aún se ve. */
   before(ctx: CanvasRenderingContext2D, w: GameWorld, dt: number, light: DayPhase, base = false, sea = false): void {
@@ -26,9 +27,13 @@ export class SceneFade {
     const s: string = base ? 'base' : sea ? 'sea' : w.mode === 'expedition' ? w.expedition.biome : w.visit.on ? 'visit' : w.settings.parkView
     // (L4·70) Saltar de isla en el Safari también funde.
     // Y también ir a mirar un sitio lejano de la isla en Expedición.
-    const cut = ((s === 'safari' || s === 'visit') && w.tour.jumps !== this.jumps) || (w.mode === 'expedition' && w.view.jumps !== this.leaps)
+    // Con la cámara quieta, además, cada cambio de encuadre: en la isla, la mina, el cielo y el Parque.
+    const leaps = w.view.jumps + w.mineVisit.view.jumps + w.skyVisit.view.jumps
+    const turns = w.park.camera.jumps
+    const cut = ((s === 'safari' || s === 'visit') && w.tour.jumps !== this.jumps) || (w.mode === 'expedition' ? leaps !== this.leaps : s === 'classic' && turns !== this.turns)
     this.jumps = w.tour.jumps
-    this.leaps = w.view.jumps
+    this.leaps = leaps
+    this.turns = turns
     const turn = light !== this.light && !(w.mode === 'expedition' && (w.mineVisit.below || w.skyVisit.above))
     this.light = light
     const same = s === this.scene && !cut

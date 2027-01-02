@@ -259,8 +259,9 @@ export interface CrewSpot {
 /** Lo que el equipo necesita saber de la escena. `GameWorld` lo rellena en cada tick: no se crea ninguno. */
 export interface CrewScene {
   kind: CrewScenery
-  /** Px que ha pasado el suelo en este tick. */
+  /** Px que ha pasado el suelo en este tick, y lo que le falta (o le sobra) por ir de píxel en píxel: quien está quieto va con él. */
   scroll: number
+  slack: number
   /** Px que le quedan por pasar en esta marcha: los sitios se eligen donde van a quedar. */
   ahead: number
   /** Puesto del primero de la formación y separación. */
@@ -327,7 +328,7 @@ export interface CrewScene {
 }
 
 export const crewScene = (): CrewScene => ({
-  kind: 'trail', scroll: 0, ahead: 0, front: 200, spacing: 42, count: 0, cub: 0, cx: 300, half: 40, post: -1, far: 700, look: -1, lookHalf: 0, lookId: -1, truck: 40, door: 40, away: false, width: 1280, big: false, stroll: false, flank: false, recall: false, warn: false, dodge: false, won: false, wet: false, wild: false, meet: false, covers: Array.from({ length: FIELD_STATIONS.wild.max }, () => -1e4), hush: false, still: false, rush: false, clear: 1e9, swoop: -1e4, deck: -1e4, deckOpen: false, seam: false, hurt: null, command: null,
+  kind: 'trail', scroll: 0, slack: 0, ahead: 0, front: 200, spacing: 42, count: 0, cub: 0, cx: 300, half: 40, post: -1, far: 700, look: -1, lookHalf: 0, lookId: -1, truck: 40, door: 40, away: false, width: 1280, big: false, stroll: false, flank: false, recall: false, warn: false, dodge: false, won: false, wet: false, wild: false, meet: false, covers: Array.from({ length: FIELD_STATIONS.wild.max }, () => -1e4), hush: false, still: false, rush: false, clear: 1e9, swoop: -1e4, deck: -1e4, deckOpen: false, seam: false, hurt: null, command: null,
   spots: Array.from({ length: MAX_SPOTS }, () => ({ kind: 'dig' as SpotKind, serial: -1, x: 0, rest: 0, half: 40, done: false })),
 })
 
@@ -671,7 +672,7 @@ export class CrewStage {
     const u = m.clock / HURT.down
     // Sale despedido y va frenando.
     const fly = u < 0.2 ? (1 - u / 0.2) * HURT.shove : 0
-    m.x = Math.max(-40, Math.min(s.width + 40, m.x + m.thrown * fly * dt - s.scroll))
+    m.x = Math.max(-40, Math.min(s.width + 40, m.x + m.thrown * fly * dt - s.scroll + s.slack))
     m.span = HURT.down
     this.show(m, 'fall', dt)
     if ((m.down -= dt) > 0) return
@@ -724,7 +725,7 @@ export class CrewStage {
     if (this.pivot(m, goal)) goal = 0
     const push = (s.rush ? CS.accelGuard : CS.accel) * dt
     m.speed += Math.max(-push, Math.min(push, goal - m.speed))
-    m.x += m.speed * dt - s.scroll
+    m.x += m.speed * dt - s.scroll + (m.speed === 0 ? s.slack : 0)
     m.walked += Math.abs(m.speed) * dt
     this.climb(m, s)
     if (!m.up) m.z += Math.max(-CS.depthSpeed * dt, Math.min(CS.depthSpeed * dt, CS.front - m.z))
@@ -1237,7 +1238,7 @@ export class CrewStage {
     }
     const push = (inRow && !hidden ? CS.accelGuard : CS.accel) * dt
     m.speed += Math.max(-push, Math.min(push, goal - m.speed))
-    let step = (m.speed - ground) * dt
+    let step = (m.speed - ground) * dt + (m.speed === 0 ? s.slack : 0)
     // Nunca se pasa de largo.
     const gain = onScreen ? step : step + s.scroll
     if (free && m.spin <= 0 && Math.abs(gain) > Math.abs(rel) && Math.sign(gain) === Math.sign(rel)) step = dx

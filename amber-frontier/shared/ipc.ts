@@ -465,7 +465,6 @@ export interface MainSettings {
   window: WindowPrefs
 }
 
-/** API que el preload expone en `window.amberFrontier`. */
 /** Un punto de la ventana (px de la página). */
 export interface CursorSpot {
   x: number
@@ -486,6 +485,7 @@ export function isWindowAction(v: unknown): v is WindowAction {
   return (WINDOW_ACTIONS as readonly unknown[]).includes(v)
 }
 
+/** API que el preload expone en `window.amberFrontier`. */
 export interface AmberFrontierApi {
   setInteractive(interactive: boolean): void
   /** El proceso principal mira de vez en cuando dónde está el ratón: null = fuera de la ventana. */

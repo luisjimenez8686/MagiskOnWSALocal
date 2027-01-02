@@ -115,7 +115,7 @@ export class ForkPrompt {
     const w = this.world
     const px = window.innerWidth / Math.max(1, w.width)
     const wide = this.root.getBoundingClientRect().width
-    const x = Math.max(MARGIN, Math.min(window.innerWidth - wide - MARGIN, (w.expedition.teamFrontX + 14) * px - wide))
+    const x = Math.max(MARGIN, Math.min(window.innerWidth - wide - MARGIN, (w.expedition.teamFrontX + 14 - w.view.px) * px - wide))
     this.root.style.left = `${x / w.settings.uiScale}px`
   }
 }

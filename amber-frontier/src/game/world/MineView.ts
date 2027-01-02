@@ -1,11 +1,12 @@
-import { MINE } from '../config'
+import { MINE, STILL_CAMERA } from '../config'
 
 const V = MINE.view
+const S = STILL_CAMERA.dock
 
 /**
  * La vista fuera de la superficie: en la mina y entre los pilares del cielo. `x` = borde izquierdo de lo que se ve, en px
  * de ese sitio. Sola, va detrás del trabajo con calma; con las flechas o arrastrando se aparta para mirar otro tramo y,
- * al rato de no tocarla, vuelve.
+ * al rato de no tocarla, vuelve. Con la cámara quieta (`still`) no se desliza: cambia de encuadre con un fundido (`jumps`).
  */
 export class MineView {
   x = 0
@@ -15,6 +16,8 @@ export class MineView {
   private lo = -(MINE.half + 1.5) * MINE.tile
   private hi = (MINE.half + 1.5) * MINE.tile
   away = false
+  still = false
+  jumps = 0
   drive: -1 | 0 | 1 = 0
   private speed = 0
   private to = 0
@@ -79,10 +82,40 @@ export class MineView {
     this.idle = 0
   }
 
-  update(dt: number, auto: number, width: number): void {
+  /** De viaje hasta la altura `to` en la jaula o el helicóptero, que van por `y`: ¿ya no se los ve y toca pasar al destino? */
+  left(y: number, to: number): boolean {
+    return (y - this.y) * Math.sign(to - this.y) > S.gone
+  }
+
+  /** Por dónde van al cambiar de encuadre: el tramo que nadie ve se salta y asoman enseguida por la orilla. */
+  enter(y: number, to: number): number {
+    return y < to ? Math.max(y, to - S.gone) : Math.min(y, to + S.gone)
+  }
+
+  /** Cambia de encuadre de una vez. */
+  cut(x: number, y: number): void {
+    this.x = x
+    this.y = y
+    this.speed = 0
+    this.jumps++
+  }
+
+  /** `band`: px que puede irse lo que se mira sin que la cámara quieta cambie de encuadre. */
+  update(dt: number, auto: number, width: number, band = width * S.band): void {
     const lo = this.lo
     // En una ventana más ancha que todo el sitio, el centro (x = 0) nunca se sale por la izquierda.
     const hi = Math.max(0, this.hi - width)
+    if (this.still && this.drive === 0) {
+      if (this.away && !this.gliding && (this.idle += dt) > V.idle) this.home()
+      const goal = this.away ? (this.gliding ? this.to : this.x) : auto
+      const asked = this.back || this.gliding
+      const d = Math.max(lo, Math.min(hi, goal)) - this.x
+      this.speed = 0
+      this.back = this.gliding = false
+      // Si se va yendo poco a poco hacia un lado, el encuadre nuevo le deja ya camino por delante.
+      if (Math.abs(d) > (asked ? 1 : band)) this.cut(Math.max(lo, Math.min(hi, goal + (asked || Math.abs(d) > band * 1.5 ? 0 : Math.sign(d) * band * S.lead))), this.y)
+      return
+    }
     let want: number
     if (!this.away) {
       const goal = Math.max(lo, Math.min(hi, auto))

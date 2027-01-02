@@ -1,4 +1,4 @@
-import { GROUND_Y, laneY, RELAY, RESIN, SKY, THERMAL, ZIPLINE } from '../config'
+import { GROUND_Y, laneY, RELAY, RESIN, SKY, STILL_CAMERA, THERMAL, ZIPLINE } from '../config'
 import type { SpecialistId } from '../SpecialistSystem'
 import type { SpeciesId } from '../speciesCatalog'
 import type { PlayableBiomeId } from './biomes'
@@ -123,7 +123,7 @@ export class SkyVisit implements SkySite {
   }
   /** ¿Se ha separado ya del suelo de la isla? */
   get above(): boolean {
-    return this.phase !== 'off' && this.view.y > 0
+    return this.phase !== 'off' && (this.view.y > 0 || (this.phase === 'ride' && this.heli.y > 0))
   }
   /** Px que ha bajado en la ventana lo que estaba a la altura del suelo de la isla. */
   get sink(): number {
@@ -656,6 +656,17 @@ export class SkyVisit implements SkySite {
 
   private follow(dt: number): void {
     const v = this.view
+    if (v.still && this.phase === 'ride') {
+      // Cámara quieta: el helicóptero se va por arriba y la vista pasa a donde llega.
+      const h = this.heli
+      const end = this.pad
+      if (!v.left(h.y, end.y)) return
+      h.y = v.enter(h.y, end.y)
+      // Ya viene frenando.
+      h.v = Math.sign(h.v) * Math.min(Math.abs(h.v), Math.sqrt(2 * H.accel * 0.8 * Math.abs(this.high - h.y)))
+      v.cut(end.y > 0 ? end.x - this.width * SKY.view.heli : -this.padX, end.y)
+      return
+    }
     if (this.phase === 'ride' || this.phase === 'board' || this.phase === 'out') {
       this.slip *= Math.max(0, 1 - dt * 0.9)
       if (Math.abs(this.slip) < 0.5) this.slip = 0
@@ -672,7 +683,7 @@ export class SkyVisit implements SkySite {
     const at = !q.on && this.phase === 'work' && (this.job === 'build' || this.job === 'glide') ? goal - this.dir * SKY.view.stand : goal
     const near = Math.max(at - reach, Math.min(at + reach, focus))
     const lead = this.crew.nearestTo(goal)
-    v.update(dt, (lead === null ? near : Math.max(lead - reach, Math.min(lead + reach, near))) - this.width * SKY.view.focus, this.width)
+    v.update(dt, (lead === null ? near : Math.max(lead - reach, Math.min(lead + reach, near))) - this.width * SKY.view.focus, this.width, Math.min(this.width * STILL_CAMERA.dock.band, Math.max(STILL_CAMERA.dock.air, this.width / 2 - STILL_CAMERA.dock.shore)))
     v.y = skyY(this.tier)
   }
 

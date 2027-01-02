@@ -1,4 +1,4 @@
-import { AMPHIBIAN, CREW_STAGE, SAFARI, SANCTUARY } from '../config'
+import { AMPHIBIAN, CREW_STAGE, SAFARI, SANCTUARY, STILL_CAMERA } from '../config'
 import { AMPHIBIOUS, SPECIES, type SpeciesId } from '../speciesCatalog'
 import { SPECIALIST_IDS, type SpecialistId } from '../SpecialistSystem'
 
@@ -128,6 +128,8 @@ export class SafariSystem {
   private panoShot = false
   /** (L4·70) Saltos hechos a mano: el dibujante funde la escena cada vez que cambia. */
   jumps = 0
+  /** Cámara quieta: el Rover cruza la pantalla y el encuadre cambia con un fundido. */
+  still = false
   /** Ha llegado a esta isla de un salto, no rodando. */
   jumped = false
   /** Especies con recinto en el recorrido (para saltar a la favorita). */
@@ -437,9 +439,28 @@ export class SafariSystem {
     if (this.phase === 'drive') this.wander(this.past, this.pastEnv, dt, false)
     else this.past.length = 0
     for (const d of this.dinos) if (d.happy > 0 && this.phase !== 'tasks') d.happy = Math.max(0, d.happy - dt)
+    if (this.still) {
+      this.frame()
+      return this.out
+    }
     const top = (SAFARI.panSpeed + (this.moving ? SAFARI.roverSpeed * this.speedMult : 0)) * dt
     this.camX += Math.max(-top, Math.min(top, (this.cameraTarget() - this.camX) * Math.min(1, dt * 1.8)))
     return this.out
+  }
+
+  /** Encuadre de la cámara quieta: solo cambia cuando el Rover llega al borde o lo que hay que ver queda a un lado. */
+  private frame(): void {
+    const S = STILL_CAMERA.rover
+    const goal = this.cameraTarget()
+    let to = this.camX
+    if (this.phase === 'drive' || this.phase === 'leave') {
+      // Aparece por la izquierda, con toda la pantalla por delante.
+      const at = this.roverX - this.camX
+      if (at > this.width * S.out || at < 0) to = this.roverX - S.inset
+    } else if (Math.abs(goal - this.camX) > this.width * S.band) to = goal
+    if (Math.abs(to - this.camX) < 1) return
+    this.camX = Math.round(to)
+    this.jumps++
   }
 
   private wander(list: readonly SafariDino[], env: IslandEnv, dt: number, busy: boolean): void {

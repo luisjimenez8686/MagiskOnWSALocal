@@ -22,7 +22,7 @@ import {
   readDiary, rename, sendLetters, SERVICE, type ServiceStat, type SquadLife, unreadPages, writeDiary,
 } from './crew/SquadLife'
 import { CELEBRATE, HOMECOMING, KEEPSAKE, PARK_CHOIR, MASTERY_HATCH, SERVICE_GOAL, SOFT_NIGHT } from './config'
-import { HERD_SCENE, NIGHT_FX, NIGHT_WATCH, SIDE_FORK, SKY, STALK, TRAVERSE, TRUST, WEATHER } from './config'
+import { HERD_SCENE, NIGHT_FX, NIGHT_WATCH, SIDE_FORK, SKY, SMALL_SCENE, STALK, STILL_CAMERA, TRAVERSE, TRUST, WEATHER } from './config'
 import { beginTraverse, currentLeg, endTraverse, rollLegs, wavesDone } from './world/Traverse'
 import { COMMAND, CREW_STAGE, ENGINEER, FIELD_PROPS, PETS, TURRET, VEHICLE_GAP } from './config'
 import { ResponseTeam } from './world/ResponseTeam'
@@ -122,7 +122,7 @@ import { AtlasSystem, mulberry, newAtlasState, SECTORS, SKETCH_PLATES, sectorCod
 import { DayNightSystem, type DayPhase } from './world/DayNightSystem'
 import { TerrainSystem, type TerrainOutcome, type TerrainSpot } from './world/TerrainSystem'
 import { harborKey, ISLAND_LENGTH, forkKey, islandOf, mineKey, mod, nearest, newSeed, padKey, ringOf } from './world/Island'
-import { IslandView } from './world/IslandView'
+import { IslandView, type Shot } from './world/IslandView'
 import { neighbours, supplyLines } from './world/SeaRoutes'
 import { isWonder, LANDMARKS_PER_BIOME, LandmarkTrail, sightKey, SKETCH_GIFT, type LandmarkSpot } from './world/Landmarks'
 import { linked, type VaultPrize } from './world/Depths'
@@ -293,6 +293,9 @@ export class GameWorld {
   readonly place: IslandPlace = { kind: 'ground', ref: -1, x: 0 }
   /** Lo que se está mirando de la isla: normalmente, al equipo. */
   readonly view = new IslandView()
+  private readonly shot: Shot = { left: 0, right: 0, lead: 0, ahead: 0, going: false }
+  /** Px que se ha deslizado el paisaje en la ventana en este paso. */
+  private slid = 0
   /** (F5·41) Guardarropa cosmético. */
   wardrobe: WardrobeState = newWardrobe()
   /** (L4·46 y 48) Pintura de los vehículos y emblema de la Reserva. */
@@ -788,7 +791,7 @@ export class GameWorld {
   }
 
   /** Mueve a cada especialista por la escena según lo que pasa. Fuera de la vista no se calcula: al volver, en su sitio. */
-  private stepCrew(dt: number, scroll: number): void {
+  private stepCrew(dt: number, scroll: number, shown: number): void {
     if (this.mode !== 'expedition' || this.hidden) {
       this.crewBiome = null
       this.expedition.boarding = this.expedition.strays = this.expedition.exposed = false
@@ -828,6 +831,7 @@ export class GameWorld {
       s.look = h ? Math.max(1, nearest(h.x, ex.pos) - ex.distance) : this.width
     }
     s.scroll = scroll
+    s.slack = scroll - shown
     // Cada vez que se cuela, el equipo cede unos pasos.
     s.front = ex.teamFrontX - (k.facing ? ATTACK.run.yield * k.fight.slips : 0)
     s.spacing = this.teamSpacing
@@ -1033,7 +1037,62 @@ export class GameWorld {
 
   /** Y dónde está ahora: en los tramos largos se adelanta, va y viene. */
   get vehicleX(): number {
-    return this.vehicleHome + Math.round(this.expedition.leg.shift)
+    const { leg, spare } = this.expedition
+    // Mientras suben o bajan está aparcado, clavado al suelo; en marcha, a la cámara.
+    return this.vehicleHome + Math.round(leg.shift + (leg.on && leg.ride && !leg.rolling ? spare : 0))
+  }
+
+  /** ¿Cámara quieta? Mientras nadie lo toque, va con «reducir el movimiento». */
+  get stillCamera(): boolean {
+    return this.settings.stillCamera ?? this.still
+  }
+
+  /** Lo que tiene que caber en la pantalla mientras se avanza: el equipo, el vehículo si van en él y el animal al que acompañan. */
+  private frameTeam(): Shot {
+    const s = this.shot
+    const ex = this.expedition
+    const { leg, event } = ex
+    // En una ventana pequeña no cabe el grupo entero con sitio por delante: entran y salen por los lados.
+    const small = this.width < SMALL_SCENE
+    let left = Infinity
+    let right = -Infinity
+    let sum = 0
+    let n = 0
+    for (const m of this.cast.members) if (!m.aboard) {
+      left = Math.min(left, m.x)
+      right = Math.max(right, m.x)
+      sum += m.x
+      n++
+    }
+    const nose = this.vehicleX - VEHICLE_GAP
+    const long = FIELD_PROPS.jeep.w
+    if (n === 0) {
+      // Todos en el vehículo. En una ventana pequeña basta con que se vea media carrocería.
+      const east = !leg.on || leg.dir > 0
+      left = small ? nose - (east ? long * 0.5 : long * 0.3) : nose - long
+      right = small ? nose - (east ? long * 0.7 : long * 0.5) : nose
+      s.lead = nose
+      // Huyendo, también quien los persigue, si no se ha quedado muy atrás.
+      if (!small && ex.stalk.chased) left = Math.min(left, Math.max(left - STILL_CAMERA.room, event.x - halfOf(event.species)))
+    } else {
+      s.lead = right
+      const mid = sum / n
+      const half = TEAM_LAYOUT.hitWidth / 2
+      left = small ? mid - half : left - half
+      right = small ? mid + half : right + half
+      // El vehículo que viene a buscarlos, o del que bajan.
+      if (!small && leg.on && leg.ride) {
+        left = Math.min(left, nose - long)
+        right = Math.max(right, nose)
+      }
+    }
+    const herd = ex.stalk.on ? 0 : ex.herdAhead
+    if (herd > 0) right = Math.max(right, event.x + (small ? 0 : halfOf(event.species)))
+    s.left = left
+    s.right = right
+    s.ahead = herd > 0 ? herd : leg.on ? leg.left : ex.groundAhead
+    s.going = herd > 0 || leg.on || ex.exploring || s.ahead > 0
+    return s
   }
 
   /** La mascota viaja con ellos: sube cuando el vehículo pasa a buscarla y baja donde se para. */
@@ -1426,8 +1485,14 @@ export class GameWorld {
     // El reloj del nivel se para mientras dura una incursión.
     if (!this.expedition.raid) this.levelTime += dt
     const ex = this.expedition
-    if (this.mode !== 'expedition' || ex.raid !== null) this.view.reset()
-    else this.view.update(dt, ex.distance, ex.width)
+    const gaze = this.view.px
+    const calm = this.stillCamera
+    this.view.still = this.mineVisit.view.still = this.skyVisit.view.still = this.park.camera.still = this.safari.still = this.visit.safari.still = calm
+    if (this.mode !== 'expedition' || (ex.raid !== null && (!calm || this.view.away))) this.view.reset()
+    else this.view.update(dt, ex.distance, ex.width, this.frameTeam())
+    // Lo que se ha deslizado de verdad lo que se ve; un cambio de encuadre no es un deslizamiento.
+    const slid = scrolled + this.view.px - gaze
+    this.slid = Math.abs(slid) > this.width * 0.2 ? 0 : slid
     if (this.mode === 'expedition' && ex.raid === null) this.terrain.update(dt, ex.island, ex.distance, this.view.off, ex.width, ex.teamFrontX, this.weather.raining || (this.weather.enabled && this.weather.kind === 'storm'))
     if (ex.raid === null) this.meetLandmark(this.trail.update(ex.island, ex.distance, this.view.off, ex.width, ex.teamFrontX))
     if (this.mode === 'expedition' && scrolled !== 0) {
@@ -1442,7 +1507,7 @@ export class GameWorld {
     this.stepSky(dt)
     this.stepFork(dt)
     if (this.levelGoal !== null) this.stepLevels(dt)
-    this.stepCrew(dt, scrolled)
+    this.stepCrew(dt, ex.flow, scrolled)
     this.stepCommand(dt)
 
     const ps = this.parkStep
@@ -1509,7 +1574,7 @@ export class GameWorld {
     if (this.weather.update(dt, this.weatherOptions(), this.eclipseChance)) this.onWeatherChange()
     this.dayNight.update(dt)
     this.particles.update(dt)
-    if (!this.lowPower) this.ambient.update(dt, this.mode === 'expedition' ? scrolled : 0)
+    if (!this.lowPower) this.ambient.update(dt, this.mode === 'expedition' ? this.slid : 0)
     this.drip(dt)
     if (this.spill.busy) this.spill.step(dt, this.mode === 'expedition' ? scrolled : 0, isSea(this.expedition.biome))
     if (this.rammed < 99) this.rammed += dt
@@ -8063,11 +8128,9 @@ export class GameWorld {
     if (this.mode === 'expedition') {
       if (this.mineVisit.below) return this.mineTarget(x, y)
       if (this.skyVisit.above) return this.skyTarget(x, y)
-      if (this.view.away) {
-        // La vista está en otro tramo: lo que cae lejos del equipo no se alcanza con la mano, se manda al equipo.
-        x += this.view.px
-        if (x < 0 || x > this.width) return this.placeAt(x, y) ? 'place' : null
-      }
+      x += this.view.px
+      // La vista está en otro tramo: lo que cae lejos del equipo no se alcanza con la mano, se manda al equipo.
+      if (this.view.away && (x < 0 || x > this.width)) return this.placeAt(x, y) ? 'place' : null
       // «El Acecho»: solo se puede tocar algo desde el puesto (la orden de quedarse quietos, o una foto a escondidas).
       const stalk = this.expedition.stalk
       if (this.expedition.fled > 0) return null
