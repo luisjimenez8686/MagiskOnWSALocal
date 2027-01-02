@@ -10786,6 +10786,9 @@ if (section('Botones que responden siempre y botones de ventana')) {
   check('todo recibe el clic', /setAttribute\('data-interactive'/.test(bar) && /setAttribute\('data-interactive'/.test(src('src/ui/dom.ts')))
   const css = src('src/ui/ui.css')
   check('en la ventana pequeña son un solo botón y en la cinta mínima van en la suya', /html\.snug \.win-bar > :not\(\.win-size\) \{ display: none; \}/.test(css) && /html\.mini \.win-bar \{ display: none; \}/.test(css) && /miniBar = new MiniBar\(.*winBar\.minimize\(\).*winBar\.askClose\(\)/.test(src('src/main.ts')))
+  // La regla general de los botones va después en la hoja: las suyas tienen que ser más concretas, o los nombres largos se salen.
+  check('sus estilos mandan sobre los de un botón cualquiera', /\.tb-btn\.win-option \{[^}]*white-space: normal/.test(css) && /\.tb-btn\.win-btn \{[^}]*padding: 0/.test(css) && !/^\.win-(?:option|btn) \{/m.test(css))
+  check('el menú cabe en la ventana más estrecha', /\.win-pop \{[^}]*max-width: calc\(\(100vw - 16px\)/.test(css))
   check('las barras de la derecha les dejan sitio', /--win-w: 74px/.test(css) && /html\.snug[^{]*\{ --win-w: 28px/.test(css) && /\.park-nav[^{]*\{[^}]*right: calc\(8px \+ var\(--win-w\)\)/.test(css))
   const keys = ['min', 'minTip', 'size', 'close', 'heights', 'places', 'more', 'closeAsk', 'closeText', 'closeYes', 'stay']
   check('sus textos están en los cinco idiomas', m.LOCALES.every((l) => { const s = src(`src/i18n/locales/${l}.ts`); return keys.every((k) => s.includes(`"ui.win.${k}"`)) }))

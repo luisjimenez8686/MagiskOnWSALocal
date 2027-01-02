@@ -493,12 +493,11 @@ html.snug, html:has(.win-bar.web) { --win-w: 28px; }
   position: fixed; right: 8px; bottom: calc((var(--strip, 140px) - 26px) / var(--ui-scale, 1)); zoom: var(--ui-scale, 1);
   display: flex; gap: 2px; align-items: center; color: var(--ink);
 }
-.win-btn { position: relative; justify-content: center; width: 22px; height: 22px; box-sizing: border-box; padding: 0; color: var(--ink); background: var(--hud-bg); border-color: var(--line); }
+.tb-btn.win-btn { position: relative; justify-content: center; width: 22px; height: 22px; box-sizing: border-box; padding: 0; }
 .win-btn::after { content: ''; position: absolute; inset: -6px -1px -5px; }
 .win-btn:last-child::after { right: -8px; }
 .win-glyph { width: 9px; height: 9px; fill: currentColor; shape-rendering: crispEdges; flex: none; }
 .win-btn .win-glyph { width: 11px; height: 11px; }
-.win-btn.active { color: var(--slate); }
 .tb-btn.win-close:hover { color: #fff; background: #c42b1c; border-color: #e81123; }
 .win-bar.web > :not(.win-size), html.snug .win-bar > :not(.win-size) { display: none; }
 html.edge-top .win-bar { bottom: auto; top: 0; }
@@ -506,7 +505,7 @@ html.photo .win-bar, html.photo .win-pop, html.mini .win-bar { display: none; }
 html.meeting .win-bar { opacity: 0.4; transition: opacity 0.2s ease; }
 html.meeting .win-bar:hover { opacity: 1; }
 .win-pop {
-  position: fixed; right: 8px; bottom: calc((var(--strip, 140px) + 4px) / var(--ui-scale, 1)); z-index: 12; zoom: var(--ui-scale, 1); box-sizing: border-box; width: 268px;
+  position: fixed; right: 8px; bottom: calc((var(--strip, 140px) + 4px) / var(--ui-scale, 1)); z-index: 12; zoom: var(--ui-scale, 1); box-sizing: border-box; width: 352px; max-width: calc((100vw - 16px) / var(--ui-scale, 1));
   display: flex; flex-direction: column; gap: 5px; padding: 7px; font: 11px var(--font); color: var(--ink);
   background: var(--slate); border: 1px solid var(--amber); border-radius: 4px; box-shadow: 0 2px 0 rgba(0, 0, 0, 0.35);
 }
@@ -517,8 +516,8 @@ html.edge-top .win-pop { bottom: auto; top: calc((var(--strip, 140px) + 4px) / v
 .win-title { font-weight: bold; color: var(--amber); }
 .win-text { line-height: 1.35; color: var(--ink); }
 .win-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 3px; }
-.win-option { flex-direction: column; gap: 2px; min-width: 0; padding: 4px 2px 3px; white-space: normal; text-align: center; font-size: 10px; line-height: 1.1; color: var(--ink); border-color: var(--line); }
-.win-option.active, .win-option.active:hover { color: var(--slate); background: var(--amber); border-color: var(--amber); }
+.tb-btn.win-option { flex-direction: column; justify-content: flex-start; gap: 2px; min-width: 0; padding: 3px 2px 2px; white-space: normal; text-align: center; font-size: 10px; line-height: 1.1; color: var(--ink); border-color: var(--line); }
+.tb-btn.win-option.active, .tb-btn.win-option.active:hover { color: var(--slate); background: var(--amber); border-color: var(--amber); }
 .win-px { font-size: 9px; opacity: 0.75; }
 .win-foot { display: flex; flex-wrap: wrap; gap: 4px; }
 html:not(.snug) .win-only-snug { display: none; }
@@ -526,7 +525,7 @@ html:not(.snug) .win-only-snug { display: none; }
 .win-monitor { position: relative; display: block; width: 30px; box-sizing: border-box; background: var(--inset); border: 1px solid var(--line-strong); border-radius: 2px; overflow: hidden; }
 .win-monitor > b { position: absolute; bottom: 0; left: 0; width: 100%; background: var(--amber); }
 .win-monitor.top > b { bottom: auto; top: 0; }
-.win-option.active .win-monitor { border-color: var(--slate); }
+.tb-btn.win-option.active .win-monitor { border-color: var(--slate); }
 .win-monitor.at-left > b, .win-monitor.at-right > b, .win-monitor.at-center > b { width: 50%; }
 .win-monitor.at-center > b { left: 25%; }
 .win-monitor.at-right > b { left: 50%; }
