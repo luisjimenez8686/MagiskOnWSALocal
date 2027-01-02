@@ -23,7 +23,10 @@ Nombre provisional: nunca usar la marca «Jurassic».
 - 30 FPS, `MAX_DT = 0.1`, tick de 1 Hz oculto, partículas 60 + 15, textos flotantes 24,
   sacudida solo con `ctx.translate()`.
 - Ventana = franja (96, 140, 175 o 210 px; de serie, 175) + 280 × escala de la interfaz. La escena lógica mide siempre 140 px de alto; el lienzo guarda 1 o 2 píxeles enteros por cada uno (`src/render/screen.ts`: usar `viewWidth(ctx)` y `toScreen(ctx)`, nunca `ctx.canvas.width` ni `setTransform` a mano), panel máx. 360x270 con scroll, `data-interactive` en toda UI.
-- Modo Esquina (`cornerLeft`/`cornerRight` en `shared/ipc.ts`, `overlayBounds`): ventana de 376 a 720 px de ancho. Todo lo que se añada al HUD, a las barras o a la escena tiene que caber también a 376 px (`html.snug`, `SMALL_SCENE`); la franja completa no cambia.
+- Modo Esquina (`cornerLeft`/`cornerRight` en `shared/ipc.ts`, `overlayBounds`): ventana de 376 a 720 px de ancho. Todo lo que se añada al HUD, a las barras o a la escena tiene que caber también a 376 px (`html.snug`, `SMALL_SCENE` en `config.ts`); la franja completa no cambia.
+- Movimiento que no marea: el suelo avanza en píxeles enteros (`ExpeditionSystem.travel`). Lo que está clavado al suelo se coloca contando `spare`; para medir velocidades se usa `flow`, nunca la diferencia de `distance`. Las velocidades del suelo son múltiplos de 15 px/s y arrancan y frenan con suavidad.
+- Cámara quieta (`STILL_CAMERA`, `GameWorld.stillCamera`): entre dos cortes el paisaje no se mueve ni un píxel, siempre se ve a alguien del equipo y cada corte suma 1 a `jumps`, que `SceneFade` funde. Los rótulos del suelo pasan por `inRow`/`besideKeys` de `render/groundRow.ts` (`lookFrom` les dice cuánto está corrida la vista).
+- Clics: quien decide si la ventana recibe el ratón es `ClickThroughController`. Cualquier control nuevo lleva `data-interactive`. `CursorWatch` mira solo la posición de la flecha sobre la propia ventana: ni se guarda ni sale de ella.
 - `uiohook-napi`: solo pulsos genéricos; jamás qué tecla.
 - «Tomar el mando» (`game/Command.ts`, `ui/commandBar.ts`) es opcional: automático de serie, mismos premios de las dos maneras, y las
   teclas solo llegan tras pulsar su botón (foco de la ventana, eventos del DOM); se suelta con Esc, al cambiar de programa o tras 20 s.

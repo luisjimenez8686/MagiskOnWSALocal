@@ -2600,10 +2600,10 @@ export const JOURNEY = {
   /** Lo que aparece ya a la vista (pantallas anchas) sale de la bruma en estos s. */
   mist: 2.4,
   /**
-   * Con más camino, cada tarea del campo pide menos trabajo y desgasta en proporción: los hallazgos por hora son los de
-   * siempre. El Hito Apex no cambia.
+   * Con más camino, y andado sin prisa, cada tarea del campo pide menos trabajo y desgasta en proporción: el primer dinosaurio
+   * llega pronto y los hallazgos por hora son casi los de siempre. El Hito Apex no cambia.
    */
-  work: 0.66,
+  work: 0.58,
   /** Parte del camino que cuenta como terreno cartografiado (Atlas y retos del día): se anda más del doble que antes. */
   mapShare: 0.33,
 } as const

@@ -1383,7 +1383,8 @@ export class CrewStage {
         m.walked += j.roam * dt
       }
     }
-    this.show(m, j.move, dt)
+    // Quien iba de marcha y se para, se queda de pie: nunca a media zancada.
+    this.show(m, j.move === 'hike' ? 'idle' : j.move, dt)
     if ((m.left -= dt) > 0) return
     if (!busy) m.lag = this.rng() * CS.lag
     this.next(m, slot, s)

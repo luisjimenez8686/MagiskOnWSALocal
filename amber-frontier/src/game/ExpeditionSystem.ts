@@ -1605,7 +1605,6 @@ export class ExpeditionSystem {
       this.hasEvent = true
     }
     const e = this.event
-    const stopX = this.stopXOf(e)
     this.moving = false
     if (!e.active) {
       // El equipo camina y el suelo pasa bajo sus pies; el resto del acercamiento lo anda el animal por su cuenta.
@@ -1615,6 +1614,7 @@ export class ExpeditionSystem {
       if (this.marching) {
         this.advance(leg.step(dt * (1 + this.speedBonus), this.boarding))
         u = leg.done ? 1 : leg.u
+        const stopX = this.stopXOf(e)
         e.x = u >= 1 ? stopX : stopX + leg.dir * leg.left + (this.approach - this.ground) * (1 - this.strideAt(u))
         this.approachU = u
         if (u >= 1) leg.stop()
@@ -1623,6 +1623,7 @@ export class ExpeditionSystem {
         u = this.approachU = Math.min(1, from + (dt * (1 + this.speedBonus)) / this.approachTime)
         const left = 1 - glide(u)
         this.travel(this.ground * (1 - glide(from) - left))
+        const stopX = this.stopXOf(e)
         e.x = u >= 1 ? stopX : stopX + this.ground * left + (this.approach - this.ground) * (1 - glide(u))
       }
       if (!this.marching || this.ground < DUG_CLEAR) for (const d of this.dug) if (d.active && d.leaving && (d.fade -= dt / FIELD_STATIONS.dugFade) <= 0) d.active = false
@@ -1683,7 +1684,7 @@ export class ExpeditionSystem {
       c.x = e.x - c.gap
     } else if (k.phase === 'trail' || k.quiet) {
       c.gap = this.watchGap(e.species)
-      c.x = this.teamFrontX + k.left
+      c.x = this.teamFrontX + this.spare + k.left
     }
   }
 
@@ -3443,7 +3444,7 @@ export class ExpeditionSystem {
     const own = a.on && !a.stale && a.stage === stage
     const hunt = this.stalk.on
     const planted = e.site || e.station === 'rescue' || hunt
-    let way = own ? a.x - stopX : place - this.pos
+    let way = own ? a.x - stopX : place - this.pos - this.spare
     if (hunt) {
       // Los últimos metros se hacen a pie, tras el rastro. El animal ya está allí y no se mueve.
       const room = this.hideEnd(e.species) - this.pos
@@ -3492,11 +3493,13 @@ export class ExpeditionSystem {
     return Math.max(0, Math.floor((this.width - FIELD_STATIONS.siteMargin - this.teamFrontX - FIELD_STATIONS.digGap) / (FIELD_STATIONS.siteGap * this.gapScale)))
   }
 
+  /** Dónde queda en pantalla lo de esta estación cuando el equipo para ante ello. Con `spare`, queda clavado al suelo que se ve. */
   private stopXOf(e: TrailEvent): number {
-    if (e.site) return this.teamFrontX + (e.boss ? FIELD_STATIONS.colossalGap : FIELD_STATIONS.digGap + this.siteSlot * FIELD_STATIONS.siteGap * this.gapScale)
+    const front = this.teamFrontX + this.spare
+    if (e.site) return front + (e.boss ? FIELD_STATIONS.colossalGap : FIELD_STATIONS.digGap + this.siteSlot * FIELD_STATIONS.siteGap * this.gapScale)
     // A un depredador se le observa de lejos; mientras se sigue su rastro, más lejos aún.
-    if (this.stalk.on) return this.teamFrontX + this.watchGap(e.species) + this.stalk.left
-    const x = this.teamFrontX + this.wildGap + STOP_GAP[SPECIES[e.species].size] * (e.boss ? 1.2 : e.elite ? 1.1 : 1)
+    if (this.stalk.on) return front + this.watchGap(e.species) + this.stalk.left
+    const x = front + this.wildGap + STOP_GAP[SPECIES[e.species].size] * (e.boss ? 1.2 : e.elite ? 1.1 : 1)
     return x - (this.state.eventsDone === 0 ? this.scene.shift : 0)
   }
 

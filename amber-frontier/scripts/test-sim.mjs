@@ -1984,7 +1984,8 @@ if (section('Escenas entre dinosaurios: topes, cobijo bajo la lluvia, comedero y
     let uneven = 0
     let hits = 0
     let last = -1
-    play(w, 400, (ws) => {
+    // Pasa cada tantos minutos: se espera a ver al menos uno entero.
+    for (let k = 0; k < 6 && (k === 0 || hits < ETHOLOGY.butts); k++) play(w, 400, (ws) => {
       const duel = ws.filter((k) => k.act === 'butt' && k.pose === 'roar')
       if (duel.length === 0) return
       if (duel.length !== 2 || duel[0].dir === duel[1].dir || Math.abs(duel[0].timer - duel[1].timer) > 0.01) uneven++
@@ -2808,7 +2809,7 @@ if (section('Viaje: el equipo anda de verdad y la guarida espera al final')) {
       const e = x.event
       const key = e.site && x.hasEvent && x.state.stage === was.stage && !x.exploring ? `${s}|${x.state.eventsDone}` : null
       age = key !== null && key === was.site ? age + 1 : 0
-      if (age > 3 && Math.abs(was.sx - step - e.x) > 0.6) jump++
+      if (age > 3 && Math.abs(was.sx - step - e.x) > 1e-3) jump++
       if (x.state.stage < was.stage) runs++
       // Salvo huyendo de un cazador: entonces se da media vuelta a propósito.
       else if (x.toLair > was.left + 1 && x.lair === was.lair && x.stalk.phase !== 'flee') back++
@@ -3123,7 +3124,7 @@ if (section('Isla continua: el mundo sale de la semilla y cada cosa tiene su sit
     run(w, 14)
     const mid = x.pos
     w.cancelOrder()
-    check('un encargo se puede dejar a medias', run(w, 60, () => !x.leg.on && x.event.active) && !x.trip.on && x.pos >= mid - 5)
+    check('un encargo se puede dejar a medias', run(w, 90, () => !x.leg.on && x.event.active) && !x.trip.on && x.pos >= mid - 5)
     x.event.fever = true
     check('en plena Fiebre de Ámbar no se aceptan encargos', !x.canOrder && !x.visit('harbor', 0) && !x.goToLair(0))
   }
@@ -6829,7 +6830,7 @@ if (section('Lista 5 · 23. Rescates dobles: madre y cría')) {
     w.resize(width)
     if (hidden) w.hidden = true
     // (Un equipo a la altura de la isla: aquí se prueba el rescate, no si llega con vida.)
-    for (const id of m.SPECIALIST_IDS) w.team.member(id).level = biome === 'twilight_deep' ? 45 : 12
+    for (const id of m.SPECIALIST_IDS) w.team.member(id).level = biome === 'twilight_deep' || biome === 'primordial_canopy' ? 45 : 12
     const x = w.expedition, r = { w, id: null, seen: false, freed: 0, safe: 0, met: 0, calf: 0, jump: 0, lost: 0, helped: false, time: 0, dna: 0, boost: 0, soothed: 0, left: null, gone: false, end: false, before: 0 }
     x.rollPair = (st) => pair && m.stationOfStage(st) === 'rescue'
     x.state.stage = 4
@@ -7771,8 +7772,8 @@ if (section('Lista 5 · 35. Líder natural de la manada')) {
   let led = 0
   const y = herd('maiasaura', { seed: 78 })
   let before = false
-  for (let i = 0; i < 20 * 900; i++) { y.update(0.05); const on = y.park.walkers.some((k) => k.act === 'lead'); if (on && !before) led++; before = on }
-  check('pasa solo, de vez en cuando', led >= 2 && led <= 40, `${led} en 15 min`)
+  for (let i = 0; i < 20 * 1800; i++) { y.update(0.05); const on = y.park.walkers.some((k) => k.act === 'lead'); if (on && !before) led++; before = on }
+  check('pasa solo, de vez en cuando', led >= 2 && led <= 80, `${led} en 30 min`)
   check('y con menos de tres, nunca', !herd('maiasaura', { n: 2 }).park.social.march('maiasaura') && SOCIAL_LIFE.lead < 1)
 }
 
@@ -10316,14 +10317,15 @@ if (section('Modo manual: «Tomar el mando» (opcional)')) {
       check('una foto a mano da exactamente lo que un clic', a[0] === b[0] && a[1] === b[1] && a[0] > 0, `${a} / ${b}`)
     }
     { // Ante una carga: E planta cara, atrás huye, y quien venía andando no decide sin querer.
-      const meet = (keys) => {
-        const w = field5(82, 'ash_peaks'), ex = w.expedition, k = ex.stalk
+      const meet = (keys, seed = 82) => {
+        const w = field5(seed, 'ash_peaks'), ex = w.expedition, k = ex.stalk
         for (const x of Object.values(w.team.state.members)) x.level = 30
         w.settings.onAttack = 'stand'
         ex.orderStalk('allosaurus')
         until5(w, 400, () => k.phase === 'watch', () => { if (!w.command.on && w.commandPlace === 'safari') w.takeCommand(); if (w.command.on) set(w, { right: true }) })
         set(w, { left: true })
-        until5(w, 60, () => k.phase === 'face', () => { k.alarm = 1; if (k.mood !== 'feed') k.moodT = 99 })
+        // No siempre carga: a veces se deja estudiar. Entonces, con otra semilla.
+        if (!until5(w, 60, () => k.phase === 'face', () => { k.alarm = 1; if (k.mood !== 'feed') k.moodT = 99 }) && seed < 90) return meet(keys, seed + 1)
         const t0 = w.now
         until5(w, C.think + 0.2)
         const early = k.phase
@@ -10434,12 +10436,14 @@ if (section('Movimiento tranquilo: pasos enteros, arranques suaves y cámara qui
     let uneven = 0
     let pulled = 0
     let moves = 0
+    let frozen = 0
     let top = 0
     let flow = 0
     let prev = -1
     go(w, 900, () => {
       const step = x.distance - was
       was = x.distance
+      for (const p of w.cast.members) if (!p.aboard && p.spin <= 0 && (p.move === 'hike' || p.move === 'limp') && Math.abs(p.speed) < m.CREW_STAGE.still) frozen++
       if (Math.abs(step) > 40) { flow = 0; prev = -1; return }
       if (!Number.isInteger(x.distance) || !Number.isInteger(step)) broken++
       const v = Math.abs(x.flow) * 30
@@ -10453,6 +10457,7 @@ if (section('Movimiento tranquilo: pasos enteros, arranques suaves y cámara qui
     })
     check('el suelo avanza en píxeles enteros: nada tiembla sobre él', broken === 0 && moves > 3000, `${broken} de ${moves}`)
     check('a paso constante todos los pasos son iguales', uneven === 0, `${uneven}`)
+    check('quien se para no se queda a media zancada', frozen === 0, `${frozen}`)
     check('ningún tirón', pulled <= moves * 0.002, `${pulled} de ${moves}`)
     check('nunca se pasa de la huida', top <= STALK.flee.pace * 1.03, `${top.toFixed(1)} px/s`)
   }
