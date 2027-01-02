@@ -3032,15 +3032,15 @@ export const ISLAND_VIEW = {
 } as const
 
 /**
- * «Cámara quieta»: nada de lo que se ve se desliza al avanzar. `margin`: px que se dejan a cada lado; `room`: los que tiene que
+ * «Cámara quieta»: nada de lo que se ve se desliza al avanzar. `margin`: px que se dejan a cada lado; `room`: los que tienen que
  * quedar por delante tras cambiar de encuadre (como mucho `roomShare` del ancho); `inset`: desde qué parte del ancho se arrima el
- * grupo al borde del que viene; `spare`: px que no merecen otro cambio; `lead`:
- * px desde la orilla a los que se ve, como poco, a quien va delante; `settle`: s parados hasta volver al encuadre de siempre;
- * `leap`: px de golpe que ya no son andar. `dock`: lo mismo en la mina y el cielo: parte del ancho que se puede ir lo que se mira
- * sin cambiar de encuadre (en el cielo, `air` px o más, mientras quede a `shore` px de la orilla) y cuánto de eso se le deja por delante; y a cuántos px ya no se ve ni a la
- * jaula ni al helicóptero. `park`: parte del
- * ancho que salta el paseo del Parque y s que se queda en cada sitio. `rover`: px
- * a los que aparece el Rover por la izquierda, parte del ancho que cruza y la que puede irse lo que se mira en una isla.
+ * grupo al borde del que viene; `spare`: px que no merecen otro cambio; `stay`: px que se andan, como poco, entre un cambio y el
+ * siguiente; `lead`: px desde la orilla a los que se ve, como poco, a quien va delante; `settle`: s parados hasta volver al
+ * encuadre de siempre; `leap`: px de golpe que ya no son andar. `dock`: lo mismo en la mina y el cielo: parte del ancho que se
+ * puede ir lo que se mira sin cambiar de encuadre (en el cielo, `air` px o más, mientras quede a `shore` px de la orilla), cuánto
+ * de eso se le deja por delante y a cuántos px ya no se ve ni a la jaula ni al helicóptero. `park`: parte del ancho que salta el
+ * paseo del Parque y s que se queda en cada sitio. `rover`: px a los que aparece el Rover por la izquierda, parte del ancho que
+ * cruza y la que puede irse lo que se mira en una isla.
  */
 export const STILL_CAMERA = {
   margin: 20,
@@ -3048,6 +3048,7 @@ export const STILL_CAMERA = {
   roomShare: 0.3,
   inset: 0.12,
   spare: 30,
+  stay: 64,
   lead: 60,
   settle: 0.3,
   leap: 60,

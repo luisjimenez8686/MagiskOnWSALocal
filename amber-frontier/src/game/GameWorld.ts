@@ -293,7 +293,7 @@ export class GameWorld {
   readonly place: IslandPlace = { kind: 'ground', ref: -1, x: 0 }
   /** Lo que se está mirando de la isla: normalmente, al equipo. */
   readonly view = new IslandView()
-  private readonly shot: Shot = { left: 0, right: 0, lead: 0, ahead: 0, going: false }
+  private readonly shot: Shot = { left: 0, right: 0, lead: 0, first: 0, ahead: 0, going: false }
   /** Px que se ha deslizado el paisaje en la ventana en este paso. */
   private slid = 0
   /** (F5·41) Guardarropa cosmético. */
@@ -1072,10 +1072,12 @@ export class GameWorld {
       left = small ? nose - (east ? long * 0.5 : long * 0.3) : nose - long
       right = small ? nose - (east ? long * 0.7 : long * 0.5) : nose
       s.lead = nose
+      s.first = nose - long
       // Huyendo, también quien los persigue, si no se ha quedado muy atrás.
       if (!small && ex.stalk.chased) left = Math.min(left, Math.max(left - STILL_CAMERA.room, event.x - halfOf(event.species)))
     } else {
       s.lead = right
+      s.first = left
       const mid = sum / n
       const half = TEAM_LAYOUT.hitWidth / 2
       left = small ? mid - half : left - half
@@ -1091,7 +1093,8 @@ export class GameWorld {
     s.left = left
     s.right = right
     s.ahead = herd > 0 ? herd : leg.on ? leg.left : ex.groundAhead
-    s.going = herd > 0 || leg.on || ex.exploring || s.ahead > 0
+    // El vehículo que ya ha llegado no va a ninguna parte, aunque aún se estén bajando.
+    s.going = ex.exploring || s.ahead > 0
     return s
   }
 

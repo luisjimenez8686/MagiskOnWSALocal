@@ -10514,7 +10514,7 @@ if (section('Movimiento tranquilo: pasos enteros, arranques suaves y cámara qui
     const v = new IslandView()
     v.still = true
     const width = 1280
-    const shot = { left: 200, right: 420, lead: 420, ahead: 3000, going: true }
+    const shot = { left: 200, right: 420, lead: 420, first: 200, ahead: 3000, going: true }
     let distance = 50000
     let moved = 0
     let hidden = 0
@@ -10534,6 +10534,43 @@ if (section('Movimiento tranquilo: pasos enteros, arranques suaves y cámara qui
     shot.going = false
     for (let k = 0; k < 40; k++) v.update(1 / 30, distance, width, shot)
     check(`hacia el ${dir > 0 ? 'este' : 'oeste'}: el suelo fijo, el equipo a la vista y al final todo en su sitio`, moved === 0 && hidden === 0 && v.px === 0 && v.jumps >= 3 && v.jumps <= 7, `${moved}/${hidden}/${v.px}/${v.jumps}`)
+  }
+  // Lo que falta para llegar decide el encuadre: muy cerca del final se pasa ya al de llegada, y no hay otro cambio al parar.
+  for (const [dir, width, shot] of [[1, 376, { left: 145, right: 175, lead: 250, first: 90 }], [-1, 376, { left: 145, right: 175, lead: 250, first: 90 }], [1, 376, { left: 94, right: 61, lead: 176, first: 12 }], [1, 1280, { left: 120, right: 420, lead: 405, first: 130 }]]) {
+    let double = 0
+    let wrong = 0
+    let runs = 0
+    for (let way = 70; way < 1400; way += 7) {
+      const v = new IslandView()
+      v.still = true
+      let distance = 50000
+      const s = { ...shot, ahead: way, going: true }
+      v.update(1 / 30, distance, width, s)
+      let j = v.jumps
+      let at = -99
+      let t = 0
+      const step = () => { t++; v.update(1 / 30, distance, width, s); if (v.jumps !== j) { if (t - at < 30) double++; at = t; j = v.jumps } }
+      for (let k = 1; k <= way; k += 2) { distance += dir * Math.min(2, way - k + 1); s.ahead = Math.max(0, way - k - 1); s.going = s.ahead > 0; step() }
+      for (let k = 0; k < 40; k++) step()
+      if (v.px !== 0) wrong++
+      runs++
+    }
+    check(`${width} px, hacia el ${dir > 0 ? 'este' : 'oeste'}: nunca dos cambios de encuadre seguidos al llegar`, double === 0 && wrong === 0, `${double} dobles y ${wrong} sin volver de ${runs}`)
+  }
+  {
+    // Un instante entre una tarea y la siguiente no es haberse parado.
+    const v = new IslandView()
+    v.still = true
+    let distance = 50000
+    const s = { left: 120, right: 420, lead: 405, first: 130, ahead: 600, going: true }
+    v.update(1 / 30, distance, 1280, s)
+    for (let k = 0; k < 40; k++) { distance += 2; s.ahead -= 2; v.update(1 / 30, distance, 1280, s) }
+    for (let k = 0; k < 60; k++) v.update(1 / 30, distance, 1280, s)
+    const was = v.jumps
+    v.update(1 / 30, distance, 1280, { ...s, ahead: 0, going: false })
+    const blink = v.jumps - was
+    for (let k = 0; k < 12; k++) v.update(1 / 30, distance, 1280, { ...s, ahead: 0, going: false })
+    check('un parpadeo entre tareas no cambia el encuadre; pararse de verdad, sí', blink === 0 && v.jumps === was + 1 && v.px === 0, `${blink}, ${v.jumps - was}, ${v.px}`)
   }
   // Mina y cielo: un solo cambio de encuadre por viaje y la jaula o el helicóptero entran enseguida.
   for (const where of ['mine', 'sky']) {

@@ -120,8 +120,10 @@ if (game) {
   })
   await game.evaluate('clearInterval(window.afStir)')
   if (await open()) await flip(away, 4, 300, 500)
+  // La flecha va una vez hasta el botón y ya no se mueve (con 0 pasos, `tap` pulsa donde esté).
+  const at = await spot('.hud-btn[data-act="mode"]')
+  if (at) { await hand(`move ${at[0]} ${at[1]}`); await wait(250) }
   await round('cambiar entre Parque y Expedición sin mover el ratón', 8, async () => {
-    const at = await spot('.hud-btn[data-act="mode"]')
     if (!at) return false
     const was = await game.evaluate('window.amberDebug.mode')
     await tap(at, at, 0, 20)

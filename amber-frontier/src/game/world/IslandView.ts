@@ -5,8 +5,10 @@ import { around } from './Island'
 export interface Shot {
   left: number
   right: number
-  /** Quien va delante: pase lo que pase, se le ve. */
+  /** Quien va delante hacia el este: pase lo que pase, se le ve. */
   lead: number
+  /** Quien va delante hacia el oeste. */
+  first: number
   /** Px que faltan para llegar. */
   ahead: number
   /** Se sigue de camino, aunque ahora mismo estén parados. */
@@ -164,7 +166,8 @@ export class IslandView {
       } else if (way !== this.way) this.split(way, this.x - distance, width, s)
       this.lap += Math.abs(step)
       this.rest = 0
-    } else this.rest += dt
+    } else if (s.going) this.rest = 0
+    else this.rest += dt
     if (!this.held) return
     this.off = this.x - distance
     if (!s.going && this.rest >= S.settle) {
@@ -172,10 +175,17 @@ export class IslandView {
       if (this.off !== 0) this.frame(0, distance)
       return
     }
-    if (step === 0 || this.lap < S.spare) return
+    if (step === 0 || this.lap < S.stay) return
     // Lo que se sale por delante. Si ya están llegando, se les deja acabar.
     const over = this.way > 0 ? s.right - this.off - width + S.margin : S.margin - s.left + this.off
-    if (this.lap >= this.seg || over > (s.ahead > S.spare ? 0 : S.spare)) this.cut(distance, width, s)
+    // Muy cerca del final, quien va delante no tiene que llegar a salirse: se pasa ya al encuadre de llegada.
+    const ahead = this.way > 0 ? s.lead - this.off > width : s.first < this.off
+    if (this.lap >= this.seg || over > (s.ahead > S.spare ? 0 : S.spare) || (ahead && s.ahead > S.spare && this.near(width, s))) this.cut(distance, width, s)
+  }
+
+  /** ¿Se ve ya a quien va delante desde el encuadre de llegada? */
+  private near(width: number, s: Shot): boolean {
+    return s.ahead > 0 && s.ahead <= (this.way > 0 ? s.lead - S.lead : width - S.lead - s.first)
   }
 
   /** Cambio de encuadre: el grupo aparece en el lado del que viene y le queda la pantalla por delante. */
@@ -192,6 +202,8 @@ export class IslandView {
       // El último tramo acaba justo en el encuadre de siempre.
       if (s.ahead > 0) off = Math.max(off, -s.ahead)
     }
+    // Si ya se les vería en el encuadre de llegada, ese: un cambio, y no dos seguidos.
+    if (this.near(width, s)) off = s.ahead * this.way
     off = Math.round(off)
     // No compensa: se quedaría casi igual.
     if ((off - this.off) * this.way < S.spare) return
