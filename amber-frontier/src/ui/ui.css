@@ -493,7 +493,7 @@ html.snug, html:has(.win-bar.web) { --win-w: 28px; }
   position: fixed; right: 8px; bottom: calc((var(--strip, 140px) - 26px) / var(--ui-scale, 1)); zoom: var(--ui-scale, 1);
   display: flex; gap: 2px; align-items: center; color: var(--ink);
 }
-.tb-btn.win-btn { position: relative; justify-content: center; width: 22px; height: 22px; box-sizing: border-box; padding: 0; }
+.tb-btn.win-btn { position: relative; justify-content: center; width: 22px; height: 20px; box-sizing: border-box; padding: 0; }
 .win-btn::after { content: ''; position: absolute; inset: -6px -1px -5px; }
 .win-btn:last-child::after { right: -8px; }
 .win-glyph { width: 9px; height: 9px; fill: currentColor; shape-rendering: crispEdges; flex: none; }
@@ -595,6 +595,7 @@ html.photo .park-nav { display: none; }
  * tapar la escena. El mapa de la isla y las barras de zonas siguen en la Tableta y en las flechas.
  */
 html.snug .park-nav > .park-track, html.snug .isle-nav > .isle-goal { display: none; }
+html.snug .park-nav:not(.isle-nav) > .hud-btn { padding: 1px; }
 html.snug .isle-nav.trip:not(.mine-nav) > .level-dial, html.snug .isle-nav.away:not(.mine-nav) > .level-dial, html.snug .mine-nav.away > .mine-time { display: none; }
 
 /* (L4·89) Punto de novedad: 4×4 px, ámbar en todos los temas y con un filo oscuro para que se vea sobre cualquier fondo. */

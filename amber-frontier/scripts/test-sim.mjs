@@ -10789,6 +10789,7 @@ if (section('Botones que responden siempre y botones de ventana')) {
   // La regla general de los botones va después en la hoja: las suyas tienen que ser más concretas, o los nombres largos se salen.
   check('sus estilos mandan sobre los de un botón cualquiera', /\.tb-btn\.win-option \{[^}]*white-space: normal/.test(css) && /\.tb-btn\.win-btn \{[^}]*padding: 0/.test(css) && !/^\.win-(?:option|btn) \{/m.test(css))
   check('el menú cabe en la ventana más estrecha', /\.win-pop \{[^}]*max-width: calc\(\(100vw - 16px\)/.test(css))
+  check('en la ventana pequeña, la barra del Parque sigue en la misma fila', /html\.snug \.park-nav:not\(\.isle-nav\) > \.hud-btn \{ padding: 1px; \}/.test(css))
   check('las barras de la derecha les dejan sitio', /--win-w: 74px/.test(css) && /html\.snug[^{]*\{ --win-w: 28px/.test(css) && /\.park-nav[^{]*\{[^}]*right: calc\(8px \+ var\(--win-w\)\)/.test(css))
   const keys = ['min', 'minTip', 'size', 'close', 'heights', 'places', 'more', 'closeAsk', 'closeText', 'closeYes', 'stay']
   check('sus textos están en los cinco idiomas', m.LOCALES.every((l) => { const s = src(`src/i18n/locales/${l}.ts`); return keys.every((k) => s.includes(`"ui.win.${k}"`)) }))
